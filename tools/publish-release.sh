@@ -43,7 +43,13 @@ release)
 	gh release create "$tag" "$FILES"/* --verify-tag --title "$TITLE $VERSION" "${notes[@]}" "${draft[@]}"
 	;;
 preview)
-	gh release create "$tag" "$FILES"/* --target "$COMMIT" --prerelease --latest=false --title "$TITLE $VERSION" "${notes[@]}"
+	if ! gh release create "$tag" "$FILES"/* --target "$COMMIT" --prerelease --latest=false --title "$TITLE $VERSION" "${notes[@]}"; then
+		# GitHub refuses a tag on an older commit when the workflows were changed since. The newer commit gets a preview of its own.
+		newest=$(git ls-remote origin "refs/heads/${BRANCH:-main}" | cut -f1)
+		[ -n "$newest" ] && [ "$newest" != "$COMMIT" ] || exit 1
+		echo "::warning::No preview of $COMMIT, there is a newer commit already"
+		exit 0
+	fi
 	if gh release view preview > /dev/null 2>&1; then
 		gh release upload preview "$FILES/$POINTER" --clobber
 	else
