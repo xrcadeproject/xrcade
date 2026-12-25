@@ -458,3 +458,6 @@ addons/**/~*.dll
 
 ### Picture stream: the release DLL is committed, its build output is not ###
 !addons/xrcade_stream/bin/
+
+# Cabinets and rooms, each in a repository of its own
+/mods/*/
