@@ -20,7 +20,7 @@ internal sealed class GuardBinary
     private string[] _names = Array.Empty<string>();
     private int _at;
 
-    private GuardBinary(byte[] data) => _data = data;
+    private GuardBinary(byte[] data, int start) => (_data, _at) = (data, start);
 
     public static bool IsResource(ReadOnlySpan<byte> head) => head.StartsWith("RSRC"u8) || head.StartsWith("RSCC"u8);
 
@@ -28,9 +28,8 @@ internal sealed class GuardBinary
     {
         try
         {
-            if (data.AsSpan().StartsWith("RSCC"u8))
-                data = Unpack(data, unpack);
-            return new GuardBinary(data).Read();
+            // Packed content has no "RSRC" of its own.
+            return data.AsSpan().StartsWith("RSCC"u8) ? new GuardBinary(Unpack(data, unpack), 0).Read() : new GuardBinary(data, 4).Read();
         }
         catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or OverflowException or DecoderFallbackException)
         {
@@ -112,7 +111,6 @@ internal sealed class GuardBinary
 
     private GuardScene Read()
     {
-        _at = 4;
         if (U32() != 0 || U32() != 0)
             throw new GuardException("a binary resource in an unusual number format");
         U32();

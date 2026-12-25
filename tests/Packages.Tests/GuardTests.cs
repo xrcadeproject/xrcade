@@ -17,7 +17,8 @@ internal static class GuardTests
         Scripts = Set("res://Scripts/Api/GameScreen.cs res://Scripts/Api/GameKeys.cs res://Scripts/Api/PressArea.cs res://Scripts/Api/GameSerialPort.cs"),
         TakenNames = Set("PlayRoom AvatarShare AddOns InStoreConnect"),
         UidPath = uid => uid == "uid://core" ? "res://Scripts/Main/Main.cs" : null,
-        Unpack = null,
+        // Stands in for Zstandard: the blocks are stored as they are.
+        Unpack = (block, size) => block.Length == size ? block : null,
     };
 
     private static HashSet<string> Set(string names) => names.Split(' ').ToHashSet();
@@ -321,10 +322,26 @@ internal static class GuardTests
         public Action List(params Action[] values) => () => { U32(30); U32((uint)values.Length); foreach (var v in values) v(); };
         public Action Table(params (string Key, Action Value)[] values) => () => { U32(26); U32((uint)values.Length); foreach (var (key, value) in values) { Text(key)(); value(); } };
 
-        public byte[] Write(string type)
+        /// <summary>The same in blocks, as Godot saves a packed file: without a second "RSRC".</summary>
+        public byte[] WritePacked(string type)
+        {
+            const int blockBytes = 4096;
+            byte[] all = Write(type, true);
+            using var file = new MemoryStream();
+            file.Write("RSCC"u8);
+            var numbers = new List<int> { 2, blockBytes, all.Length };
+            for (int at = 0; at <= all.Length; at += blockBytes)
+                numbers.Add(Math.Min(blockBytes, all.Length - at));
+            numbers.ForEach(n => file.Write(BitConverter.GetBytes(n)));
+            file.Write(all);
+            return file.ToArray();
+        }
+
+        public byte[] Write(string type, bool packed = false)
         {
             _names.AddRange(Internals.SelectMany(i => i.Properties.Select(p => p.Name)).Distinct());
-            _file.Write("RSRC"u8);
+            if (!packed)
+                _file.Write("RSRC"u8);
             foreach (uint head in new uint[] { 0, 0, 4, 8, 6 })
                 U32(head);
             Raw(type);
@@ -369,7 +386,7 @@ internal static class GuardTests
         }
     }
 
-    public static byte[] BinaryScene(string nodeType, string method = "hide", string property = "visible", string embedded = "BoxMesh", string script = "")
+    public static byte[] BinaryScene(string nodeType, string method = "hide", string property = "visible", string embedded = "BoxMesh", string script = "", bool packed = false)
     {
         var file = new Resource();
         file.Internals.Add((embedded, new() { ("resource_name", file.Text("a")) }));
@@ -388,12 +405,14 @@ internal static class GuardTests
                 ("node_paths", file.List()),
                 ("version", file.Int(3)))),
         }));
-        return file.Write("PackedScene");
+        return packed ? file.WritePacked("PackedScene") : file.Write("PackedScene");
     }
 
     private static void Binary()
     {
         Fine("a binary scene", ("a.scn", BinaryScene("MeshInstance3D")));
+        Fine("a packed binary scene", ("a.scn", BinaryScene("MeshInstance3D", packed: true)));
+        Bad("a closed node in a packed binary scene", ("a.scn", BinaryScene("HTTPRequest", packed: true)));
         Bad("a closed node in a binary scene", ("a.scn", BinaryScene("HTTPRequest")));
         Bad("a closed function in a binary scene", ("a.scn", BinaryScene("Node3D", method: "set_script")));
         Bad("a closed property in a binary scene", ("a.scn", BinaryScene("Node3D", property: "GameProgramOverride")));
