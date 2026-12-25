@@ -53,13 +53,13 @@ static DWORD WINAPI work(void *) {
 		Job job = g_job;
 		g_job = {};
 		WakeConditionVariable(&g_taken);
-		LeaveCriticalSection(&g_lock);
 		fill(job.buffer);
 		job.overlapped->InternalHigh = 64;
 		HANDLE event = job.overlapped->hEvent;
 		MemoryBarrier();
 		job.overlapped->Internal = 0;
 		if (event) SetEvent(event);
+		LeaveCriticalSection(&g_lock);
 	}
 }
 
@@ -77,6 +77,8 @@ static BOOL WINAPI my_ReadFile(HANDLE h, void *buffer, DWORD bytes, DWORD *read,
 	}
 	EnterCriticalSection(&g_lock);
 	while (g_job.overlapped) SleepConditionVariableCS(&g_taken, &g_lock, INFINITE);
+	// As Windows does. A program that saw the last read done before its event was set would find that event now.
+	if (overlapped->hEvent) ResetEvent(overlapped->hEvent);
 	overlapped->Internal = 0x103;
 	g_job = { overlapped, (uint8_t *)buffer };
 	WakeConditionVariable(&g_added);
