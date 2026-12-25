@@ -18,6 +18,7 @@
 | See the features of MaiDXR and of the settings | [cabinet-features.md](cabinet-features.md) |
 | **Work on XRCade itself, as a person or an AI agent** | [ai-agents.md](ai-agents.md) |
 | **Know why things are as they are, what is done and what is open** | [memory-bank.md](memory-bank.md) |
+| Know what is planned | [planned.md](planned.md) |
 | Commit and open a pull request | [CONTRIBUTING.md](../CONTRIBUTING.md), [COMMITTING.md](COMMITTING.md) |
 | Choose a version number | [VERSIONING.md](VERSIONING.md) |
 | Publish a version | [releasing.md](releasing.md) |
