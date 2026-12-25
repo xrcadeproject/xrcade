@@ -1,8 +1,11 @@
 // node --test server/rooms/test/rooms.test.mjs
 // With ROOMS_URL=<address> it tests a service that already runs, for example that of "npx wrangler dev".
 import assert from "node:assert/strict";
-import { after, beforeEach, test } from "node:test";
+import { after, beforeEach, mock, test } from "node:test";
 import { start } from "../src/node.js";
+
+// The limits count by the minute. It must not change in the middle of a test.
+mock.timers.enable({ apis: ["Date"], now: Date.now() });
 
 const own = process.env.ROOMS_URL ? null : await start({ host: "127.0.0.1", trustProxy: true });
 const url = process.env.ROOMS_URL ?? `http://127.0.0.1:${own.port}`;

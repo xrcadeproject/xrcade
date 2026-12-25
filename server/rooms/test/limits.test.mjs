@@ -1,7 +1,10 @@
 // node --test server/rooms/test/limits.test.mjs
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { start } from "../src/node.js";
+
+// The limits count by the minute. It must not change in the middle of a test.
+mock.timers.enable({ apis: ["Date"], now: Date.now() });
 
 const PER_DAY = 1000;
 const { server, port, database } = await start({ host: "127.0.0.1", trustProxy: true, perDay: PER_DAY });
