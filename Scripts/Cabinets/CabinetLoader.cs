@@ -87,8 +87,14 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         _pending?.RemoveWhere(id => CabinetRegistry.Find(id) is not { Available: true });
         _pendingSpots = null;
         var left = _loaded.Where(c => CabinetRegistry.All.Contains(c.Info)).Select(c => c.Info.Id).ToArray();
-        if (left.Length < _loaded.Count)
-            Load(left.Length > 0 ? left : CabinetSelection.Default);
+        if (left.Length == _loaded.Count)
+            return;
+        if (left.Length == 0)
+            left = CabinetSelection.Default();
+        if (left.Length > 0)
+            Load(left);
+        else if (!_busy)
+            Change(Array.Empty<string>, false);
     }
 
     public override void _Ready()
@@ -651,7 +657,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
                 ShowState(card, id, here ? (wanted ? "In the room" : "Will be removed") : (wanted ? "Will be added" : "Not in the room"));
             }
         }
-        _problem.Text = !_busy && none ? "Choose at least one cabinet" : "";
+        _problem.Text = _busy || !none ? "" : _cards.Count == 0 ? "No cabinets installed" : "Choose at least one cabinet";
         _apply.Text = _busy ? "Updating\u2026" : "Update room";
         _apply.Disabled = _busy || !changed || none;
     }

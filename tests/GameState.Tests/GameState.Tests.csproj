@@ -16,7 +16,6 @@
     <Compile Include="../../Scripts/GameState/LedReader.cs" Link="Linked/LedReader.cs" />
     <Compile Include="../../Scripts/GameState/PhaseTracker.cs" Link="Linked/PhaseTracker.cs" />
     <Compile Include="../../Scripts/GameState/SignalRing.cs" Link="Linked/SignalRing.cs" />
-    <Compile Include="../../Scenes/WashingMachine/Scripts/WasherTopLight.cs" Link="Linked/WasherTopLight.cs" />
     <None Include="../../docs/examples/game-profile.lamps.example.json" CopyToOutputDirectory="PreserveNewest" Link="lamps.json" />
     <None Include="../../docs/examples/game-profile.example.json" CopyToOutputDirectory="PreserveNewest" Link="example.json" />
     <None Include="../../docs/game-profile.schema.json" CopyToOutputDirectory="PreserveNewest" Link="schema.json" />

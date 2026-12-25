@@ -26,10 +26,11 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
 
     /// <summary>Settings section when the scene runs on its own, outside of XRCade's room.</summary>
     private const string TestSection = "cabinet_test";
+    private protected virtual bool EnglishNumbersByDefault => false;
     private const string FrameLimitName = ".capture_fps_limit";
     private static readonly int[] FrameLimits = { 0, 30, 60, 90, 120, 144 };
 
-    private GameProgram _game;
+    private protected GameProgram Game;
 
     /// <summary>The settings node of the cabinet that contains a node, or null.</summary>
     public static CabinetSettings Of(Node node) => NodeFinder.FindFirst<CabinetSettings>(CabinetContext.RootOf(node) ?? node.Owner);
@@ -38,14 +39,14 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
 
     private CabinetInfo Info => CabinetRegistry.Find(Section);
     public string SettingsTitle => Info?.DisplayName ?? "Cabinet";
-    public string SettingsIcon => UI.Icons.Gamepad;
-    public int SettingsOrder => 120;
+    public virtual string SettingsIcon => UI.Icons.Gamepad;
+    public virtual int SettingsOrder => 120;
     public string SettingsSection => Section;
 
-    public IEnumerable<SettingDef> GetSettings()
+    public virtual IEnumerable<SettingDef> GetSettings()
     {
         var list = new List<SettingDef> { new TabBreak("Game") };
-        list.AddRange(_game.Rows());
+        list.AddRange(Game.Rows());
         list.Add(FrameLimit(Section));
         var options = Own.Where(o => o.Row is not KeySetting).Select(o => o.Row).ToList();
         if (options.Count > 0)
@@ -54,11 +55,11 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         if (keys.Count > 0)
             list.AddRange(keys.Prepend<SettingDef>(new TabBreak("Button keys")));
         if (Endpoints.Length > 0 || NodeFinder.FindFirst<GameSerialPort>(CabinetContext.RootOf(this)) != null)
-            list.AddRange(_game.SerialRows().Prepend(new TabBreak("Ports")));
+            list.AddRange(Game.SerialRows().Prepend(new TabBreak("Ports")));
         return list;
     }
 
-    private static ChoiceSetting FrameLimit(string section) => new()
+    private protected static ChoiceSetting FrameLimit(string section) => new()
     {
         Path = section + FrameLimitName, Label = "Capture frame limit",
         Options = FrameLimits.Select(f => f == 0 ? "Unlimited" : f.ToString()).ToArray(), Default = 0,
@@ -73,7 +74,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         string id = CabinetContext.IdOf(this);
         if (id.Length == 0)
             id = TestSection;
-        _game = new GameProgram(id);
+        Game = new GameProgram(id, EnglishNumbersByDefault);
         Open(id, id);
         AddToGroup(ISettingsPage.Group);
         Apply();
@@ -82,14 +83,14 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
     public override void _ExitTree()
     {
         base._ExitTree();
-        _game.Release();
+        Game.Release();
     }
 
     private protected override void OnSectionChanged() => Apply();
 
     private void Apply()
     {
-        _game.Apply(Capture, Endpoints);
+        Game.Apply(Capture, Endpoints);
         Capture?.Set("target_fps_limit", FrameLimitOf(Section));
     }
 }

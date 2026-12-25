@@ -1,5 +1,5 @@
 extends Node3D
-## Two XRCades at one MaiDXR cabinet. Start it twice at the same time, with a different APPDATA each:
+## Two XRCades at one MaiDXR cabinet, whose repository has to be in mods/washer. Start it twice at the same time, with a different APPDATA each:
 ##   godot --path . --xr-mode off --audio-driver Dummy res://tests/Play.Api/play_test.tscn -- --role=host
 ##   the same with --role=guest
 ## With --internet=code or --internet=invitation on both sides they meet over the internet way instead, and pass the
@@ -68,7 +68,7 @@ func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 120
 	room = get_node("/root/PlayRoom")
-	cab = load("res://Scenes/WashingMachine/washer_cab.tscn").instantiate()
+	cab = load("res://mods/washer/washer_cab.tscn").instantiate()
 	capture = cab.get_node("GameCapture")
 	capture.set_script(load("res://tests/Play.Api/fake_capture.gd"))
 	add_child(cab)
@@ -140,8 +140,8 @@ func host() -> void:
 	state.ForcePhase(3) # Menu
 	var touch: Node = cab.get_node("TouchSerial P2")
 	var arrow: Node = cab.get_node("Side Box Front/Select/Area3D")
-	check(await until(func() -> bool: return touch.Reported == 0b101), "the guest's touches arrive")
-	check(await until(func() -> bool: return touch.Reported == 0), "and end")
+	check(await until(func() -> bool: return touch.reported == 0b101), "the guest's touches arrive")
+	check(await until(func() -> bool: return touch.reported == 0), "and end")
 	check(await until(func() -> bool: return arrow.HeldByOther), "the guest's button is held")
 	check(await until(func() -> bool: return not arrow.HeldByOther), "and released")
 	await wait(1)
@@ -171,7 +171,7 @@ func guest_internet(fps: float, stats: Dictionary) -> void:
 
 
 func display_is_own() -> bool:
-	return cab.get_node("DisplayManager").Capture == capture
+	return cab.get_node("DisplayManager").capture == capture
 
 
 func guest() -> void:
@@ -180,12 +180,12 @@ func guest() -> void:
 	var display: Node = cab.get_node("DisplayManager")
 	check(await until(func() -> bool: return link.PictureStats.get("frames", 0) > 60), "the picture arrives")
 	check(state.Phase == 3, "the phase arrives")
-	check(display.ShowsTwoPlayers, "both halves are shown")
-	touch.ChangeTouch(0, true)
-	touch.ChangeTouch(2, true)
+	check(display.shows_two_players(), "both halves are shown")
+	touch.change_touch(0, true)
+	touch.change_touch(2, true)
 	await wait(0.3)
-	touch.ChangeTouch(0, false)
-	touch.ChangeTouch(2, false)
+	touch.change_touch(0, false)
+	touch.change_touch(2, false)
 	await wait(0.3)
 	var hand := Area3D.new()
 	hand.name = "Test"
@@ -218,4 +218,4 @@ func guest() -> void:
 	await shot("guest_players.png")
 	check(fps[1] > 100 and fps[0] < 25 and fps[2] < 20, "the own field gets the frames during a song")
 	check(await until(func() -> bool: return state.Phase == 0), "back to no game when it ends")
-	check(display.Capture == capture, "the screens belong to this PC again")
+	check(display.capture == capture, "the screens belong to this PC again")

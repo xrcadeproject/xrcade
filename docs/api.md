@@ -10,7 +10,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 
 | Member | What it does |
 |---|---|
-| `ApiVersion: int` | Version of this API. Now 3 |
+| `ApiVersion: int` | Version of this API. Now 4 |
 | `AppVersion: String` | Version of XRCade |
 | `Has(feature: String) -> bool` | Whether this XRCade has a feature or a class |
 | `GetFeatures() -> PackedStringArray` | Names of all features it has |
@@ -28,7 +28,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | signal `cabinet_added(cabinet_id: String)` | A cabinet was placed in the room |
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `cabinet_page`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -40,6 +40,7 @@ if XRCade.Has("camera"):
 | 1 | The first version |
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
+| 4 | `CabinetPage`, `SharedGame`, `GameCircleFit`, `GameLeds.active_changed`, and of `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint` |
 
 ## CabinetSpot (Marker3D)
 
@@ -116,8 +117,33 @@ The other end of a serial port that the game opens. The PC needs no real COM por
 | `BaudRate: int` | Only for information. The game sets the speed |
 | `IsOpen: bool` | The game has the port open |
 | `Send(data: PackedByteArray)` | Sends bytes. Never waits. Dropped while the port is closed |
-| signal `data_received(data: PackedByteArray)` | The game sent bytes. A message can come in several parts |
+| `Endpoint: SerialEndpoint` | In place of `PortName`, for a real or virtual COM port of the PC |
+| `Responder: Callable` | Answers the game at once, see below |
+| `Post(value)`, signal `posted(value)` | Hands a value from the responder to the main thread |
+| `SetRepeated(data: PackedByteArray, every_ms: int)` | For devices that report all the time: what to send. Other bytes than before are sent at once |
+| `Repeating: bool` | Sends it over and over. Goes off when the game closes the port |
+| `SessionNote: String` | A text kept for the running game, also when XRCade is restarted. `closed` is the last moment to set it |
+| signal `data_received(data: PackedByteArray)` | The game sent bytes. A message can come in several parts. Not sent with a `Responder` |
 | signal `opened`, `closed` | The game opened or closed the port |
+
+A signal comes with the next frame. A device whose setup is many questions is faster with a `Responder`: it gets the bytes and returns the answer. It also gets an empty array each time the game opens the port. It runs on another thread. Use only variables that nothing else uses, and of this node `Send`, `Post`, `SetRepeated`, `Repeating` and `SessionNote`.
+
+```gdscript
+extends Node
+
+var _port: GameSerialPort
+
+func _enter_tree() -> void:
+	_port = $Port
+	_port.Responder = _answer
+	_port.posted.connect(func(level: int) -> void: print("level ", level))
+
+func _answer(data: PackedByteArray) -> PackedByteArray:
+	if data.is_empty():
+		return data
+	_port.Post(data[0])
+	return PackedByteArray([0x06])
+```
 
 ## CabinetSettings (Node)
 
@@ -136,6 +162,35 @@ The cabinet's page on the settings panel. The player's values are saved as `<id>
 | `Capture`, `Endpoints` | For your own ProcessCapture and serial nodes that shall follow the chosen game |
 
 The method is `GetValue` and not `Get`, because every Godot object already has a `get`.
+
+## CabinetPage (Node)
+
+A [CabinetSettings](#cabinetsettings-node) that arranges its page itself, with tabs and headers. It has all members of CabinetSettings.
+
+| Member | What it does |
+|---|---|
+| `PageIcon: String` | Icon in the navigation, a name of Material Design Icons such as `"circle-outline"` |
+| `PageOrder: int` | Place in the navigation, low first |
+| `EnglishNumbers: bool` | Default of "English number format" |
+| `SetDetails(name: String, details: Dictionary)` | More about a setting: `hint`, `format`, `min_text` (shown in place of the lowest number), `percent`, `enabled_by` (name of a switch), `saved_as_number` (a list is saved as the number of the option) |
+| `SetLayout(entries: Array)` | The page from top to bottom, see below |
+| `ApplyPicture(material: BaseMaterial3D)` | The player's brightness and warmth on a screen's material. Needs the rows `picture` |
+| `GetPictureColor() -> Color` | The same as a colour, for a shader |
+| signal `page_changed` | Anything on the page changed. Sent once, before `setting_changed` |
+
+An entry is the name of a setting, or a dictionary: `{"tab": "Game"}`, `{"header": "Lights"}`, `{"hold_key": "<name of a key setting>"}` for a button that holds the key, `{"operator_button": "<name of a key setting>", "board": "Test"}` for one that can go over the I/O board, or `{"rows": "<name>"}` for ready rows: `program`, `frame_limit`, `picture`, `card_reader`, `serial`, `operator_input`, `io_board`.
+
+```gdscript
+extends Node
+
+@onready var _page: CabinetPage = $CabinetPage
+
+func _ready() -> void:
+	_page.AddKey("key_start", "Start", "Enter")
+	_page.AddNumber("glow", "Glow", 1, 0, 4, 0.1, "x")
+	_page.SetDetails("glow", {"min_text": "Off"})
+	_page.SetLayout([{"tab": "Controls"}, {"hold_key": "key_start"}, {"tab": "Game"}, {"rows": "program"}, {"rows": "picture"}, "glow"])
+```
 
 ## RoomSettings (Node)
 
@@ -170,6 +225,41 @@ Buttons, coins and analog inputs of the game's USB I/O board. A real board or an
 | signal `connected_changed(connected)`, `output_changed(bits)` | The game reads its board; an output changed |
 
 All members and button names: [io-board.md](io-board.md).
+
+## GameCircleFit (Node)
+
+Finds a round play field in the game's picture and moves the picture so that it sits in a round opening of the model.
+
+| Member | What it does |
+|---|---|
+| `Capture`, `Screen`, `Material`, `Opening`, `OpeningRadius` | The ProcessCapture, the screen's mesh, its material, a node in the middle of the opening, its radius in metres |
+| `Region: Rect2` | Part of the picture to look in, from 0 to 1 |
+| `Enabled: bool` | Off: the picture fills the screen |
+| `HasCircle: bool`, `GetCircle() -> Vector3` | The play field: x and y of the middle, z the radius |
+| `SetCapture(capture: Node)` | Looks at another picture |
+| `PlaceMaterial(material, screen, opening, region)` | Places the picture on another screen. Without an opening the region fills it |
+| `PlaceKnownMaterial(material, screen, opening, circle: Vector3, aspect: float)` | The same for a picture whose play field you know. The aspect is height by width |
+| signal `placement_changed` | Place the pictures again |
+
+## SharedGame (Node)
+
+Lets players on several PCs play at this cabinet while one PC runs the game, see [playing-together.md](playing-together.md). Picture, sound, phase, card reader and the buttons made with `PressArea` are taken care of. The cabinet's scripts bring touch cells and lights. A cabinet has at most one.
+
+| Member | What it does |
+|---|---|
+| `Capture: Node`, `CircleFit: GameCircleFit` | The cabinet's ProcessCapture, and its circle fit if it has one |
+| `TwoPlayers: bool` | The picture shows two players next to each other |
+| `SetTouches(player1: int, player2: int)` | What is touched here, one bit per cell. Call it when it changes |
+| signal `touches_received(player1: int, player2: int)` | What the other players touch together |
+| `LightsSource: Callable` | Returns the lights of the game as a PackedByteArray in your own format, at most 1024 bytes. Asked every frame while others watch |
+| signal `lights_received(lights: PackedByteArray)` | The lights from the PC with the game. Check the size: the other PC may have another version |
+| signal `visit_started(picture: Node)` | The game of another PC shows here. The picture has `texture`, `get_frame_size()`, `frame_received` and `frame_size_changed`, like a ProcessCapture |
+| signal `visit_ended` | It does no longer |
+| `HasGame: bool`, `HostName: String`, `GuestCount: int` | The game runs here; whose game shows here; how many watch the own one |
+
+## In-store connect
+
+Links the games of cabinets on several PCs. It works for any cabinet without code in it, by the program that the player chose. See [playing-together.md](playing-together.md#in-store-connect).
 
 ## GameTouch
 
@@ -210,5 +300,6 @@ Tells a script when the game calls a function of one of its DLLs, with the argum
 | `IsActive: bool` | The function is hooked in the running game |
 | signal `called(arguments: Dictionary)` | The game called it |
 | `GameLeds`: signal `frame(colors: PackedColorArray)`, `GetColors()` | LED colours |
+| `GameLeds`: `IsActive`, signal `active_changed(active: bool)` | The LED function is hooked in the running game. Sent again when the game or its profile changes |
 
 Format and an example: [game-state.md](game-state.md#watch-a-function).

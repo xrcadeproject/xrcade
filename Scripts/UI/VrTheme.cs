@@ -311,5 +311,4 @@ public static class Icons
     public const string Shirt = "\U000F053F";            // tshirt-crew-outline
     public const string Tune = "\U000F062E";             // tune
     public const string Video = "\U000F0BDC";            // video-outline
-    public const string WashingMachine = "\U000F15DD";   // circle-box-outline, the icon set has no outlined washing machine
 }

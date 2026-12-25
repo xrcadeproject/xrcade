@@ -15,7 +15,7 @@ Last updated: 2026-12-25.
 
 ## What XRCade is
 
-Arcade cabinets in VR. The real game runs as its own Windows program. XRCade shows its picture on a cabinet and passes on touch, buttons, coins, lamps and camera. Two cabinets are built in: **WACVR** (id `ring`, a ring of touch cells around a round screen) and **MaiDXR** (id `washer`, two round screens with eight buttons each). Other people can make cabinets and rooms and share them as one file.
+Arcade cabinets in VR. The real game runs as its own Windows program. XRCade shows its picture on a cabinet and passes on touch, buttons, coins, lamps and camera. The two first cabinets are **WACVR** (id `ring`, a ring of touch cells around a round screen) and **MaiDXR** (id `washer`, two round screens with eight buttons each). Other people can make cabinets and rooms and share them as one file.
 
 What the owner wants, in order:
 
@@ -50,7 +50,7 @@ Game program (Windows process)                         XRCade (Godot)
 
 Settings are in `user://settings.json`, for example `cabinets.selected` (chosen cabinets), `cabinets.spots.<room>.<spot>` (which cabinet stands there), `world.selected`, `<cabinet>.game_program`.
 
-Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture), a general Godot add-on for the picture of another program.
+Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr-cabinet) (the cabinet `washer` in GDScript, cloned to `mods/washer`), and [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture), a general Godot add-on for the picture of another program.
 
 ## Decisions
 

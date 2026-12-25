@@ -3,37 +3,70 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Godot;
+using Xrcade.Cabinets;
+using Xrcade.Cards;
 using Xrcade.GameState;
 using Xrcade.Play;
 
+namespace Xrcade.Api;
+
+/// <summary>A button of a cabinet that players on other PCs can press as well.</summary>
+internal interface ISharedButton
+{
+    /// <summary>A hand is on the button.</summary>
+    bool IsTouched { get; }
+    /// <summary>The game runs on another PC: nothing is pressed on this one.</summary>
+    bool GameIsElsewhere { get; set; }
+    /// <summary>Another player presses the button, on their PC.</summary>
+    bool HeldByOther { get; set; }
+}
+
 /// <summary>
 /// Lets players on several PCs stand at this cabinet while one of them runs the game. The PC with the
-/// game sends picture, lights and phase and presses what the others press. The others show it and send
+/// game sends picture, sound, lights and phase and presses what the others press. The others show it and send
 /// their touches. Which PC that is follows from where the game runs, nobody has to choose.
+/// The buttons (<see cref="PressArea"/>, Area3DToKeyPress), the card reader and the phase are taken care of. The cabinet's
+/// scripts bring its picture, touch cells and lights, see docs/api.md.
 /// </summary>
-public partial class WasherLink : Node, ISharedGame
+[GlobalClass]
+public partial class SharedGame : Node, ISharedGame
 {
-    [Export] public WasherDisplayManager Display;
-    [Export] public WasherGlow Glow;
-    [Export] public WasherTouchSerial TouchP1, TouchP2;
-    [Export] public WasherLightSerial LightP1, LightP2;
+    /// <summary>The game of another PC shows here from now on. The picture has texture, get_frame_size() and the
+    /// signals frame_received and frame_size_changed, like a ProcessCapture.</summary>
+    [Signal] public delegate void visit_startedEventHandler(Node picture);
+    /// <summary>It does no longer.</summary>
+    [Signal] public delegate void visit_endedEventHandler();
+    /// <summary>Lights of the game on the other PC, as its <see cref="LightsSource"/> made them.</summary>
+    [Signal] public delegate void lights_receivedEventHandler(byte[] lights);
+    /// <summary>What the other players touch together, one bit per cell. Sent when it changes.</summary>
+    [Signal] public delegate void touches_receivedEventHandler(long player1, long player2);
+
+    /// <summary>The cabinet's ProcessCapture.</summary>
+    [Export] public Node Capture { get; set; }
+    /// <summary>Optional: finds the play field, which gets the best picture.</summary>
+    [Export] public GameCircleFit CircleFit { get; set; }
+    /// <summary>The picture shows two players next to each other.</summary>
+    [Export] public bool TwoPlayers { get; set; }
+
+    /// <summary>Returns the lights the cabinet shows now, in any form of at most <see cref="MostLights"/> bytes. Asked every frame while others watch, sent when it changes.</summary>
+    public Callable LightsSource { get; set; }
+
+    public const int MostLights = 1024;
 
     private static readonly double[] Megabits = { 100, 200, 400 };
 
-    private const string Cabinet = "washer";
     /// <summary>The picture source of a game on another PC is given up after this long without a frame.</summary>
     private const double SilentSeconds = 4;
     private const double LightSeconds = 1 / 60.0, FullLightSeconds = 1, PlanSeconds = 0.25, WatchSeconds = 1;
-    private const int ButtonCount = 8;
 
-    private readonly List<Area3DToKeyPress> _buttons = new();
+    private readonly List<ISharedButton> _buttons = new();
+    private string _cabinet = "";
     private PlayRoom _room;
     private GameStateSource _state;
     private GameSoundShare _sound;
 
     /// <summary>The game's sound on its way to or from another PC.</summary>
     public GameSoundShare Sound => _sound;
-    private Node _ownCapture;
 
     // ---- this PC runs the game
     private sealed class Guest
@@ -52,8 +85,9 @@ public partial class WasherLink : Node, ISharedGame
     private bool _hosting;
     private int _port;
     private double _sincePlan, _sinceWatch, _sinceLights, _sinceFullLights;
-    private byte[] _lights = new byte[2 * (ButtonCount * 3 + 3) + 6], _sentLights = Array.Empty<byte>();
+    private byte[] _sentLights = Array.Empty<byte>();
     private bool _playedByOthers;
+    private ulong _othersP1, _othersP2;
     private double _ownSilent = 1000;
 
     // ---- another PC runs it
@@ -67,51 +101,52 @@ public partial class WasherLink : Node, ISharedGame
     private RemotePicture _picture;
     private Player _host;
     private int _side = 1;
-    private readonly Vector3[] _colors = new Vector3[ButtonCount];
+    private ulong _touchP1, _touchP2;
 
     /// <summary>The player whose PC runs the game that shows here, null when it is this PC or none.</summary>
     public Player Host => _host;
+    /// <summary>Name of that player, "" for none.</summary>
+    public string HostName => _host?.Name ?? "";
     /// <summary>Players that show this PC's game.</summary>
     public int GuestCount => _guests.Values.Count(g => g.Watches);
     /// <summary>A game's picture arrives on this PC.</summary>
     public bool HasGame => _ownSilent < 2;
     public Godot.Collections.Dictionary PictureStats => _picture?.Stats ?? _internet?.Stats ?? _sender?.Call("get_stats").AsGodotDictionary() ?? new();
-    public IReadOnlyList<PicturePart?> Parts => _parts;
     public double BandwidthScale => _internet?.Scale ?? _control.Scale;
+
+    /// <summary>What the player at this PC touches, one bit per cell for each side of the cabinet.</summary>
+    public void SetTouches(long player1, long player2) => (_touchP1, _touchP2) = ((ulong)player1, (ulong)player2);
 
     public override void _Ready()
     {
         // After the cabinet's own nodes have taken the touches of this frame.
         ProcessPriority = 50;
         _room = PlayRoom.Instance;
-        _ownCapture = Display?.Capture;
-        if (_room == null || _ownCapture == null)
+        var root = CabinetContext.RootOf(this);
+        _cabinet = CabinetContext.IdOf(this);
+        if (_room == null || root == null || Capture == null || !Capture.HasSignal("frame_received"))
         {
+            _room = null;
             SetProcess(false);
             return;
         }
         // The same scene everywhere, so the same order everywhere.
-        foreach (var node in GetParent().FindChildren("*", nameof(Area3D), true, true))
-        {
-            if (node is Area3DToKeyPress button)
-                _buttons.Add(button);
-        }
-        _state = GetParent().GetChildren().OfType<GameStateSource>().FirstOrDefault();
-        _ownCapture.Connect("frame_received", Callable.From(OnOwnFrame));
+        _buttons.AddRange(root.FindChildren("*", nameof(Area3D), true, true).OfType<ISharedButton>());
+        _state = root.GetChildren().OfType<GameStateSource>().FirstOrDefault();
+        Capture.Connect("frame_received", Callable.From(OnOwnFrame));
         if (_state != null)
         {
             _state.phase_changed += OnPhase;
             _state.detail_changed += OnDetail;
         }
-        AddChild(_sound = new GameSoundShare(Cabinet) { Name = "Sound" });
+        AddChild(_sound = new GameSoundShare(_cabinet) { Name = "Sound" });
         _room.Received += OnReceived;
         _room.PlayerJoined += OnJoined;
         _room.PlayerLeft += OnLeft;
     }
-
     public override void _ExitTree()
     {
-        if (_room == null || _ownCapture == null)
+        if (_room == null)
             return;
         _room.Received -= OnReceived;
         _room.PlayerJoined -= OnJoined;
@@ -144,7 +179,7 @@ public partial class WasherLink : Node, ISharedGame
 
     private void OnReceived(Player player, Topic topic, BinaryReader from)
     {
-        if (topic is not (Topic.Offer or Topic.Phase or Topic.Lights or Topic.Input or Topic.GameSound or Topic.Picture or Topic.PictureSeen or Topic.Watch) || from.ReadString() != Cabinet)
+        if (topic is not (Topic.Offer or Topic.Phase or Topic.Lights or Topic.Input or Topic.GameSound or Topic.Picture or Topic.PictureSeen or Topic.Watch) || from.ReadString() != _cabinet)
             return;
         switch (topic)
         {
@@ -204,7 +239,7 @@ public partial class WasherLink : Node, ISharedGame
         {
             _internet = new InternetPicture((player, write) => _room.Send(Topic.Picture, player, false, w =>
             {
-                w.Write(Cabinet);
+                w.Write(_cabinet);
                 write(w);
             }));
             _port = 0;
@@ -232,7 +267,7 @@ public partial class WasherLink : Node, ISharedGame
 
     private void SendOffer(int to, bool running, int port, long token) => _room.Send(Topic.Offer, to, true, w =>
     {
-        w.Write(Cabinet);
+        w.Write(_cabinet);
         w.Write(running);
         w.Write((ushort)port);
         w.Write(token);
@@ -276,10 +311,10 @@ public partial class WasherLink : Node, ISharedGame
         _ownSilent = 0;
         if (GuestCount == 0)
             return;
-        _sender?.Call("push", _ownCapture.Get("texture"), InternetPicture.FrameOf(_ownCapture));
+        _sender?.Call("push", Capture.Get("texture"), InternetPicture.FrameOf(Capture));
         if (_internet == null)
             return;
-        string wrong = _internet.PushFrom(_ownCapture, PlayRoom.InternetQuality);
+        string wrong = _internet.PushFrom(Capture, PlayRoom.InternetQuality);
         if (wrong.Length > 0)
         {
             StopHosting();
@@ -292,7 +327,7 @@ public partial class WasherLink : Node, ISharedGame
         foreach (var guest in _guests.Values)
             guest.Input.Next(delta);
         PressForOthers();
-        _sound.Record(GuestCount == 0 ? 0 : _ownCapture.Get("pid").AsInt32());
+        _sound.Record(GuestCount == 0 ? 0 : Capture.Get("pid").AsInt32());
         if (GuestCount == 0)
             return;
         _internet?.Update(delta);
@@ -321,8 +356,11 @@ public partial class WasherLink : Node, ISharedGame
         if (all == default && !_playedByOthers)
             return;
         _playedByOthers = all != default;
-        TouchP1?.SetTouchedByOthers(all.TouchP1);
-        TouchP2?.SetTouchedByOthers(all.TouchP2);
+        if (all.TouchP1 != _othersP1 || all.TouchP2 != _othersP2)
+        {
+            (_othersP1, _othersP2) = (all.TouchP1, all.TouchP2);
+            EmitSignal(SignalName.touches_received, (long)_othersP1, (long)_othersP2);
+        }
         for (int i = 0; i < _buttons.Count; i++)
         {
             bool held = (all.Buttons >> i & 1) != 0;
@@ -333,13 +371,13 @@ public partial class WasherLink : Node, ISharedGame
 
     private void PlanPicture()
     {
-        Vector2 size = _ownCapture.Call("get_frame_size").AsVector2();
-        var fit = Display.Fit;
+        Vector2 size = Capture.Call("get_frame_size").AsVector2();
+        var fit = CircleFit;
         double top = 0.4375; // of a picture with the usual shape, until the circle is found
         if (fit?.Found is { } circle)
             top = Math.Max(0, (circle.Y - circle.Radius * 1.01) / fit.RegionAspect);
         int sides = _guests.Values.Where(g => g.Watches).Aggregate(0, (all, guest) => all | guest.Sides);
-        var plan = PicturePlan.For((int)size.X, (int)size.Y, Display.ShowsTwoPlayers, top, _state?.Phase == GamePhase.Playing,
+        var plan = PicturePlan.For((int)size.X, (int)size.Y, TwoPlayers, top, _state?.Phase == GamePhase.Playing,
             sides, Megabits[PlayRoom.PictureBandwidth.Value] * _control.Scale);
         for (int i = 0; i < _parts.Length; i++)
         {
@@ -360,26 +398,20 @@ public partial class WasherLink : Node, ISharedGame
         _sinceFullLights += delta;
         if (_sinceLights < LightSeconds)
             return;
-        int at = 0;
-        void Put(Vector3 value)
+        if (LightsSource.Target == null && LightsSource.Delegate == null)
+            return;
+        byte[] lights = LightsSource.Call().AsByteArray();
+        if (lights.Length > MostLights)
         {
-            for (int i = 0; i < 3; i++)
-                _lights[at++] = (byte)Mathf.RoundToInt(Mathf.Clamp(value[i], 0, 1) * 255);
+            XRCadeApi.Write(this, $"{Name}: {lights.Length} bytes of lights are too many, {MostLights} can be sent", true);
+            LightsSource = default;
+            return;
         }
-        foreach (var player in new[] { LightP1, LightP2 })
-        {
-            for (int i = 0; i < ButtonCount; i++)
-                Put(player.ButtonColors[i]);
-            Put(player.Levels);
-        }
-        var (top1, top2) = Glow.TopColors;
-        Put(top1);
-        Put(top2);
-        if (_sinceFullLights < FullLightSeconds && _lights.AsSpan().SequenceEqual(_sentLights))
+        if (_sinceFullLights < FullLightSeconds && lights.AsSpan().SequenceEqual(_sentLights))
             return;
         (_sinceLights, _sinceFullLights) = (0, 0);
-        _sentLights = (byte[])_lights.Clone();
-        _room.Send(Topic.Lights, 0, false, w => { w.Write(Cabinet); w.Write(_lights); });
+        _sentLights = lights;
+        _room.Send(Topic.Lights, 0, false, w => { w.Write(_cabinet); w.Write(lights); });
     }
 
     private void OnPhase(GamePhase old, GamePhase now)
@@ -397,7 +429,7 @@ public partial class WasherLink : Node, ISharedGame
 
     private void SendPhase(int to) => _room.Send(Topic.Phase, to, true, w =>
     {
-        w.Write(Cabinet);
+        w.Write(_cabinet);
         w.Write((byte)(_state?.Phase ?? GamePhase.Unknown));
         w.Write(Json.Stringify(_state?.Detail ?? new()));
     });
@@ -441,12 +473,12 @@ public partial class WasherLink : Node, ISharedGame
         ulong held = 0;
         for (int i = 0; i < _buttons.Count; i++)
             held |= _buttons[i].IsTouched ? 1ul << i : 0;
-        var now = new CabinetInput(TouchP1?.Touched ?? 0, TouchP2?.Touched ?? 0, held);
+        var now = new CabinetInput(_touchP1, _touchP2, held);
         if (_input.Update(now, delta))
         {
             _room.Send(Topic.Input, _host.Id, false, w =>
             {
-                w.Write(Cabinet);
+                w.Write(_cabinet);
                 w.Write((byte)_side);
                 _input.Write(w);
             });
@@ -457,9 +489,9 @@ public partial class WasherLink : Node, ISharedGame
     private void UpdateSide()
     {
         const float Middle = 0.1f;
-        if (GetViewport().GetCamera3D() is not { } eyes)
+        if (GetViewport().GetCamera3D() is not { } eyes || CabinetContext.RootOf(this) is not Node3D cabinet)
             return;
-        float x = GetParent<Node3D>().ToLocal(eyes.GlobalPosition).X;
+        float x = cabinet.ToLocal(eyes.GlobalPosition).X;
         _side = x < -Middle ? 1 : x > Middle ? 2 : _side;
     }
 
@@ -470,7 +502,7 @@ public partial class WasherLink : Node, ISharedGame
         if (!local)
             picture.Report = report => _room.Send(Topic.PictureSeen, host.Id, false, w =>
             {
-                w.Write(Cabinet);
+                w.Write(_cabinet);
                 report(w);
             });
         AddChild(picture);
@@ -486,13 +518,13 @@ public partial class WasherLink : Node, ISharedGame
         foreach (var button in _buttons)
             button.GameIsElsewhere = true;
         SetCardsElsewhere(true);
-        Display.ShowSource(picture);
+        EmitSignal(SignalName.visit_started, picture);
         SendWatch(true);
         ShowPhase(offer);
         PlayRoom.Log($"showing the game of {host.Name} {(local ? $"at {host.Address}:{offer.Port}" : "over the internet")}");
     }
 
-    private void SendWatch(bool on) => _room.Send(Topic.Watch, _host.Id, true, w => { w.Write(Cabinet); w.Write(on); });
+    private void SendWatch(bool on) => _room.Send(Topic.Watch, _host.Id, true, w => { w.Write(_cabinet); w.Write(on); });
 
     private void Leave()
     {
@@ -501,21 +533,18 @@ public partial class WasherLink : Node, ISharedGame
         SendWatch(false);
         PlayRoom.Log($"no longer showing the game of {_host.Name}");
         _host = null;
-        Display.ShowSource(null);
+        EmitSignal(SignalName.visit_ended);
         _picture.QueueFree();
         _picture = null;
         foreach (var button in _buttons)
             button.GameIsElsewhere = false;
         SetCardsElsewhere(false);
-        LightP1.ShowIdle();
-        LightP2.ShowIdle();
-        Glow.TopFromElsewhere = null;
         _state?.Report(GamePhase.NotRunning);
     }
 
     private void SetCardsElsewhere(bool elsewhere)
     {
-        if (GetNodeOrNull<Xrcade.Cards.CardReader>("../CardReader") is { } reader)
+        if (CabinetContext.RootOf(this) is { } root && Settings.NodeFinder.FindFirst<CardReader>(root) is { } reader)
             reader.GameIsElsewhere = elsewhere;
     }
 
@@ -530,13 +559,8 @@ public partial class WasherLink : Node, ISharedGame
 
     private void TakeLights(BinaryReader from)
     {
-        Vector3 Take() => new Vector3(from.ReadByte(), from.ReadByte(), from.ReadByte()) / 255f;
-        foreach (var player in new[] { LightP1, LightP2 })
-        {
-            for (int i = 0; i < ButtonCount; i++)
-                _colors[i] = Take();
-            player.Show(_colors, Take());
-        }
-        Glow.TopFromElsewhere = (Take(), Take());
+        byte[] lights = from.ReadBytes(MostLights);
+        if (lights.Length > 0)
+            EmitSignal(SignalName.lights_received, lights);
     }
 }

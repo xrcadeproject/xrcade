@@ -10,6 +10,7 @@ namespace Xrcade.Cabinets;
 /// moves and scales the picture on the screen so that it fills the opening, whatever window size, scaling
 /// or layout the game uses. Until a circle was found the whole picture fills the screen.
 /// </summary>
+[GlobalClass]
 public partial class GameCircleFit : Node
 {
     /// <summary>The ProcessCapture node (addons/gpu_capture).</summary>
@@ -25,6 +26,8 @@ public partial class GameCircleFit : Node
 
     /// <summary>The circle or the part of the window it was looked for in changed; the picture moves for a moment.</summary>
     public event Action Changed;
+    /// <summary>The same for GDScript.</summary>
+    [Signal] public delegate void placement_changedEventHandler();
 
     /// <summary>Raised after every look at the picture while a circle is known, also when nothing changed.</summary>
     public event Action Looked;
@@ -65,6 +68,12 @@ public partial class GameCircleFit : Node
 
     /// <summary>Found circle in units of <see cref="Region"/>'s width, measured from its top left corner.</summary>
     public PixelCircle? Found => _found;
+
+    /// <summary>A circle was found.</summary>
+    public bool HasCircle => _found != null;
+
+    /// <summary>x, y and radius of <see cref="Found"/>, zero while there is none.</summary>
+    public Vector3 GetCircle() => _found is { } c ? new Vector3(c.X, c.Y, c.Radius) : Vector3.Zero;
 
     /// <summary>Height of <see cref="Region"/> in units of its width.</summary>
     public float RegionAspect
@@ -222,14 +231,29 @@ public partial class GameCircleFit : Node
         return (new Vector3(scale.X, scale.Y, 1f), new Vector3(offset.X, offset.Y, 0f));
     }
 
+    /// <summary>
+    /// Moves and scales the picture of a material so that it lies on a flat screen: the circle on the opening, or the whole
+    /// <paramref name="region"/> on the whole screen while no circle is known or <paramref name="opening"/> is null.
+    /// </summary>
+    public void PlaceMaterial(BaseMaterial3D material, MeshInstance3D screen, Node3D opening, Rect2 region) =>
+        SetPlace(material, Place(screen, opening, region));
+
+    /// <summary>The same for a picture whose play field (x, y, radius) and height, both in units of its width, are known: an idle picture.</summary>
+    public void PlaceKnownMaterial(BaseMaterial3D material, MeshInstance3D screen, Node3D opening, Vector3 circle, float aspect) =>
+        SetPlace(material, Place(screen, opening, new Rect2(0, 0, 1, 1), new PixelCircle(circle.X, circle.Y, circle.Z), aspect));
+
+    private static void SetPlace(BaseMaterial3D material, (Vector3 Scale, Vector3 Offset) place)
+    {
+        (material.Uv1Scale, material.Uv1Offset) = place;
+        material.TextureRepeat = false;
+    }
+
     private void Refresh()
     {
         if (Screen != null && Material != null && Screen.IsInsideTree())
-        {
-            (Material.Uv1Scale, Material.Uv1Offset) = Place(Screen, Opening, _region);
-            Material.TextureRepeat = false;
-        }
+            PlaceMaterial(Material, Screen, Opening, _region);
         Changed?.Invoke();
+        EmitSignal(SignalName.placement_changed);
     }
 
     private void Forget()

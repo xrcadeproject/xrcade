@@ -62,7 +62,7 @@ Make your own [cabinet](docs/creating-cabinets.md) or [room](docs/creating-rooms
 
 ## Game capture
 
-Cabinets show the running game through the [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture) addon in `addons/gpu_capture`. A `ProcessCapture` node (for example `GameCapture` in `Scenes/WashingMachine/washer_cab.tscn`) waits for the program chosen for the cabinet and hooks it at runtime. The frames go straight into the cabinet's display material through shared GPU textures. Nothing in the game's folder changes; start the game the usual way, before or after XRCade.
+Cabinets show the running game through the [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture) addon in `addons/gpu_capture`. A `ProcessCapture` node (for example `GameCapture` in `Scenes/Ring/ring_cab.tscn`) waits for the program chosen for the cabinet and hooks it at runtime. The frames go straight into the cabinet's display material through shared GPU textures. Nothing in the game's folder changes; start the game the usual way, before or after XRCade.
 
 The addon is vendored at the version in `tools/gpu-capture.version`. To update it:
 
@@ -76,14 +76,14 @@ XRCade ships two cabinets:
 
 | Id | Cabinet | Scene |
 |---|---|---|
-| `washer` | MaiDXR | `Scenes/WashingMachine/washer_cab.tscn` |
+| `washer` | MaiDXR | [maidxr-cabinet](https://github.com/xrcadeproject/maidxr-cabinet), a package of its own |
 | `ring` | WACVR | `Scenes/Ring/ring_cab.tscn` |
 
 **Choose the game first.** XRCade does not preset any program. Start your game, open the cabinet's page on the settings panel, press **Choose…** next to **Program** and pick it. The screen and the cabinet's serial ports both use that program. The choice is saved; until there is one the cabinet shows its idle picture.
 
 Choose on the **Cabinets** page of the settings panel, in VR. At the top are the places of the room: pick a place, pick a cabinet and press **Update room**. Put a cabinet into another place and it moves there; if one was there, the two change places. **Empty spot** takes it out. The choice is saved for each room. In a room without places, such as **Plain floor**, select the cards of the cabinets you want and they stand in a row. A cabinet that stays keeps its running game connected. The desktop start-up menu (`Scenes/UI/start_up_menu.tscn`) sets the same choice, and the world, before entering the room.
 
-The choice is saved as `cabinets.selected` in the settings file (see [Settings](#settings); a choice saved in the older `user://cabinets.cfg` is taken over once). Without a saved choice only MaiDXR is loaded. For a single run you can override it on the command line: `-- --cabinets=washer,ring`, or with places `-- --cabinets=washer@middle,ring@left`. New cabinets are registered in `Scripts/Cabinets/CabinetRegistry.cs`.
+The choice is saved as `cabinets.selected` in the settings file (see [Settings](#settings); a choice saved in the older `user://cabinets.cfg` is taken over once). Without a saved choice only MaiDXR is loaded, or the first cabinet there is. For a single run you can override it on the command line: `-- --cabinets=washer,ring`, or with places `-- --cabinets=washer@middle,ring@left`. New cabinets are packages, see [creating-cabinets.md](docs/creating-cabinets.md). To work on MaiDXR, clone its repository to `mods/washer`.
 
 Each cabinet captures and talks to its own game, so both games can run at once. A cabinet whose game is not running stays idle.
 

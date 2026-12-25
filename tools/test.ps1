@@ -72,13 +72,18 @@ try {
 
         Test-Step 'build' { dotnet build --nologo }
         Test-Step 'import' { & $Godot --headless --xr-mode off --path . --import }
-        Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left'
+        $both = Test-Path -LiteralPath 'mods/washer/manifest.json'
+        if ($both) { Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left' }
         Test-Script 'game state' 'GameState.Api/api_test.gd' '--game-phase=washer:Result'
         Test-Script 'phase effects' 'GameState.Api/effects_test.gd'
         Test-Script 'function watch' 'GameState.Api/watch_test.gd'
         Test-Script 'documents' 'Docs.Api/docs_test.gd'
         Test-Shell 'packages' 'Packages.Api'
-        Test-Shell 'cards' 'Cards.Api'
+        if ($both) {
+            Test-Shell 'cards' 'Cards.Api'
+            Test-Script 'MaiDXR protocols' '../mods/washer/tests/serial_test.gd'
+        }
+        else { Write-Host 'skipped spots, cards, MaiDXR protocols (no mods/washer)' }
     }
 }
 finally {

@@ -16,7 +16,7 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 |---|---|
 | `Scenes/Main/main.tscn` | Entry scene: XR origin, player body, world and cabinet roots (`WorldRoot` and `CabinetRoot` instance the chosen world and cabinets at runtime) |
 | `Scenes/UI/` | Desktop start-up menu (cabinet and world choice before entering the room) |
-| `Scenes/<Cabinet>/` | One folder per cabinet: scene, materials, models, cabinet scripts. `WashingMachine/` (id `washer`) and `Ring/` (id `ring`) |
+| `Scenes/<Cabinet>/` | One folder per cabinet: scene, materials, models, cabinet scripts. `Ring/` (id `ring`). MaiDXR (id `washer`) is the repository `xrcadeproject/maidxr-cabinet`, cloned to `mods/washer` |
 | `Scenes/Worlds/` | Worlds (rooms) the player can stand in, their textures and models. PNGs and the cabinet mesh come from `tools/generate-room-assets.gd`: change the generator, not the output |
 | `Scripts/` | Shared scripts: XR player/startup, haptics, keyboard emulation |
 | `Scripts/Worlds/` | World registry (`WorldRegistry`: id, name, scene, walk area), saved selection (`WorldSelection`, `world.selected`, `--world=<id>`) and `WorldLoader` (swaps worlds, "Room" settings page, brightness). Register new worlds here |

@@ -6,7 +6,7 @@ using Xrcade.Cabinets;
 using Xrcade.IoBoard;
 using Xrcade.Settings;
 
-public partial class Area3DToKeyPress : Area3D
+public partial class Area3DToKeyPress : Area3D, Xrcade.Api.ISharedButton
 {
 	[Export]
 	public VirtualKeyCode Key = VirtualKeyCode.RETURN;
@@ -39,9 +39,9 @@ public partial class Area3DToKeyPress : Area3D
 	{
 		this.AreaEntered += OnTochEntered; 
 		this.AreaExited += OnTochExited;
-		_section = Owner?.GetChildren().OfType<ISettingsPage>().FirstOrDefault()?.SettingsSection;
+		_section = Owner?.GetChildren().OfType<ISettingsPage>().FirstOrDefault()?.SettingsSection ?? CabinetContext.IdOf(this);
 		if (!string.IsNullOrEmpty(BoardButton))
-			_boardButton = new HeldBoardButton(_section ?? CabinetContext.IdOf(this), BoardPlayer, BoardButton.Trim(), BoardActiveLow);
+			_boardButton = new HeldBoardButton(_section, BoardPlayer, BoardButton.Trim(), BoardActiveLow);
 	}
 
 	/// <summary>A hand is on the button.</summary>
@@ -84,6 +84,9 @@ public partial class Area3DToKeyPress : Area3D
 		}
 		Key = key;
 	}
+
+	/// <summary>The same with the name of a key, see docs/api.md.</summary>
+	public void SetKeyByName(string key) => SetKey(Xrcade.Api.KeyCodes.Parse(key));
 
 	private void UpdateHeld()
 	{

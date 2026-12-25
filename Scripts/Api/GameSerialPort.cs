@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading;
 using Godot;
 using Xrcade.Cabinets;
@@ -15,11 +16,13 @@ namespace Xrcade.Api;
 [GlobalClass]
 public partial class GameSerialPort : Node
 {
-    /// <summary>The game sent bytes.</summary>
+    /// <summary>The game sent bytes. Not sent with a <see cref="Responder"/>, which gets them itself.</summary>
     [Signal] public delegate void data_receivedEventHandler(byte[] data);
+    /// <summary>A value that <see cref="Responder"/> handed over with <see cref="Post"/>.</summary>
+    [Signal] public delegate void postedEventHandler(Variant value);
     /// <summary>The game opened the port.</summary>
     [Signal] public delegate void openedEventHandler();
-    /// <summary>The game closed the port or ended.</summary>
+    /// <summary>The game closed the port or ended, or this node leaves the tree. <see cref="SessionNote"/> can still be set then.</summary>
     [Signal] public delegate void closedEventHandler();
 
     /// <summary>The port's name in the game, "COM1" to "COM255".</summary>
@@ -28,29 +31,122 @@ public partial class GameSerialPort : Node
     [Export] public int BaudRate { get => _endpoint.BaudRate; set => _endpoint.BaudRate = value; }
     /// <summary>Executable name to use in place of the cabinet's game, for test scenes.</summary>
     [Export] public string GameProgramOverride { get; set; } = "";
+    /// <summary>Use this in place of <see cref="PortName"/> and <see cref="BaudRate"/>, for a real or virtual COM port of the PC.</summary>
+    [Export] public SerialEndpoint Endpoint { get => _endpoint; set => _endpoint = value ?? new SerialEndpoint(); }
 
     private const int ReadWaitMs = 50;
     private const int MaxWaitingWrites = 1024;
+    private const int StopWaitMs = 500;
+    private const int FailedWaitMs = 1000;
 
-    private readonly SerialEndpoint _endpoint = new();
-    private readonly ConcurrentQueue<byte[]> _received = new();
+    private SerialEndpoint _endpoint = new();
+    private enum Event { Opened, Closed, Data, Posted }
+    private readonly ConcurrentQueue<(Event What, Variant Value)> _events = new();
+    private int _telling;
+    // Writing can take as long as a slow line needs, so the main thread only ever takes the other lock.
+    private readonly object _writeLock = new(), _repeatLock = new();
     private ISerialChannel _channel;
     private BlockingCollection<byte[]> _toSend;
+    private Thread _reader;
     private volatile bool _running;
     private bool _open, _warnedFull;
+    private Callable _responder;
+    private volatile bool _responds;
+
+    // Guarded by _repeatLock.
+    private byte[] _repeated = Array.Empty<byte>();
+    private int _repeatMs;
+    private bool _repeating, _repeatedChanged;
 
     /// <summary>The game has the port open.</summary>
     public bool IsOpen => _open;
 
+    /// <summary>
+    /// Answers the game at once, for devices whose setup is many questions: gets the bytes that arrived and returns
+    /// the bytes to send. It also gets an empty array each time the game opens the port. It runs on another thread, so it may
+    /// only use its own data and this node's <see cref="Send"/>, <see cref="Post"/>, <see cref="SetRepeated"/>,
+    /// <see cref="Repeating"/> and <see cref="SessionNote"/>. Set it in _enter_tree, so nothing is missed.
+    /// </summary>
+    public Callable Responder
+    {
+        get => _responder;
+        set
+        {
+            _responder = value;
+            _responds = value.Target != null || value.Delegate != null;
+        }
+    }
+
+    /// <summary>Text that is kept for the running game, also when XRCade is restarted. "" when there is none or the port is closed.</summary>
+    public string SessionNote
+    {
+        get => _channel?.SessionNote ?? "";
+        set
+        {
+            if (_channel is { } channel)
+                channel.SessionNote = string.IsNullOrEmpty(value) ? null : value;
+        }
+    }
+
+    /// <summary>Sends the bytes of <see cref="SetRepeated"/> over and over. Goes off when the game closes the port.</summary>
+    public bool Repeating
+    {
+        get { lock (_repeatLock) return _repeating; }
+        set
+        {
+            lock (_repeatLock)
+            {
+                if (_repeating == value)
+                    return;
+                _repeating = _repeatedChanged = value;
+            }
+            Wake();
+        }
+    }
+
+    /// <summary>
+    /// For devices that report all the time: what to send every <paramref name="everyMs"/> milliseconds while
+    /// <see cref="Repeating"/> is on. Other bytes than before are sent at once.
+    /// </summary>
+    public void SetRepeated(byte[] data, int everyMs)
+    {
+        lock (_repeatLock)
+        {
+            _repeatMs = Math.Max(1, everyMs);
+            if (data == null || data.AsSpan().SequenceEqual(_repeated))
+                return;
+            _repeated = (byte[])data.Clone();
+            _repeatedChanged = true;
+            if (!_repeating)
+                return;
+        }
+        Wake();
+    }
+
+    /// <summary>Hands a value from <see cref="Responder"/> to the main thread, which gets it with the signal posted.</summary>
+    public void Post(Variant value) => Tell(Event.Posted, value);
+
     /// <summary>Sends bytes to the game. Never waits. They are dropped while the game has the port closed.</summary>
     public void Send(byte[] data)
     {
-        if (_toSend == null || data == null || data.Length == 0 || _channel is not { IsOpen: true })
+        if (_toSend is not { } toSend || data == null || data.Length == 0 || _channel is not { IsOpen: true })
             return;
-        if (_toSend.TryAdd((byte[])data.Clone()) || _warnedFull)
+        if (TryAdd(toSend, (byte[])data.Clone()) || _warnedFull)
             return;
         _warnedFull = true;
-        XRCadeApi.Write(this, $"{Name}: the game does not read {PortName}, bytes are dropped", true);
+        XRCadeApi.Write(this, $"{Name}: the game does not read {_endpoint}, bytes are dropped", true);
+    }
+
+    private void Wake()
+    {
+        if (_toSend is { } toSend)
+            TryAdd(toSend, Array.Empty<byte>());
+    }
+
+    private static bool TryAdd(BlockingCollection<byte[]> toSend, byte[] data)
+    {
+        try { return toSend.TryAdd(data); }
+        catch (InvalidOperationException) { return true; } // the node leaves the tree
     }
 
     public override void _EnterTree()
@@ -65,7 +161,7 @@ public partial class GameSerialPort : Node
         }
         catch (Exception e)
         {
-            XRCadeApi.Write(this, $"{Name}: {PortName} cannot be used: {e.Message}", true);
+            XRCadeApi.Write(this, $"{Name}: {_endpoint} cannot be used: {e.Message}", true);
             _channel?.Dispose();
             _channel = null;
             return;
@@ -74,33 +170,44 @@ public partial class GameSerialPort : Node
         _running = true;
         var channel = _channel;
         var toSend = _toSend;
-        new Thread(() => Read(channel)) { IsBackground = true, Name = $"Package serial {PortName} read" }.Start();
-        new Thread(() => Write(channel, toSend)) { IsBackground = true, Name = $"Package serial {PortName} write" }.Start();
+        _reader = new Thread(() => Read(channel)) { IsBackground = true, Name = $"Package serial {_endpoint} read" };
+        _reader.Start();
+        new Thread(() => Write(channel, toSend)) { IsBackground = true, Name = $"Package serial {_endpoint} write" }.Start();
     }
 
     public override void _ExitTree()
     {
         Config.Changed -= OnConfigChanged;
+        SetOpen(false);
         _running = false;
         _toSend?.CompleteAdding();
         _toSend = null;
         _channel?.Dispose();
+        // The responder belongs to the cabinet, which is freed next.
+        _reader?.Join(StopWaitMs);
+        _reader = null;
         _channel = null;
-        _received.Clear();
-        SetOpen(false);
+        _events.Clear();
     }
 
-    public override void _Process(double delta)
+    // Nothing runs each frame: a cabinet has several ports, and they are quiet most of the time.
+    private void Tell(Event what, Variant value = default)
     {
-        if (_channel == null)
-            return;
-        bool open = _channel.IsOpen;
-        if (open)
-            SetOpen(true);
-        while (_received.TryDequeue(out byte[] data))
-            EmitSignal(SignalName.data_received, data);
-        if (!open)
-            SetOpen(false);
+        _events.Enqueue((what, value));
+        if (Interlocked.Exchange(ref _telling, 1) == 0)
+            CallDeferred(MethodName.TellMainThread);
+    }
+
+    private void TellMainThread()
+    {
+        Volatile.Write(ref _telling, 0);
+        while (_channel != null && _events.TryDequeue(out var next))
+        {
+            if (next.What is Event.Data or Event.Posted)
+                EmitSignal(next.What == Event.Data ? SignalName.data_received : SignalName.posted, next.Value);
+            else
+                SetOpen(next.What == Event.Opened);
+        }
     }
 
     private void SetOpen(bool open)
@@ -129,26 +236,98 @@ public partial class GameSerialPort : Node
     private void Read(ISerialChannel channel)
     {
         byte[] buffer = new byte[4096];
+        bool connected = false, greeted = false;
         while (_running && channel == _channel)
         {
-            int count;
-            try { count = channel.Read(buffer, 0, buffer.Length); }
-            catch (Exception) { return; } // disposed
-            if (count > 0)
-                _received.Enqueue(buffer[..count]);
-            else if (!channel.IsOpen)
-                Thread.Sleep(ReadWaitMs); // a closed channel may answer at once
+            try
+            {
+                int count = channel.Read(buffer, 0, buffer.Length);
+                if (channel.IsOpen != connected)
+                {
+                    connected = !connected;
+                    greeted = false;
+                    Repeating = false;
+                    Tell(connected ? Event.Opened : Event.Closed);
+                }
+                if (connected && _responds && !greeted)
+                {
+                    greeted = true;
+                    Respond(channel, Array.Empty<byte>());
+                }
+                if (count > 0)
+                {
+                    if (_responds)
+                        Respond(channel, buffer[..count]);
+                    else
+                        Tell(Event.Data, buffer[..count]);
+                }
+                else if (!connected)
+                {
+                    Thread.Sleep(ReadWaitMs); // a closed channel may answer at once
+                }
+            }
+            catch (Exception e)
+            {
+                if (_running)
+                    XRCadeApi.Write(null, $"{_endpoint}: reading failed: {e.Message}", true);
+                Thread.Sleep(FailedWaitMs);
+            }
         }
     }
 
-    private static void Write(ISerialChannel channel, BlockingCollection<byte[]> toSend)
+    private void Respond(ISerialChannel channel, byte[] data)
     {
+        if (!_responds || !_running)
+            return;
+        using Variant argument = data;
+        // What it turns on with Repeating has to come after its answer.
+        lock (_writeLock)
+        {
+            using Variant answer = _responder.Call(argument);
+            if (answer.VariantType == Variant.Type.PackedByteArray && answer.AsByteArray() is { Length: > 0 } reply)
+                channel.Write(reply, 0, reply.Length);
+        }
+    }
+
+    private void Write(ISerialChannel channel, BlockingCollection<byte[]> toSend)
+    {
+        long sentAt = 0;
         try
         {
-            foreach (byte[] data in toSend.GetConsumingEnumerable())
-                channel.Write(data, 0, data.Length);
+            while (!toSend.IsCompleted)
+            {
+                int wait;
+                lock (_writeLock)
+                {
+                    byte[] repeated = NextRepeated(ref sentAt, out wait);
+                    if (repeated != null)
+                        channel.Write(repeated, 0, repeated.Length);
+                }
+                if (!toSend.TryTake(out byte[] data, wait) || data.Length == 0)
+                    continue;
+                lock (_writeLock)
+                    channel.Write(data, 0, data.Length);
+            }
         }
         catch (Exception) { } // disposed
         finally { toSend.Dispose(); }
+    }
+
+    /// <summary>Null while there is nothing to send yet; then how long to wait.</summary>
+    private byte[] NextRepeated(ref long sentAt, out int waitMs)
+    {
+        lock (_repeatLock)
+        {
+            waitMs = Timeout.Infinite;
+            if (!_repeating || _repeated.Length == 0)
+                return null;
+            int left = _repeatedChanged ? 0 : (int)Math.Ceiling(_repeatMs - Stopwatch.GetElapsedTime(sentAt).TotalMilliseconds);
+            waitMs = left > 0 ? left : _repeatMs;
+            if (left > 0)
+                return null;
+            _repeatedChanged = false;
+            sentAt = Stopwatch.GetTimestamp();
+            return _repeated;
+        }
     }
 }
