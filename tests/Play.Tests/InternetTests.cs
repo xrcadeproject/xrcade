@@ -284,15 +284,21 @@ static class InternetTests
         var picture = new byte[5_000_000 / 8 / 60];
         var clock = Stopwatch.StartNew();
         int sent = 0;
+        var onTheWay = new List<int>();
         Until(() =>
         {
             for (; sent < clock.Elapsed.TotalSeconds * 60 && sent < 360; sent++)
+            {
                 host.Route.Send(host.Open[0], picture, true);
+                onTheWay.Add(sent + 1 - guest.Messages);
+            }
             return sent == 360;
         }, 8, host, guest);
-        int late = sent - guest.Messages;
-        Console.WriteLine($"      5 Mbit/s, 80 ms there and back: {late} of {sent} pictures on the way at the end");
-        check(late < 20, $"5 Mbit/s with 80 ms there and back: {late} of {sent} pictures are still on the way");
+        // One moment says little: on a busy PC up to 40 are on the way for a second. Usually it is 3.
+        int usual = onTheWay.Skip(180).Order().ElementAt(90), most = onTheWay.Max();
+        Console.WriteLine($"      5 Mbit/s, 80 ms there and back: {usual} pictures on the way, at most {most}");
+        check(usual < 10, $"5 Mbit/s with 80 ms there and back: {usual} pictures are on the way all the time");
+        check(Until(() => guest.Messages == sent, 3, host, guest), $"all pictures arrive: {guest.Messages} of {sent}");
         host.Route.Close();
         guest.Route.Close();
     }
