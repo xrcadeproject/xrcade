@@ -16,6 +16,7 @@ var rules = new PackageRules
     FileExists = f => f is "project.godot" or "Scenes/Main/main.tscn" or "mods/taken/cabinet.tscn",
     IdProblem = id => id == "ring" ? "'ring' is a cabinet of XRCade" : null,
     IsKey = k => k is "F1" or "Enter",
+    Guard = GuardTests.Rules,
 };
 
 const string Cabinet = """
@@ -34,6 +35,7 @@ try
     Clean();
     Builder();
     Schema();
+    GuardTests.Run(Check);
     CatalogTests.Run((ok, what) => Check(ok, what), folder);
 }
 finally
@@ -165,11 +167,11 @@ void HostilePackages()
     Refused(Package(("mods/neon/a.png.import", "[remap]\n\"path\"=\"res://Scenes/Main/main.tscn\"")), "not in the package", "import with a quoted key");
     Refused(Package(("mods/neon/a.png.import", "[remap]\nimporter=\"texture\" path=\"res://Scenes/Main/main.tscn\"")), "not in the package", "import with two keys in a line");
     Check(PackageFile.Inspect(Package(
-        (".godot/imported/tri.glb-1.scn", "x"),
+        (".godot/imported/tri.glb-1.scn", GuardTests.BinaryScene("MeshInstance3D")),
         ("mods/neon/tri.glb.import", "[remap]\nimporter=\"scene\"\npath=\"res://.godot/imported/tri.glb-1.scn\"\n[params]\nmaterials/extract_path=\"\"\nimport_script/path=\"\"\n")), rules).Ok, "an imported model");
     Refused(Package(("mods/neon/a.tscn.remap", "[remap]\n path = \"C:/evil.tscn\"")), "not in the package", "remap to a local file");
-    Refused(Package(("mods/neon/b.tscn", "[ext_resource type=\"PackedScene\" path=\"user://evil.tscn\"]")), "outside of the package", "scene that loads user://");
-    Refused(Package(("mods/neon/b.tscn", "[ext_resource type=\"PackedScene\" path=\"//server/evil.tscn\"]")), "outside of the package", "scene that loads from a server");
+    Refused(Package(("mods/neon/b.tscn", "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"user://evil.tscn\" id=\"1\"]")), "outside of the package", "scene that loads user://");
+    Refused(Package(("mods/neon/b.tscn", "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"//server/evil.tscn\" id=\"1\"]")), "outside of the package", "scene that loads from a server");
     Refused(Zip(("cabinet.tscn", Scene)), "not an XRCade package", "zip without a manifest");
     Refused(Zip(("mods/neon/manifest.json", "{ broken"), ("mods/neon/cabinet.tscn", Scene)), "not valid JSON", "broken JSON");
     Refused(Zip(("mods/other/manifest.json", Cabinet), ("mods/other/cabinet.tscn", Scene)), "The id is 'neon'", "id and folder differ");
@@ -233,16 +235,9 @@ void Scripts()
         Check(report.Ok && report.HasScripts == expected, $"scripts {(expected ? "found" : "not claimed")}: {what}", string.Join(" | ", report.Errors));
     }
     Has(true, "gd file", ("mods/neon/a.gd", "extends Node"));
-    Has(true, "gdc file", ("mods/neon/a.gdc", "GDSC"));
-    Has(true, "script inside a scene", ("mods/neon/b.tscn", "[sub_resource type=\"GDScript\" id=\"1\"]\nscript/source = \"extends Node\""));
-    Has(true, "script inside a value", ("mods/neon/b.tres", "[resource]\nmetadata/a = Object(GDScript,\"script/source\":\"extends Node\")"));
-    Has(true, "escaped text in a scene", ("mods/neon/b.tscn", "[sub_resource type=\"GDScr\\u0069pt\" id=\"1\"]"));
-    Has(true, "compressed resource", ("mods/neon/b.res", "RSCC...."));
-    Has(true, "binary scene with a script", ("mods/neon/b.scn", "RSRC....GDScript"));
-    Has(true, "unknown content in a scene file", ("mods/neon/b.scn", "????????"));
-    Has(true, "resource with another ending", ("mods/neon/b.txt", "RSCC...."));
-    Has(false, "binary mesh", ("mods/neon/b.res", "RSRC....ArrayMesh"));
-    Has(false, "node of XRCade", ("mods/neon/b.tscn", "[ext_resource type=\"Script\" path=\"res://Scripts/Api/GameScreen.cs\" id=\"1\"]"));
+    Has(true, "script inside a scene", ("mods/neon/b.tscn", "[gd_scene format=3]\n[sub_resource type=\"GDScript\" id=\"1\"]\nscript/source = \"extends Node\""));
+    Has(true, "escaped text in a scene", ("mods/neon/b.tscn", "[gd_scene format=3]\n[sub_resource type=\"GDScr\\u0069pt\" id=\"1\"]\nscript/source = \"extends Node\""));
+    Has(false, "scene", ("mods/neon/b.tscn", Scene));
 }
 
 void Clean()
@@ -268,7 +263,7 @@ void Builder()
 
     Put("Scripts/Api/GameScreen.cs", "");
     Put("mods/neon/manifest.json", Cabinet);
-    Put("mods/neon/cabinet.tscn", Scene + "\"res://Scripts/Api/GameScreen.cs\" \"res://mods/neon/a.png\"");
+    Put("mods/neon/cabinet.tscn", "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://Scripts/Api/GameScreen.cs\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"res://mods/neon/a.png\" id=\"2\"]\n[node name=\"Neon\" type=\"Node3D\"]\n");
     Put("mods/neon/a.png", "png");
     Put("mods/neon/source/a.kra", "x");
     var errors = Build(out _);

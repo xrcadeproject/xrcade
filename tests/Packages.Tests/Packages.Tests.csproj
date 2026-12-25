@@ -11,6 +11,13 @@
     <Compile Include="../../Scripts/Packages/PackageManifest.cs" Link="Linked/PackageManifest.cs" />
     <Compile Include="../../Scripts/Packages/PackageCatalog.cs" Link="Linked/PackageCatalog.cs" />
     <Compile Include="../../Scripts/Packages/PackageFile.cs" Link="Linked/PackageFile.cs" />
+    <Compile Include="../../Scripts/Packages/GuardNames.cs" Link="Linked/GuardNames.cs" />
+    <Compile Include="../../Scripts/Packages/GuardPolicy.cs" Link="Linked/GuardPolicy.cs" />
+    <Compile Include="../../Scripts/Packages/GuardTokens.cs" Link="Linked/GuardTokens.cs" />
+    <Compile Include="../../Scripts/Packages/GuardScript.cs" Link="Linked/GuardScript.cs" />
+    <Compile Include="../../Scripts/Packages/GuardScene.cs" Link="Linked/GuardScene.cs" />
+    <Compile Include="../../Scripts/Packages/GuardBinary.cs" Link="Linked/GuardBinary.cs" />
+    <Compile Include="../../Scripts/Packages/ScriptGuard.cs" Link="Linked/ScriptGuard.cs" />
     <Compile Include="../../Scripts/Packages/PackageBuilder.cs" Link="Linked/PackageBuilder.cs" />
     <None Include="../../docs/package-manifest.schema.json" CopyToOutputDirectory="PreserveNewest" Link="schema.json" />
   </ItemGroup>

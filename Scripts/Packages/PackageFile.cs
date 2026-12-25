@@ -17,11 +17,15 @@ public sealed class PackageRules
     /// <summary>Why an id cannot be used, null when it can.</summary>
     public Func<string, string> IdProblem = _ => null;
     public Func<string, bool> IsKey;
+    /// <summary>What scripts and scenes may use, see <see cref="ScriptGuard"/>.</summary>
+    public GuardRules Guard = new();
 }
 
 /// <summary>Result of <see cref="PackageFile.Inspect"/>.</summary>
+/// <param name="Errors">All of them, <see cref="PackageFile.Shorten"/> is for showing them.</param>
 public sealed record PackageReport(PackageManifest Manifest, bool HasScripts, IReadOnlyList<string> Files, IReadOnlyList<string> Errors)
 {
+    public PackageAbilities Abilities { get; init; }
     public bool Ok => Errors.Count == 0;
 }
 
@@ -37,9 +41,8 @@ public static partial class PackageFile
     public const long MaxFileBytes = 512L << 20;
     public const long MaxTotalBytes = 1024L << 20;
     private const long MaxManifestBytes = 256 << 10;
-    /// <summary>Scenes and scripts are read into memory to look for scripts.</summary>
-    private const long MaxTextBytes = 64L << 20;
-    private const int MaxErrors = 12;
+    /// <summary>Scenes, scripts and resources are read into memory to check them.</summary>
+    private const long MaxReadBytes = 256L << 20;
 
     /// <summary>
     /// Everything a scene can be made of. A list of what is allowed, because no list of what is
@@ -54,13 +57,6 @@ public static partial class PackageFile
         // plain data
         "json", "txt", "md", "csv", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "ttf", "otf", "ogv",
     };
-
-    private static readonly HashSet<string> TextResources = new(StringComparer.Ordinal) { "tscn", "tres", "import", "remap" };
-    private static readonly HashSet<string> BinaryResources = new(StringComparer.Ordinal) { "scn", "res", "mesh", "anim" };
-
-    // A text in quotes that names a file outside of res://.
-    [GeneratedRegex("\"(user://|file:|[A-Za-z]:[\\\\/]|\\\\\\\\|//)", RegexOptions.IgnoreCase)]
-    private static partial Regex OutsidePath();
 
     // Only the key "path": importers have settings such as "import_script/path".
     [GeneratedRegex("(?<![\\w/])(?:\"\\s*)?path(?:\\.\\w+)?(?:\\s*\")?\\s*=\\s*[&^]?\"([^\"]*)\"")]
@@ -100,7 +96,7 @@ public static partial class PackageFile
     {
         var errors = new List<string>();
         PackageManifest manifest = null;
-        bool scripts = false;
+        GuardReport guard = null;
         var files = new List<string>();
         try
         {
@@ -112,7 +108,7 @@ public static partial class PackageFile
                 {
                     CheckPlaces(files, manifest, rules, errors);
                     if (contents && errors.Count == 0)
-                        scripts = CheckContents(zip, manifest, files, errors);
+                        guard = CheckContents(zip, manifest, files, rules, errors);
                 }
             }
         }
@@ -120,10 +116,12 @@ public static partial class PackageFile
         {
             errors.Add($"The file cannot be read: {e.Message}");
         }
-        if (errors.Count > MaxErrors)
-            errors = errors.Take(MaxErrors).Append($"and {errors.Count - MaxErrors} more").ToList();
-        return new PackageReport(manifest, scripts, files, errors);
+        return new PackageReport(manifest, guard?.HasScripts ?? false, files, errors) { Abilities = guard?.Abilities ?? PackageAbilities.None };
     }
+
+    /// <summary>The first errors, one per line.</summary>
+    public static string Shorten(IReadOnlyList<string> errors, int most = 3) =>
+        string.Join("\n", errors.Take(most).Concat(errors.Count > most ? new[] { $"and {errors.Count - most} more" } : Array.Empty<string>()));
 
     private static bool CheckNames(ZipArchive zip, List<string> errors, List<string> files)
     {
@@ -204,55 +202,37 @@ public static partial class PackageFile
             errors.Add($"The thumbnail '{manifest.Thumbnail}' is not in the package");
     }
 
-    /// <summary>Reads every file. Returns whether the package contains scripts, true when that cannot be told.</summary>
-    private static bool CheckContents(ZipArchive zip, PackageManifest manifest, List<string> files, List<string> errors)
+    private static GuardReport CheckContents(ZipArchive zip, PackageManifest manifest, List<string> files, PackageRules rules, List<string> errors)
     {
-        bool scripts = false;
+        var guard = new ScriptGuard(manifest.Folder, manifest.Scene, rules.Guard);
         var all = new HashSet<string>(files, StringComparer.Ordinal);
         var imported = new HashSet<string>(files.Where(f => f.StartsWith(ImportedFolder, StringComparison.Ordinal)), StringComparer.Ordinal);
-        foreach (var entry in zip.Entries)
+        foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith('/')))
         {
-            string name = entry.FullName;
-            if (name.EndsWith('/'))
-                continue;
-            string type = ExtensionOf(name);
-            bool text = TextResources.Contains(type);
+            string name = entry.FullName, type = ExtensionOf(name);
             byte[] head = new byte[4];
-            byte[] body = null;
-            using (var stream = entry.Open())
+            using var stream = entry.Open();
+            int got = stream.ReadAtLeast(head, head.Length, false);
+            if (Is(head, "MZ") || Is(head, "\u007fELF"))
+                errors.Add($"'{name}' is a program, not a {type} file");
+            if (!ScriptGuard.Wants(name, head))
             {
-                int got = stream.ReadAtLeast(head, head.Length, false);
-                bool resource = Is(head, "RSRC") || Is(head, "RSCC");
-                if (Is(head, "MZ") || Is(head, "\u007fELF"))
-                    errors.Add($"'{name}' is a program, not a {type} file");
-                scripts |= type is "gd" or "gdc" || Is(head, "RSCC") || (BinaryResources.Contains(type) && !resource);
-                if ((text || Is(head, "RSRC")) && entry.Length <= MaxTextBytes)
-                {
-                    using var memory = new MemoryStream((int)entry.Length);
-                    memory.Write(head, 0, got);
-                    Copy(stream, memory, entry.Length - got, name);
-                    body = memory.ToArray();
-                }
-                else
-                {
-                    Copy(stream, Stream.Null, entry.Length - got, name);
-                    scripts |= text || Is(head, "RSRC");
-                }
-            }
-            if (body == null)
-                continue;
-            if (!text)
-            {
-                scripts |= Encoding.Latin1.GetString(body).Contains("script", StringComparison.OrdinalIgnoreCase);
+                Copy(stream, Stream.Null, entry.Length - got, name);
                 continue;
             }
-            string content = Encoding.UTF8.GetString(body);
-            // An escaped text could hide what the next checks look for.
-            scripts |= content.Contains("GDScript", StringComparison.OrdinalIgnoreCase) || content.Contains("script/source", StringComparison.OrdinalIgnoreCase)
-                || content.Contains("\\u", StringComparison.OrdinalIgnoreCase);
+            if (entry.Length > MaxReadBytes)
+            {
+                errors.Add($"'{name}' is too large to be checked");
+                continue;
+            }
+            using var memory = new MemoryStream((int)entry.Length);
+            memory.Write(head, 0, got);
+            Copy(stream, memory, entry.Length - got, name);
+            byte[] body = memory.ToArray();
+            guard.Add(name, body);
             if (type is "import" or "remap")
             {
-                foreach (Match match in RemapPath().Matches(content))
+                foreach (Match match in RemapPath().Matches(Encoding.UTF8.GetString(body)))
                 {
                     string target = match.Groups[1].Value;
                     string inside = target.StartsWith("res://", StringComparison.Ordinal) ? target[6..] : target;
@@ -261,15 +241,12 @@ public static partial class PackageFile
                         errors.Add($"'{name}' refers to '{target}', which is not in the package");
                 }
             }
-            else if (OutsidePath().Match(content) is { Success: true } outside)
-            {
-                int end = content.IndexOf('"', outside.Index + 1);
-                errors.Add($"'{name}' refers to a file outside of the package: {content[(outside.Index + 1)..Math.Min(end < 0 ? content.Length : end, outside.Index + 100)]}");
-            }
         }
         foreach (string orphan in imported)
             errors.Add($"'{orphan}' does not belong to a file of the package");
-        return scripts;
+        var report = guard.Finish();
+        errors.AddRange(report.Problems);
+        return report;
     }
 
     /// <summary>
