@@ -50,7 +50,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Capture settings: target, frame rate | Cabinet page > Game: program (`GameProgram`) and capture frame limit (`target_fps_limit`). Capture mode / desktop capture do not apply to GPU Capture | done |
 | 1P-only / 2P window split | `screens.gd` "Screen layout": same image on both, or left half P1 / right half P2 | done |
 | Idle picture when the game shows nothing | `screens.gd`: idle picture until the first frame and after N s without frames (setting) | done |
-| Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; separate desktop window while in VR, main window without headset. `DesktopMenu` shows the settings there for the mouse (F8) | done |
+| Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; shown in the main window while in VR, and without a headset too. `DesktopMenu` shows the settings there for the mouse (F8) | done |
 | Non-VR FOV and frame-rate limit | Spectator tab: field of view, desktop frame limit (only without headset, `Engine.MaxFps` would throttle VR) | done |
 | Third-person camera placed by grabbing a cube | "Place camera at my head" button stores the head pose | done (different interaction) |
 | First/third person culling layers (hide own avatar) | The own body has no head for the player | done |
@@ -111,6 +111,6 @@ instances `xrcade_settings.tscn` leaves the main scene's copy in charge.
 
 ## Known limits
 
-- In VR the spectator window is a second OS window; the main window keeps mirroring the headset.
-  Setting the spectator turns off `gui_embed_subwindows` on the main viewport for that.
+- In VR the spectator draws into a `SubViewport` that takes the main window, while the headset keeps the root viewport.
+  The settings on the PC screen draw there too; without the spectator F8 opens a window of its own.
 - Capture frame limit applies when the game is hooked next.

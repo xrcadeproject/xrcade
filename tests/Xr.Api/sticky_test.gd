@@ -15,6 +15,8 @@ const START_DISTANCE := 0.08
 const PRESS_DEPTH := 0.001
 const CONTACT_X := 0.02
 const TOLERANCE := 0.001
+# The ball may lag a little until the push points straight into the surface.
+const SWIPE_LAG := 0.005
 
 var _failed := 0
 var _world: Node3D
@@ -77,8 +79,7 @@ func _run() -> void:
 	var tab_index: int = titles.find("Player / Hands")
 	_panel.SelectTab(tab_index)
 	await process_frame
-	if not _set_bool("Hands stop at cabinets", true) \
-			or not _set_bool("Hands stick to notes (experimental)", false) \
+	if not _set_bool("Hands stick to notes (experimental)", false) \
 			or not _set_float("Touch area size", 0.0):
 		_finish()
 		return
@@ -90,7 +91,7 @@ func _run() -> void:
 	await _move_to(_hand.global_position + SIDE * 0.04, 4)
 	var follow_error := absf(_ball.global_position.x - _hand.global_position.x)
 	var wall_drift := absf(_ball.global_position.z - free_contact.z)
-	_check(_solid.IsTouching and _solid.StuckTo == null and follow_error <= TOLERANCE and wall_drift <= TOLERANCE,
+	_check(_solid.IsTouching and _solid.StuckTo == null and follow_error <= SWIPE_LAG and wall_drift <= TOLERANCE,
 		"without sticky the pressed ball follows sideways, follow error %.3f mm, wall drift %.3f mm" % [follow_error * 1000.0, wall_drift * 1000.0])
 
 	_set_bool("Hands stick to notes (experimental)", true)
@@ -100,6 +101,10 @@ func _run() -> void:
 	_api.SetNote(_cell, "hold")
 	var hold_contact: Vector3 = await _press(CONTACT_X)
 	var hold_started: bool = _solid.StuckTo == _cell
+	# The hand came from the middle, 8 cm out: where its way met the surface.
+	var way := (START_DISTANCE - BALL_RADIUS) / (START_DISTANCE + PRESS_DEPTH)
+	var met_error := absf(hold_contact.x - CONTACT_X * way)
+	_check(hold_started and met_error <= TOLERANCE, "sticks where the hand met the surface, %.3f mm off" % [met_error * 1000.0])
 	await _move_to(_hand.global_position + SIDE * 0.04, 4)
 	var hold_drift := _ball.global_position.distance_to(hold_contact)
 	var centre_distance := _ball.global_position.distance_to(_cell.global_position)
@@ -167,17 +172,23 @@ func _run() -> void:
 		"pulling 3 cm straight away releases the tap, released %s, return error %.3f mm" % [pull_released, pull_return_error * 1000.0])
 
 	_set_bool("Hands stick to notes (experimental)", false)
-	_set_bool("Hands stop at cabinets", false)
+	load("res://Scripts/XR/SolidHand.cs").SetSolid(_world, false)
+	await _settle()
+	await _new_case()
+	await _move_to(Vector3(CONTACT_X, 0, -0.02), 4)
+	_check(not _solid.IsTouching and _ball.global_position.distance_to(_hand.global_position) <= TOLERANCE,
+		"a cabinet that is switched off lets the hand through, ball z %.3f mm" % [_ball.global_position.z * 1000.0])
+
 	_set_bool("Hands stick to notes (experimental)", true)
 	await _settle()
 	await _new_case()
 	await _move_to(Vector3(CONTACT_X, 0, -0.02), 4)
 	var solid_off_error := absf(_ball.global_position.z - BALL_RADIUS)
 	_check(_solid.IsTouching and solid_off_error <= 0.005,
-		"sticky on with cabinet stopping off still stops at the wall, ball z %.3f mm, hand z %.3f mm" % [_ball.global_position.z * 1000.0, _hand.global_position.z * 1000.0])
+		"sticky on with the cabinet switched off still stops at the wall, ball z %.3f mm, hand z %.3f mm" % [_ball.global_position.z * 1000.0, _hand.global_position.z * 1000.0])
 
 	_set_bool("Hands stick to notes (experimental)", false)
-	_set_bool("Hands stop at cabinets", true)
+	load("res://Scripts/XR/SolidHand.cs").SetSolid(_world, true)
 	_set_bool("Hands stick to notes (experimental)", true)
 	_set_float("Touch area size", 4.0)
 	await _settle()
@@ -289,6 +300,8 @@ func _new_case(center_x: float = 0.0, cell_width: float = 0.08) -> Area3D:
 
 func _press(contact_x: float) -> Vector3:
 	await _move_to(Vector3(contact_x, 0, -PRESS_DEPTH), 4)
+	# The first frame shows the ball beside the hand, the next one where the hand met the surface.
+	await _settle()
 	var contact := _ball.global_position
 	var level := _hand.global_position
 	level.z = contact.z

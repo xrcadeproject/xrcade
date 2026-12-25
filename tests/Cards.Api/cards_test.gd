@@ -121,15 +121,60 @@ func _run() -> void:
 	_check(_file() == "12345678901234567890", "the number is in the card file")
 	_check(_cards().size() == 2, "the number the game had before became a card")
 	_squeeze(0.0)
-	_check(await _until(func() -> bool: return _results.size() == 1) and _results[0][2], "the reader accepts it")
-	_check(await _until(func() -> bool: return _seen().size() == 2) and _seen()[1] == "gone", "let go, the card is gone for the game")
+	# Let go on the reader: the card stays lying on its field.
+	await _wait(0.4)
+	var out: Basis = ring.global_basis.orthonormalized()
+	var field: Transform3D = ring.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.001))
+	var lying_basis: Basis = card.global_basis.orthonormalized()
+	_check(card.IsPlaced and card.global_position.distance_to(field.origin) < 0.002
+		and rad_to_deg(lying_basis.z.angle_to(out.z)) < 2.0 and rad_to_deg(lying_basis.y.angle_to(out.y)) < 2.0,
+		"let go on the reader, it lies centred on the field")
+	var lying_at: Transform3D = card.global_transform
 	await _wait(1.0)
+	_check(card.IsPlaced and card.global_position.distance_to(lying_at.origin) < 0.002,
+		"and it stays there a second later")
+	_check(await _until(func() -> bool: return _results.size() == 1) and _results[0][2], "the reader accepts it")
+	_check(await _until(func() -> bool: return _seen().size() >= 2) and _seen()[1] == "gone",
+		"the card is gone for the game while it lies there")
+	_check(await _until(func() -> bool: return _seen().size() >= 3) and _seen()[2] == "12345678901234567890",
+		"and the game sees it again after the first press ended")
+
+	# One card per reader: a second card let go here goes back to the rack.
+	var other: Node3D = _cards()[1]
+	var other_rack: Vector3 = other.global_position
+	_place_hand(other_rack)
+	await _wait(0.1)
+	_squeeze(1.0)
+	await _wait(0.1)
+	_check(other.IsHeld, "the second card is taken")
+	await _hold_to(other, ring)
+	_squeeze(0.0)
+	await _wait(0.3)
+	_check(not other.IsPlaced and card.IsPlaced, "a second card is refused on an occupied reader")
+	_check(await _until(func() -> bool: return not other.IsHeld and other.global_position.distance_to(other_rack) < 0.01),
+		"and it goes back to the rack")
+
+	# Taken off again, the lying card is free; let go in free air it returns to the rack for good.
+	_place_hand(card.global_position)
+	await _wait(0.15)
+	_squeeze(1.0)
+	await _wait(0.1)
+	_check(card.IsHeld and not card.IsPlaced, "a lying card can be taken again")
+	_place_hand(on_rack + Vector3(0, 0, 0.4))
+	await _wait(0.1)
+	_squeeze(0.0)
+	await _wait(0.8)
 	var shift: Vector3 = card.global_position - on_rack
-	_check(not card.IsHeld and absf(shift.y) < 0.01 and shift.length() < 0.1, "and it is back on the rack")
+	_check(not card.IsHeld and absf(shift.y) < 0.01 and shift.length() < 0.1, "let go in free air, it is back on the rack")
+	await _wait(1.5)
+	var count := _seen().size()
+	await _wait(3.0)
+	_check(_seen().size() == count, "and no more key presses come")
 
 	# The old number again, with a short tap.
 	_results.clear()
 	var old_card: Node3D = _cards()[1]
+	var old_count := _seen().size()
 	_place_hand(old_card.global_position)
 	await _wait(0.1)
 	_squeeze(1.0)
@@ -137,8 +182,30 @@ func _run() -> void:
 	await _hold_to(old_card, ring)
 	await _wait(0.1)
 	_squeeze(0.0)
-	_check(await _until(func() -> bool: return _seen().size() == 4) and _seen()[2] == OLD, "a short tap is long enough: %s" % [_seen()])
+	_check(await _until(func() -> bool: return _seen().slice(old_count).has(OLD)), "a short tap is long enough: %s" % [_seen()])
 	_check(_file() == OLD and _cards().size() == 2, "known numbers are not saved twice")
+
+	# It lies there and is still being read: another one in its place gets its turn.
+	_squeeze(1.0)
+	await _wait(0.05)
+	_check(old_card.IsHeld, "the card is taken while it is being read")
+	_place_hand(on_rack + Vector3(0, 0, 0.4))
+	await _wait(0.05)
+	_squeeze(0.0)
+	_place_hand(card.global_position)
+	await _wait(0.05)
+	_squeeze(1.0)
+	await _wait(0.05)
+	await _hold_to(card, ring)
+	_squeeze(0.0)
+	await _wait(0.1)
+	_check(card.IsPlaced and not old_card.IsPlaced, "another card is put down in its place")
+	_check(await _until(func() -> bool: return _seen().back() == "12345678901234567890"), "and the game sees that one")
+	await _wait(6.0)
+	# A console window that comes to the front meanwhile is a problem of its own, and the success after it is news.
+	var told: Array = _results.filter(func(r: Array) -> bool: return r[1] == card.Id).map(func(r: Array) -> String: return r[3])
+	var repeated := range(1, told.size()).any(func(i: int) -> bool: return told[i] == told[i - 1])
+	_check(told.has("") and not repeated, "the same result is not told twice: %s" % [told])
 
 	print("PASS  all card checks" if _failed == 0 else "FAIL  %d" % _failed)
 	quit(0 if _failed == 0 else 1)

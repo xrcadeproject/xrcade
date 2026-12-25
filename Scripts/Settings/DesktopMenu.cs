@@ -8,7 +8,7 @@ namespace Xrcade.Settings;
 /// middle of it. F8 opens and closes it, also when the button is hidden, and brings the button back.
 ///
 /// It shows the same menu as <see cref="SettingsPanel3D"/> does in the room, so there is only one. It draws where the
-/// PC shows XRCade: in the main window, or in the spectator's window while a headset has the main one. When the
+/// PC shows XRCade: in the main window, or in the spectator's view while a headset has the main one. When the
 /// spectator is off then, F8 opens a window for it.
 /// </summary>
 public partial class DesktopMenu : Node
@@ -40,12 +40,14 @@ public partial class DesktopMenu : Node
         _surface = new Surface(this, _menu);
         _layer.AddChild(_surface);
         Config.Changed += OnConfigChanged;
+        SpectatorCamera.ViewChanged += Place;
         Callable.From(Place).CallDeferred();
     }
 
     public override void _ExitTree()
     {
         Config.Changed -= OnConfigChanged;
+        SpectatorCamera.ViewChanged -= Place;
         if (IsInstanceValid(_layer) && _layer.GetParent() != this)
             _layer.QueueFree();
     }
@@ -57,9 +59,12 @@ public partial class DesktopMenu : Node
 
     private void Place()
     {
-        Window at = GetWindow();
-        if (at.UseXR)
-            at = SpectatorCamera.Instance?.Window ?? _own;
+        Node at = GetWindow();
+        if (GetWindow().UseXR)
+        {
+            SubViewport view = SpectatorCamera.Instance?.View;
+            at = view != null ? view : _own;
+        }
         if (at != _own && _own != null)
         {
             _own.QueueFree();
@@ -79,6 +84,17 @@ public partial class DesktopMenu : Node
 
     public override void _Input(InputEvent ev)
     {
+        // A SubViewport gets no input by itself: the main window's events go there.
+        if (_layer.GetParent() is SubViewport view && view == SpectatorCamera.Instance?.View)
+        {
+            bool menuOpen = _menu.IsOnScreen;
+            view.PushInput(ev.XformedBy(GetWindow().GetFinalTransform()));
+            // The mouse is over the spectator's picture: it must not press what is there for the headset's camera.
+            // While the menu is open it owns the keys; closed, only F8 is ours, the rest stays with the game.
+            if (ev is InputEventMouse || ev is InputEventKey pressedKey && (menuOpen || pressedKey is { Keycode: Shortcut, Pressed: true }))
+                GetViewport().SetInputAsHandled();
+            return;
+        }
         // The surface hears the keys of its own window.
         if (_layer.GetParent() != GetWindow() && ev is InputEventKey key)
             Handle(key, GetViewport());

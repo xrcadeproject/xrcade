@@ -4,10 +4,14 @@ using Xrcade.UI;
 
 namespace Xrcade.Cards;
 
-/// <summary>One card in the room. <see cref="CardRack"/> moves it while it is held; let go, it glides back to <see cref="Rest"/>.</summary>
+/// <summary>
+/// One card in the room. <see cref="CardRack"/> moves it while it is held. Let go on a reader, it glides onto that
+/// reader's field and stays there; let go elsewhere, it glides back to <see cref="Rest"/>.
+/// </summary>
 public partial class CardBody : Node3D, IPointerTarget
 {
-    private const float Thickness = 0.0012f, FaceLift = 0.0002f;
+    public const float Thickness = 0.0012f;
+    private const float FaceLift = 0.0002f;
     private const float ReturnSpeed = 12f, Arrived = 0.0005f;
     private const float HandNear = 0.12f;
     private static readonly Vector2I PictureSize = new(432, 685);
@@ -25,12 +29,15 @@ public partial class CardBody : Node3D, IPointerTarget
     private CardLook _look;
     private StaticBody3D _body;
     private Vector3 _rest;
+    private CardReader _reader;
     private bool _placed, _hover;
     private int _drawing;
 
     public CardBody(string id) => Id = id;
 
     public bool IsHeld { get; private set; }
+    /// <summary>True while the card lies on a reader's field.</summary>
+    public bool IsPlaced => _reader != null;
     /// <summary>The controller that holds the card, null for the mouse.</summary>
     public XRController3D Holder { get; private set; }
 
@@ -132,6 +139,23 @@ public partial class CardBody : Node3D, IPointerTarget
     {
         if (IsHeld)
             return;
+        if (_reader != null)
+        {
+            if (!IsInstanceValid(_reader) || !_reader.IsInsideTree())
+            {
+                _reader = null;
+            }
+            else
+            {
+                var lie = _reader.LieTransform;
+                if (GlobalTransform.IsEqualApprox(lie))
+                    return;
+                GlobalTransform = GlobalPosition.DistanceTo(lie.Origin) < Arrived ? lie
+                    : new Transform3D(GlobalBasis.Orthonormalized(), GlobalPosition)
+                        .InterpolateWith(lie, 1f - Mathf.Exp(-ReturnSpeed * (float)delta));
+                return;
+            }
+        }
         var home = new Transform3D(Basis.Identity, _rest);
         if (Transform.IsEqualApprox(home))
             return;
@@ -141,6 +165,7 @@ public partial class CardBody : Node3D, IPointerTarget
 
     public void Hold(XRController3D holder)
     {
+        ForgetReader();
         IsHeld = true;
         Holder = holder;
         // The laser keeps hold of what it pressed; nobody else can point at the card meanwhile.
@@ -155,6 +180,22 @@ public partial class CardBody : Node3D, IPointerTarget
         Holder = null;
         _body.CollisionLayer = UiPointer.PointableLayer;
         _body.InputRayPickable = true;
+    }
+
+    /// <summary>Puts the card down on a reader's field; <see cref="CardReader.Place"/> already checked it fits.</summary>
+    public void PlaceOn(CardReader reader) => _reader = reader;
+
+    /// <summary>The reader that holds it is gone, so the card goes back to the rack.</summary>
+    internal void DropPlacement() => _reader = null;
+
+    /// <summary>The card is taken off a reader again: the reader forgets it.</summary>
+    public void ForgetReader()
+    {
+        if (_reader == null)
+            return;
+        var reader = _reader;
+        _reader = null;
+        reader.Forget(this);
     }
 
     /// <summary>From a point in the room to the nearest point of the card.</summary>

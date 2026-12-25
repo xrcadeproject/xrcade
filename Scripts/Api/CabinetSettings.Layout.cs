@@ -50,7 +50,7 @@ public partial class CabinetSettings
 
     /// <summary>
     /// Rows that XRCade knows: "program", "frame_limit", "card_reader", "serial_ports", "picture", "hold_keys",
-    /// "buttons", "button_keys" or "io_board".
+    /// "buttons", "button_keys", "io_board" or "hands".
     /// </summary>
     public void AddRows(string group)
     {
@@ -72,6 +72,10 @@ public partial class CabinetSettings
             case "buttons": Place(ButtonRows); break;
             case "button_keys": Place(() => _buttons.Select(b => b.Key)); break;
             case "io_board": Place(() => _board?.BoardRows() ?? Array.Empty<SettingDef>()); break;
+            case "hands":
+                _placed.Add(SolidHandsName);
+                Place(HandRows);
+                break;
             default: XRCadeApi.Write(this, $"{Name}: there are no rows '{group}'", true); break;
         }
     }
@@ -178,6 +182,9 @@ public partial class CabinetSettings
         var list = _layout.SelectMany(rows => rows()).ToList();
         // Of the manifest or the inspector: they are there before the first tab.
         var rest = Own.Where(o => !_placed.Contains(o.Spec.Name)).Select(o => o.Row).ToList();
+        // A cabinet that does not know these rows.
+        if (!_placed.Contains(SolidHandsName))
+            rest.AddRange(HandRows());
         if (rest.Count > 0)
             list.AddRange(rest.Prepend(new TabBreak("Options")));
         return list;

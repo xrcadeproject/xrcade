@@ -184,10 +184,25 @@ public partial class CardRack : Node3D
         if (_mouseCard == card)
             _mouseCard = null;
         if (!card.IsHeld)
+        {
+            // Deleted or otherwise let go while lying: the reader forgets it.
+            if (card.IsPlaced)
+                card.ForgetReader();
             return;
+        }
+        CardReader target = null;
+        foreach (var reader in CardReader.All)
+        {
+            if (reader.CanPlace(card.Id) && reader.Senses(card.GlobalTransform, false))
+            {
+                target = reader;
+                break;
+            }
+        }
         card.Release();
         foreach (var reader in CardReader.All)
             reader.Withdraw(card.Id);
+        target?.Place(card);
     }
 
     // ---- mouse -----------------------------------------------------------

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Xrcade.Api;
 using Xrcade.Cabinets;
+using Xrcade.GameState;
 using Xrcade.UI;
 
 namespace Xrcade.Cards;
@@ -24,6 +25,8 @@ public partial class CardReader : Node3D
     // The game asks its reader a few times a second. A quick tap has to be long enough for it to notice.
     private const double MinHoldSeconds = 1.0, MaxHoldSeconds = 5.0;
     private const double ResultSeconds = 1.5, ProblemSeconds = 5;
+    // A lying card is offered again after this, for a shorter press, until its time is up.
+    private const double AgainSeconds = 3.0, LiePressSeconds = 1.0, LieLimitSeconds = 60.0;
     private const float LightAlpha = 0.55f;
 
     /// <summary>Readers of all cabinets in the room.</summary>
@@ -39,6 +42,12 @@ public partial class CardReader : Node3D
     private string _present = "";
     private bool _busy;
     private ulong _shown;
+    private CardBody _lying;
+    private string _lyingId = "";
+    /// <summary>Counts what was put down and taken away, so that an older loop knows it is over.</summary>
+    private int _lie;
+    private string _lieReported; // null: nothing yet, empty: read
+    private ulong _handedOver;
 
     /// <summary>On while the game runs on another PC: its cards are read there.</summary>
     public bool GameIsElsewhere { get; set; }
@@ -49,7 +58,12 @@ public partial class CardReader : Node3D
     {
         All.Remove(this);
         _present = "";
+        _lie++;
         _keys?.ReleaseAll();
+        if (IsInstanceValid(_lying))
+            _lying.DropPlacement();
+        _lying = null;
+        _lyingId = "";
     }
 
     public override void _Notification(int what)
@@ -101,6 +115,8 @@ public partial class CardReader : Node3D
     /// <summary>Call for every card in a hand, every physics frame. True when the card was just noticed.</summary>
     public bool Offer(string cardId, Transform3D card)
     {
+        if (_lying != null)
+            return false;
         bool here = _present == cardId;
         if (!Senses(card, here))
         {
@@ -122,6 +138,41 @@ public partial class CardReader : Node3D
             _present = "";
     }
 
+    /// <summary>The card rests on the field: its back 1 mm above it, front and top along the reader's +Z and +Y.</summary>
+    public Transform3D LieTransform =>
+        GlobalTransform * new Transform3D(Basis.Identity, new Vector3(0, 0, 0.001f + CardBody.Thickness / 2));
+
+    /// <summary>
+    /// A card was let go on this reader. False when another card lies here already, so the caller takes it back.
+    /// </summary>
+    public bool CanPlace(string cardId) =>
+        _lying == null && _lyingId.Length == 0 && (_present.Length == 0 || _present == cardId);
+
+    public bool Place(CardBody card)
+    {
+        if (!CanPlace(card.Id))
+            return false;
+        _lying = card;
+        _lyingId = card.Id;
+        _lieReported = null;
+        // A read that began in the hand ends at its minimum.
+        _present = "";
+        card.PlaceOn(this);
+        FeedLying(card.Id, ++_lie);
+        return true;
+    }
+
+    /// <summary>The card was taken off again, or deleted: stop reading and forget it.</summary>
+    public void Forget(CardBody card)
+    {
+        if (_lying != card)
+            return;
+        _lying = null;
+        _lyingId = "";
+        _present = "";
+        _lie++;
+    }
+
     private async void Read(string cardId)
     {
         _busy = true;
@@ -130,19 +181,70 @@ public partial class CardReader : Node3D
         try { problem = await HandOver(cardId); }
         catch (Exception e) { problem = "The card file cannot be written"; GD.PushWarning($"Card reader: {e.Message}"); }
         _busy = false;
+        _handedOver = Time.GetTicksMsec();
         if (!IsInstanceValid(this) || !IsInsideTree())
             return;
-        string cabinet = CabinetRegistry.Find(CabinetContext.IdOf(this))?.DisplayName ?? Name;
-        GD.Print($"[{DateTime.Now:HH:mm:ss}] {cabinet}: card '{CardStore.Find(cardId)?.Name}' " + (problem.Length == 0 ? "read" : $"not read: {problem}"));
         if (problem.Length > 0)
             Show(VrTheme.Danger, problem, ProblemSeconds);
         else
             Show(VrTheme.Success, "", ResultSeconds);
+        Report(cardId, problem);
+    }
+
+    /// <summary>
+    /// Offers a lying card to the game again and again: it may not be waiting yet when the card is put down. A press of
+    /// one second comes every three, for at most a minute. Signal and log line only for the first success and for a
+    /// changed problem.
+    /// </summary>
+    private async void FeedLying(string cardId, int lie)
+    {
+        ulong end = Time.GetTicksMsec() + (ulong)(LieLimitSeconds * 1000);
+        bool Lies() => IsInstanceValid(this) && IsInsideTree() && lie == _lie;
+        while (Lies() && !LoggedIn() && Time.GetTicksMsec() < end)
+        {
+            // The game has to see that the card before was gone, also when that was the same one in the hand.
+            if (_busy || Time.GetTicksMsec() < _handedOver + (ulong)((AgainSeconds - LiePressSeconds) * 1000))
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                continue;
+            }
+            _busy = true;
+            Show(VrTheme.Text, "", 0);
+            string problem;
+            try { problem = await HandOver(cardId, LiePressSeconds); }
+            catch (Exception e) { problem = "The card file cannot be written"; GD.PushWarning($"Card reader: {e.Message}"); }
+            _busy = false;
+            _handedOver = Time.GetTicksMsec();
+            if (!IsInstanceValid(this) || !IsInsideTree())
+                return;
+            bool ok = problem.Length == 0, news = lie == _lie && problem != _lieReported;
+            Show(ok ? VrTheme.Success : VrTheme.Danger, news ? problem : "", news && !ok ? ProblemSeconds : ResultSeconds);
+            if (news)
+                Report(cardId, problem);
+        }
+    }
+
+    /// <summary>Menu, SongSelect, Playing or Result: somebody is logged in, so a lying card is not offered again.</summary>
+    private bool LoggedIn()
+    {
+        if (GameStates.Instance is not { } states)
+            return false;
+        return states.GetPhase(CabinetContext.IdOf(this)) is GamePhase.Menu or GamePhase.SongSelect
+            or GamePhase.Playing or GamePhase.Result;
+    }
+
+    private void Report(string cardId, string problem)
+    {
+        string cabinet = CabinetRegistry.Find(CabinetContext.IdOf(this))?.DisplayName ?? Name;
+        GD.Print($"[{DateTime.Now:HH:mm:ss}] {cabinet}: card '{CardStore.Find(cardId)?.Name}' "
+            + (problem.Length == 0 ? "read" : $"not read: {problem}"));
         EmitSignal(SignalName.CardRead, cardId, problem.Length == 0, problem);
+        if (_lyingId == cardId)
+            _lieReported = problem;
     }
 
     /// <summary>Gives the card to the game. Returns what went wrong, empty when nothing did.</summary>
-    private async Task<string> HandOver(string cardId)
+    private async Task<string> HandOver(string cardId, double maxHold = MaxHoldSeconds)
     {
         string section = CabinetContext.IdOf(this);
         string program = GameProgram.Of(section);
@@ -181,11 +283,14 @@ public partial class CardReader : Node3D
             CardFile.Write(file, card.Number);
 
         var key = settings.Key;
+        if (!KeyGuard.Allows(key))
+            return "Click the game's window on the PC first";
         if (!_keys.Press(key, program))
             return "No card key chosen";
         ulong start = Time.GetTicksMsec();
         double Held() => (Time.GetTicksMsec() - start) / 1000.0;
-        while (IsInstanceValid(this) && IsInsideTree() && (Held() < MinHoldSeconds || (_present == cardId && Held() < MaxHoldSeconds)))
+        while (IsInstanceValid(this) && IsInsideTree()
+            && (Held() < MinHoldSeconds || _present == cardId && Held() < maxHold))
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _keys.Release(key);
         return "";

@@ -25,9 +25,9 @@ Each cabinet captures and talks to its own game, so both games can run at once. 
 
 1. Open the **Cards** page of the settings panel and press **New card**. Give it a name, a number with 20 digits and a colour. **Random** makes up a number.
 2. Your cards hang in a rack below the settings panel. Take one: hand and grip, laser and trigger, or drag it with the mouse.
-3. Hold it to the card reader printed on the cabinet, while the game waits for a card. The reader lights up white while it reads, then green. Let go and the card returns to the rack.
+3. Hold it to the card reader printed on the cabinet. The reader lights up white while it reads, then green. Let go there and the card stays lying on the reader, until you take it again. Let go anywhere else and it returns to the rack. One card fits on a reader; a second card let go there goes back to the rack.
 
-XRCade writes the number into the text file the game's loader reads the card from, and holds the loader's card key (Enter) for as long as the card is there, for one to five seconds. It looks for that file beside the running game. If it finds none, or more than one, the reader says so: pick it with **Card file** on the cabinet's page, under **Game**. **Card key** is there too.
+XRCade writes the number into the text file the game's loader reads the card from, and holds the loader's card key (Enter) for as long as the card is there, for one to five seconds. It looks for that file beside the running game. If it finds none, or more than one, the reader says so: pick it with **Card file** on the cabinet's page, under **Game**. **Card key** is there too. A card left lying is offered again with a one-second press every three seconds, for up to a minute after it was put down, until it is taken or somebody is logged in. If a command window is in front, the reader asks you to click the game's window first and keeps trying.
 
 - The number that was in the file before is kept as a card of its own, so you do not lose it.
 - A card shows only the last four digits. The whole number is on the **Cards** page and, readable, in the settings file.
@@ -80,7 +80,7 @@ There is one settings panel. It stands beside a cabinet, on its left where there
 | Scroll | Drag the page, or push the stick up or down while pointing at it |
 | Move it | Hold the bar below it: laser and trigger (stick pushes it away or pulls it closer), or hand and grip |
 
-On the PC screen, click the cog in the corner or press **F8** to open the same settings for the mouse, also while somebody plays in the headset. The × beside the cog hides it, and **F8** brings it back. With a headset and the spectator off, F8 opens a window of its own.
+On the PC screen, click the cog in the corner or press **F8** to open the same settings for the mouse, also while somebody plays in the headset. The × beside the cog hides it, and **F8** brings it back. With a headset they open in the main window together with the spectator, and in a window of its own while the spectator is off.
 
 Without a headset, click it with the mouse and scroll with the wheel. A **?** beside a setting shows help. It has these pages:
 
@@ -91,19 +91,18 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 - **Together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games). See [docs/playing-together.md](playing-together.md).
 - **Voice:** microphone, device, volume, noise suppression, activation level, talk always or while held (Microphone); volume and hearing distance of the others (Other players).
 - **Graphics:** presets, edge smoothing, resolution, headset refresh rate, detail of distant models, foveated rendering, V-Sync (Quality); glow, contact shadows (Effects); look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](performance.md) lists what each one costs.
-- **Spectator:** smoothed first- or third-person desktop camera (its own window while in VR), settings button on the PC screen, field of view, desktop frame limit.
+- **Spectator:** smoothed first- or third-person desktop camera (shown in the main window while in VR), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): see [its repository](https://github.com/xrcadeproject/maidxr-cabinet).
 - **WACVR** (when loaded): see [its repository](https://github.com/xrcadeproject/wacvr-cabinet).
 
 ### Touch
 
-The **Touch** rows are on the **Player** page.
+The **Touch** rows are on the **Player** page. Whether hands stop at a cabinet is a setting of that cabinet, on its own page.
 
 | Row | Default | What it does |
 |---|---|---|
-| Hands stop at cabinets | On | Hands stop at cabinet surfaces instead of passing through them |
 | Touch area size | 4 cm | Width of the spot that touches glass. **Point** (0 cm) touches only where the hand meets the surface |
-| Hands stick to notes (experimental) | Off | Keeps a hand on a button or cell while the game has a note there. Pull away to let go. Cabinets stay solid while this is on |
+| Hands stick to notes (experimental) | Off | Keeps a hand on a button or cell while the game has a note there. Pull away to let go. Hands stop at every cabinet while this is on |
 | Let go after | 2 cm | How far to pull away from a tap before the hand lets go |
 | Let go of holds after | 6 cm | How far to pull away from a hold before the hand lets go |
 

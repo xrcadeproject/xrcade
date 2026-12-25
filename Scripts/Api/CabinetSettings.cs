@@ -26,10 +26,12 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
 
     /// <summary>Settings section when the scene runs on its own, outside of XRCade's room.</summary>
     private const string TestSection = "cabinet_test";
+    private const string SolidHandsName = "solid_hands";
     private const string FrameLimitName = ".capture_fps_limit";
     private static readonly int[] FrameLimits = { 0, 30, 60, 90, 120, 144 };
 
     private GameProgram _game;
+    private Node _handsOf;
 
     /// <summary>The settings node of the cabinet that contains a node, or null.</summary>
     public static CabinetSettings Of(Node node) => NodeFinder.FindFirst<CabinetSettings>(CabinetContext.RootOf(node) ?? node.Owner);
@@ -52,7 +54,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         list.Add(new TabBreak("Game"));
         list.AddRange(_game.Rows());
         list.Add(FrameLimit(Section));
-        var options = Own.Where(o => o.Row is not KeySetting).Select(o => o.Row).ToList();
+        var options = Own.Where(o => o.Row is not KeySetting).Select(o => o.Row).Concat(HandRows()).ToList();
         if (options.Count > 0)
             list.AddRange(options.Prepend(new TabBreak("Options")));
         var keys = Own.Select(o => o.Row).OfType<KeySetting>().ToList();
@@ -72,6 +74,18 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         Hint = "Takes effect the next time the game starts.",
     };
 
+    // Up to 0.2.0 there was one switch for all cabinets. What the player chose there is where each one starts.
+    private BoolSetting SolidHands => new()
+    {
+        Path = $"{Section}.{SolidHandsName}", Label = "Hands stop at the cabinet", Default = Config.GetBool("player.solid_hands", true),
+        Hint = "When off, your hands go through the cabinet. Touch works either way. Always on while hands stick to notes.",
+        Enabled = () => !PlayerSettings.StickyHands.Value,
+    };
+
+    private Node Cabinet => CabinetContext.RootOf(this) ?? Owner;
+
+    private IEnumerable<SettingDef> HandRows() => Cabinet is { } cabinet && SolidHand.HasSurface(cabinet) ? new[] { SolidHands } : Array.Empty<SettingDef>();
+
     /// <summary>Frames per second the player allows the captured game, 0 for no limit.</summary>
     internal static int FrameLimitOf(string section) => section.Length == 0 ? 0 : FrameLimits[FrameLimit(section).Value];
 
@@ -84,16 +98,32 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         Open(id, id);
         AddToGroup(ISettingsPage.Group);
         Apply();
+        // The cabinet's bodies are not in the tree yet.
+        Callable.From(ApplyHands).CallDeferred();
     }
 
     public override void _ExitTree()
     {
         base._ExitTree();
         _game.Release();
+        if (_handsOf != null)
+            SolidHand.SetSolid(_handsOf, true);
+        _handsOf = null;
         ForgetLayout();
     }
 
-    private protected override void OnSectionChanged() => Apply();
+    private protected override void OnSectionChanged()
+    {
+        Apply();
+        ApplyHands();
+    }
+
+    private void ApplyHands()
+    {
+        if (!IsInsideTree() || (_handsOf ??= Cabinet) == null)
+            return;
+        SolidHand.SetSolid(_handsOf, SolidHands.Value);
+    }
 
     private void Apply()
     {

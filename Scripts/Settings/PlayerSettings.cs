@@ -26,20 +26,16 @@ public partial class PlayerSettings : Node, ISettingsPage
         Path = "player.hand_size", Label = "Hand ball size", Unit = "cm", Format = "0.0",
         Min = 2f, Max = 15f, Step = 0.5f, Default = 8f,
     };
-    public static readonly BoolSetting SolidHands = new()
-    {
-        Path = "player.solid_hands", Label = "Hands stop at cabinets", Default = true, Enabled = () => !StickyHands.Value,
-    };
     public static readonly FloatSetting TouchSpot = new()
     {
         Path = "player.touch_spot", Label = "Touch area size", Unit = "cm", Format = "0.0", MinText = "Point",
-        Min = 0f, Max = 12f, Step = 0.5f, Default = 4f, Enabled = () => SolidHands.Value || StickyHands.Value,
+        Min = 0f, Max = 12f, Step = 0.5f, Default = 4f,
         Hint = "How wide a hand touches the glass when it stops there.",
     };
     public static readonly BoolSetting StickyHands = new()
     {
         Path = "player.sticky_hands", Label = "Hands stick to notes (experimental)", Default = false,
-        Hint = "Hands stay on a button or touch cell while the game has a note there. Pull away to let go. Hands always stop at cabinets while this is on.",
+        Hint = "Hands stay on a button or touch cell while the game has a note there. Pull away to let go. Hands stop at every cabinet while this is on.",
     };
     public static readonly FloatSetting StickDistance = new()
     {
@@ -163,7 +159,7 @@ public partial class PlayerSettings : Node, ISettingsPage
             {
                 new TabBreak("Movement"), MoveSpeed, MoveWithLeft, StickDeadZone, SmoothTurn, SnapTurn, TurnSpeed,
                 new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, PhysicsRate,
-                new HeaderSetting("Touch"), SolidHands, TouchSpot, StickyHands, StickDistance, HoldStickDistance,
+                new HeaderSetting("Touch"), TouchSpot, StickyHands, StickDistance, HoldStickDistance,
                 new HeaderSetting("Vibration"), HapticsOn, HapticStrength, HapticDuration, HapticsFromGame,
                 new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold,
             });
@@ -295,7 +291,6 @@ public partial class PlayerSettings : Node, ISettingsPage
     {
         const float modelSizeCm = 7f; // the balls in main.tscn
         float scale = HandSize.Value / modelSizeCm;
-        SolidHand.Solid = SolidHands.Value;
         SolidHand.Sticky = StickyHands.Value;
         SolidHand.SpotRadius = TouchSpot.Value / 200f;
         SolidHand.StickDistance = StickDistance.Value / 100f;
