@@ -117,7 +117,7 @@ public partial class Area3DToKeyPress : Area3D, Xrcade.Api.ISharedButton
 	{
 		insideColliderCount += 1;
 		UpdateHeld();
-		Vibrate(area, XRHaptic.HapticType.Heavy);
+		XRHaptic.instance?.Feel(area, this, XRHaptic.Surface.Button, true);
 		GD.Print(this.Name + " Entered" + "with " + area.Name);
 	}
 
@@ -125,15 +125,7 @@ public partial class Area3DToKeyPress : Area3D, Xrcade.Api.ISharedButton
 	{
 		insideColliderCount = Math.Max(0, insideColliderCount - 1);
 		UpdateHeld();
-		Vibrate(area, XRHaptic.HapticType.Medium);
+		XRHaptic.instance?.Feel(area, this, XRHaptic.Surface.Button, false);
 		GD.Print(this.Name + " Exited" + "with " + area.Name);
-	}
-
-	private static void Vibrate(Area3D area, XRHaptic.HapticType type)
-	{
-		if (area.Name.ToString()[0] == 'L')
-			XRHaptic.instance?.SendHapticPulse(XRHaptic.Hand.Left, type);
-		else if (area.Name.ToString()[0] == 'R')
-			XRHaptic.instance?.SendHapticPulse(XRHaptic.Hand.Right, type);
 	}
 }

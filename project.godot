@@ -71,6 +71,7 @@ theme/custom="res://Themes/default_theme.tres"
 3d_physics/layer_20="Player Body"
 3d_physics/layer_21="Pointable"
 3d_physics/layer_22="Solid For Hands"
+3d_physics/layer_23="Hand Spot"
 
 [physics]
 

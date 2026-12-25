@@ -61,7 +61,7 @@ public partial class PressArea : Area3D, ISharedButton
         _inside.Add((area, hand));
         if (_inside.Count == 1)
             UpdateKey();
-        XRCadeApi.Pulse(hand, PressVibration.ToString());
+        Vibrate(area, hand, PressVibration, true);
         EmitSignal(SignalName.pressed, hand);
     }
 
@@ -88,8 +88,22 @@ public partial class PressArea : Area3D, ISharedButton
         _inside.RemoveAt(index);
         if (_inside.Count == 0)
             UpdateKey();
-        XRCadeApi.Pulse(hand, ReleaseVibration.ToString());
+        Vibrate(area, hand, ReleaseVibration, false);
         EmitSignal(SignalName.released, hand);
+    }
+
+    // The strongest one is a real button. The weaker ones are what the creator chose.
+    private void Vibrate(Area3D area, string hand, Vibration vibration, bool touched)
+    {
+        if (PressVibration == Vibration.Heavy && ReleaseVibration == Vibration.Medium)
+        {
+            if (IsInstanceValid(XRHaptic.instance) && XRHaptic.instance.IsInsideTree())
+                XRHaptic.instance.Feel(area, this, XRHaptic.Surface.Button, touched);
+        }
+        else
+        {
+            XRCadeApi.Pulse(hand, vibration.ToString());
+        }
     }
 
     private static string HandOf(Node node)

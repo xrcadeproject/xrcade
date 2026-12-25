@@ -87,13 +87,36 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 - **Cabinets:** which cabinet stands in which place of the room, and import of new ones.
 - **Room:** the room around the cabinets and import of new ones (Rooms); its brightness, ambient light, and whether it reacts to the game, and the settings of an imported room (Room settings). See [Worlds](#worlds).
 - **Cards:** your player cards (see [Player cards](#player-cards)).
-- **Player:** your name, a built-in figure or VRM avatar, avatars of other players (Avatar); its colours and size (Colours); your height, own body, body trackers, view height (Body), see [Avatars](#avatars); walking speed and stick, stick dead zone, turning (Movement); hand ball size and offset, hands stop at cabinets, touch checks per second, controller vibration (Hands); size and distance of the menu, hold B / Y to open it (Menu).
+- **Player:** your name, a built-in figure or VRM avatar, avatars of other players (Avatar); its colours and size (Colours); your height, own body, body trackers, view height (Body), see [Avatars](#avatars); walking speed and stick, stick dead zone, turning (Movement); hand ball size and offset, touch checks per second (Hands); the rows below (Touch and Vibration); size and distance of the menu, hold B / Y to open it (Menu).
 - **Together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games). See [docs/playing-together.md](playing-together.md).
 - **Voice:** microphone, device, volume, noise suppression, activation level, talk always or while held (Microphone); volume and hearing distance of the others (Other players).
 - **Graphics:** presets, edge smoothing, resolution, headset refresh rate, detail of distant models, foveated rendering, V-Sync (Quality); glow, contact shadows (Effects); look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](performance.md) lists what each one costs.
 - **Spectator:** smoothed first- or third-person desktop camera (its own window while in VR), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): see [its repository](https://github.com/xrcadeproject/maidxr-cabinet).
 - **WACVR** (when loaded): see [its repository](https://github.com/xrcadeproject/wacvr-cabinet).
+
+### Touch
+
+The **Touch** rows are on the **Player** page.
+
+| Row | Default | What it does |
+|---|---|---|
+| Hands stop at cabinets | On | Hands stop at cabinet surfaces instead of passing through them |
+| Touch area size | 4 cm | Width of the spot that touches glass. **Point** (0 cm) touches only where the hand meets the surface |
+| Hands stick to notes (experimental) | Off | Keeps a hand on a button or cell while the game has a note there. Pull away to let go. Cabinets stay solid while this is on |
+| Let go after | 2 cm | How far to pull away from a tap before the hand lets go |
+| Let go of holds after | 6 cm | How far to pull away from a hold before the hand lets go |
+
+### Vibration
+
+| Row | Default | What it does |
+|---|---|---|
+| Controller vibration | On | Turns all controller vibration on or off |
+| Vibration strength | 100% | Scales the strength of every vibration |
+| Vibration length | 100% | Scales the length of every impact |
+| Feel the notes | On | Adds a vibration for a note hit, a hum while a note is held, and a pulse when the hold ends |
+
+Sticky hands also add resistance while you pull and a pulse when the hand comes off. All of these need **Controller vibration** on.
 
 **Fit to the opening** finds the round play field in the captured picture and places it in the cabinet's opening, whatever window size or scaling the game uses. The **statistics banner** above the WACVR cabinet shows what a game draws below its play field while a song plays; it stays closed when the game draws nothing there.
 

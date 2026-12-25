@@ -291,6 +291,7 @@ using var schema = JsonDocument.Parse(Local("schema.json"));
 var listed = schema.RootElement.GetProperty("$defs").GetProperty("phase").GetProperty("enum").EnumerateArray().Select(e => e.GetString());
 Check(listed.SequenceEqual(names), "the schema lists the same phases");
 
+NoteTests.Run(Check);
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks FAILED");
 return failures;
 

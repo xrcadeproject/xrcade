@@ -9,6 +9,9 @@
   <ItemGroup>
     <Compile Include="../../Scripts/GameState/GamePhase.cs" Link="Linked/GamePhase.cs" />
     <Compile Include="../../Scripts/GameState/GameProfile.cs" Link="Linked/GameProfile.cs" />
+    <Compile Include="../../Scripts/GameState/NoteSpec.cs" Link="Linked/NoteSpec.cs" />
+    <Compile Include="../../Scripts/GameState/NoteScan.cs" Link="Linked/NoteScan.cs" />
+    <Compile Include="../../Scripts/GameState/LiveNote.cs" Link="Linked/LiveNote.cs" />
     <Compile Include="../../Scripts/GameState/LedHook.cs" Link="Linked/LedHook.cs" />
     <Compile Include="../../Scripts/GameState/LedLayout.cs" Link="Linked/LedLayout.cs" />
     <Compile Include="../../Scripts/GameState/WatchSpec.cs" Link="Linked/WatchSpec.cs" />

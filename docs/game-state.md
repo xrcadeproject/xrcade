@@ -87,6 +87,67 @@ godot --xr-mode off --path . -- --cabinets=ring --game-phase=ring:Playing
 
 While running: `GameStates.ForcePhase("ring", "Result")`, and `GameStates.ClearForcedPhase("ring")` to go back.
 
+## Notes
+
+Notes are the taps and holds that the game waits for now. A cabinet can pass them to its buttons and touch cells with `XRCade.SetNote`. Sticky hands and note haptics use the same notes.
+
+The description is a separate file next to the phase profile: `game_profiles/<program>.notes.json` (`game.notes.json` for `game.exe`). It works with or without a profile. An older XRCade rejects a profile with unknown keys. Offsets also change between builds, while phase rules usually do not. Separate files let those changes happen on their own.
+
+XRCade opens the game's memory for reading only. It never writes to the game. Note reading does not need the state hook. [game-notes.schema.json](game-notes.schema.json) describes the file, and [examples/game-notes.example.json](examples/game-notes.example.json) shows a made-up `mono` file. Both runtimes allow the optional keys `$schema` and `description`.
+
+### `mono`
+
+Use `"runtime": "mono"` when the notes are objects of the game's scripts. XRCade finds classes and fields by name. It knows the 64-bit script runtime of Unity 2018.4 (`mono-2.0-bdwgc.dll`). With another layout it finds no class and reads no notes.
+
+| Key | Meaning |
+|---|---|
+| `runtime` | Always `"mono"` |
+| `assembly` | Assembly that contains the class |
+| `class` | Full class name, with its namespace |
+| `players` | Static field with an array of player objects, one per player |
+| `time` | Static field with the current song time in ms |
+| `running` | Optional static field. Zero means that no song runs |
+| `list` | Path from a player object to its list of notes. Dots separate fields |
+| `start` | Field with the start time of a note in ms |
+| `end` | Field with the end time of a held note in ms |
+| `kind` | Field with the integer kind of a note |
+| `place` | Field with the button, cell or lane, from 0 |
+| `area` | Optional field with the integer area of a note |
+| `done` | Field that is nonzero when the game has judged the note |
+| `areas` | Names for the values of `area`, for example `"0": "left"`. Notes with another value are left out |
+| `taps`, `holds` | Kind values for notes to hit once and notes to hold. At least one value is needed across both lists, and a value cannot be in both |
+
+### `native`
+
+Use `"runtime": "native"` when the notes are objects of a compiled program. XRCade finds them by offsets. A `native` file fits one build of a program. Its offsets can change when the build changes.
+
+| Key | Meaning |
+|---|---|
+| `runtime` | Always `"native"` |
+| `module` | File name of the program or a DLL, without a folder |
+| `pointer` | Offset from the module to the first pointer. It must be more than 0 |
+| `path` | Optional offsets to follow before each next pointer is read |
+| `objects` | Offset of the list of objects from the pointer at the end of `path` |
+| `types` | Nonempty list of vtable offsets, from the module, of objects that have notes |
+| `list` | Offset of the list of notes in one of those objects. A list is a pointer and a count |
+| `step_ms` | Milliseconds in one movement step. It must be more than 0 |
+| `position` | Offset of the position. A note reaches the line when its position is 0 |
+| `speed` | Offset of the speed. The position changes by this value in every step |
+| `state` | Offset of the state of a note |
+| `waiting` | Nonempty list of states for notes still to be hit or held. Other states count as done |
+| `kind` | Offset of the integer kind of a note |
+| `place` | Offset of the place of a note |
+| `width` | Offset of the number of places a note covers |
+| `next` | Offset of the pointer to the next part of a held note. Null means the end |
+| `places` | Number of places in a full circle. It must be at least 1 |
+| `taps`, `holds` | Kind values for notes to hit once and notes to hold. At least one value is needed across both lists, and a value cannot be in both |
+
+Offsets are integers or strings such as `"0x1f0"`. The fields `objects`, `list`, `position`, `speed`, `state`, `kind`, `place`, `width` and `next` must be from 1 to 4096.
+
+### When a note is due
+
+A tap is due from 150 ms before its start until 150 ms after it. A hold is due from 150 ms before its start until its end. Notes that the game has judged done are left out, as are kinds that are not in `taps` or `holds`.
+
 ## Watch a function
 
 A profile or a cabinet can name further functions of the game, and a script reacts to their calls. This is only watching: the arguments are copied before the function runs, nothing in the game is changed, and no call is held back.

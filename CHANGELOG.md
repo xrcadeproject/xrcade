@@ -4,6 +4,12 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Read notes from a separate `.notes.json` file and pass them to cabinets.
+- Sticky hands, a configurable touch area and haptics for notes.
+- API 5 with `GameNotes` and the new hand methods.
+
 ### Fixed
 
 - The checksum file of a release works with `sha256sum -c`.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -36,7 +37,7 @@ public sealed class GameStateWatcher : IDisposable
 
     private readonly Setup _setup;
     private readonly string _exe;
-    private readonly string _profilePath;
+    private readonly string _profilePath, _notesPath;
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _stop = new();
     private Update? _pending;
@@ -47,6 +48,7 @@ public sealed class GameStateWatcher : IDisposable
         _setup = setup;
         _exe = SerialHookNames.NormalizeExe(program);
         _profilePath = Path.Combine(setup.ProfileFolder, GameProfile.FileName(_exe));
+        _notesPath = Path.Combine(setup.ProfileFolder, NoteSpec.FileName(_exe));
         _thread = new Thread(Run) { IsBackground = true, Name = "XRCade game state" };
         _thread.Start();
     }
@@ -90,6 +92,9 @@ public sealed class GameStateWatcher : IDisposable
     /// <summary>Calls of the watch that never arrived.</summary>
     public long LostCalls(string name) => _lost.GetValueOrDefault(name) + _dropped.GetValueOrDefault(name);
 
+    /// <summary>The notes of the running game; null while they cannot be read.</summary>
+    public NoteReader Notes => _notes;
+
     /// <summary>Where the game's LED frames can be read; null while there are none to expect.</summary>
     public LedFeed Leds => _ledFeed;
 
@@ -107,7 +112,10 @@ public sealed class GameStateWatcher : IDisposable
     private LedHook _ledHook;
     private LedHook.State _ledState;
     private volatile LedFeed _ledFeed;
-    private bool _ledsFailed;
+    private volatile NoteReader _notes;
+    private bool _ledsFailed, _notesFailed;
+    private NoteSpec _noteSpec;
+    private DateTime _notesTime;
     private int _attempts;
     private bool _hookFailed;
     private GameProfile _profile;
@@ -137,6 +145,7 @@ public sealed class GameStateWatcher : IDisposable
                             LoadHook();
                             FollowLeds();
                             FollowWatches();
+                            FollowNotes();
                         }
                     }
                     ReadSignals();
@@ -172,6 +181,7 @@ public sealed class GameStateWatcher : IDisposable
         _ring = null;
         DropLeds();
         DropWatches();
+        DropNotes();
         _recording?.Dispose();
         _recording = null;
         _attempts = 0;
@@ -296,6 +306,45 @@ public sealed class GameStateWatcher : IDisposable
         _ledHook?.Dispose();
         _ledHook = null;
         _ledsFailed = false;
+    }
+
+    // Works without the hook. Also picks up a file that is edited while the game runs.
+    private void FollowNotes()
+    {
+        var time = File.Exists(_notesPath) ? File.GetLastWriteTimeUtc(_notesPath) : default;
+        if (time != _notesTime)
+        {
+            DropNotes();
+            _notesTime = time;
+            _noteSpec = null;
+            if (time == default)
+                return;
+            try
+            {
+                _noteSpec = NoteSpec.Parse(File.ReadAllText(_notesPath));
+                Info($"notes description {_notesPath} loaded");
+            }
+            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+            {
+                Warn($"{_notesPath} cannot be used: {e.Message}");
+            }
+        }
+        if (_notes != null || _notesFailed || _noteSpec == null)
+            return;
+        try { _notes = new NoteReader(_game.Pid, _noteSpec, (message, warning) => _setup.Log($"{_exe}: {message}", warning)); }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+        {
+            _notesFailed = true;
+            Warn($"{_exe}: the notes cannot be read: {e.Message}");
+        }
+    }
+
+    private void DropNotes()
+    {
+        var notes = _notes;
+        _notes = null;
+        notes?.Dispose();
+        _notesFailed = false;
     }
 
     // ---- watched functions -------------------------------------------------

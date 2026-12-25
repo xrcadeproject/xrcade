@@ -28,7 +28,28 @@ public partial class PlayerSettings : Node, ISettingsPage
     };
     public static readonly BoolSetting SolidHands = new()
     {
-        Path = "player.solid_hands", Label = "Hands stop at cabinets", Default = true,
+        Path = "player.solid_hands", Label = "Hands stop at cabinets", Default = true, Enabled = () => !StickyHands.Value,
+    };
+    public static readonly FloatSetting TouchSpot = new()
+    {
+        Path = "player.touch_spot", Label = "Touch area size", Unit = "cm", Format = "0.0", MinText = "Point",
+        Min = 0f, Max = 12f, Step = 0.5f, Default = 4f, Enabled = () => SolidHands.Value || StickyHands.Value,
+        Hint = "How wide a hand touches the glass when it stops there.",
+    };
+    public static readonly BoolSetting StickyHands = new()
+    {
+        Path = "player.sticky_hands", Label = "Hands stick to notes (experimental)", Default = false,
+        Hint = "Hands stay on a button or touch cell while the game has a note there. Pull away to let go. Hands always stop at cabinets while this is on.",
+    };
+    public static readonly FloatSetting StickDistance = new()
+    {
+        Path = "player.stick_distance", Label = "Let go after", Unit = "cm", Format = "0.0",
+        Min = 0.5f, Max = 15f, Step = 0.5f, Default = 2f, Enabled = () => StickyHands.Value,
+    };
+    public static readonly FloatSetting HoldStickDistance = new()
+    {
+        Path = "player.hold_stick_distance", Label = "Let go of holds after", Unit = "cm", Format = "0.0",
+        Min = 0.5f, Max = 20f, Step = 0.5f, Default = 6f, Enabled = () => StickyHands.Value,
     };
     public static readonly FloatSetting HandOffsetX = new()
     {
@@ -93,6 +114,11 @@ public partial class PlayerSettings : Node, ISettingsPage
         Path = "player.haptic_duration", Label = "Vibration length", Percent = true,
         Min = 0.25f, Max = 4f, Step = 0.25f, Default = 1f, Enabled = () => HapticsOn.Value,
     };
+    public static readonly BoolSetting HapticsFromGame = new()
+    {
+        Path = "player.haptics_from_game", Label = "Feel the notes", Default = true, Enabled = () => HapticsOn.Value,
+        Hint = "Hits and holds of the game have a vibration of their own.",
+    };
     public static readonly ChoiceSetting PhysicsRate = new()
     {
         Path = "player.physics_rate", Label = "Touch checks per second",
@@ -136,8 +162,9 @@ public partial class PlayerSettings : Node, ISettingsPage
             .Concat(new SettingDef[]
             {
                 new TabBreak("Movement"), MoveSpeed, MoveWithLeft, StickDeadZone, SmoothTurn, SnapTurn, TurnSpeed,
-                new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, SolidHands, PhysicsRate,
-                new HeaderSetting("Vibration"), HapticsOn, HapticStrength, HapticDuration,
+                new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, PhysicsRate,
+                new HeaderSetting("Touch"), SolidHands, TouchSpot, StickyHands, StickDistance, HoldStickDistance,
+                new HeaderSetting("Vibration"), HapticsOn, HapticStrength, HapticDuration, HapticsFromGame,
                 new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold,
             });
     }
@@ -259,6 +286,7 @@ public partial class PlayerSettings : Node, ISettingsPage
         XRHaptic.Enabled = HapticsOn.Value;
         XRHaptic.AmplitudeScale = HapticStrength.Value;
         XRHaptic.DurationScale = HapticDuration.Value;
+        XRHaptic.FollowGame = HapticsFromGame.Value;
 
         ApplyPhysicsRate();
     }
@@ -268,6 +296,10 @@ public partial class PlayerSettings : Node, ISettingsPage
         const float modelSizeCm = 7f; // the balls in main.tscn
         float scale = HandSize.Value / modelSizeCm;
         SolidHand.Solid = SolidHands.Value;
+        SolidHand.Sticky = StickyHands.Value;
+        SolidHand.SpotRadius = TouchSpot.Value / 200f;
+        SolidHand.StickDistance = StickDistance.Value / 100f;
+        SolidHand.HoldStickDistance = HoldStickDistance.Value / 100f;
         foreach (var (ball, rest, left) in _balls)
         {
             if (!IsInstanceValid(ball))

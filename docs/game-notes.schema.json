@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "XRCade game notes",
+  "description": "Tells XRCade where the game keeps its notes. See docs/game-state.md.",
+  "oneOf": [
+    { "$ref": "#/$defs/mono" },
+    { "$ref": "#/$defs/native" }
+  ],
+  "$defs": {
+    "offset": {
+      "description": "An integer, or a hexadecimal string such as \"0x1f0\".",
+      "oneOf": [
+        { "type": "integer" },
+        { "type": "string", "pattern": "^0x[0-9A-Fa-f]+$" }
+      ]
+    },
+    "kinds": {
+      "type": "array",
+      "items": { "type": "integer" }
+    },
+    "mono": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime", "assembly", "class", "players", "time", "list",
+        "start", "end", "kind", "place", "done", "taps", "holds"
+      ],
+      "properties": {
+        "$schema": { "type": "string" },
+        "description": { "type": "string" },
+        "runtime": { "const": "mono" },
+        "assembly": { "description": "Assembly that contains the class.", "type": "string", "minLength": 1 },
+        "class": { "description": "Full class name, with its namespace.", "type": "string", "minLength": 1 },
+        "players": { "description": "Static field with one object per player.", "type": "string", "minLength": 1 },
+        "time": { "description": "Static field with the song time in ms.", "type": "string", "minLength": 1 },
+        "running": { "description": "Optional static field that says whether a song runs.", "type": "string", "minLength": 1 },
+        "list": { "description": "Path from a player object to its list of notes.", "type": "string", "minLength": 1 },
+        "start": { "description": "Field with the start time of a note in ms.", "type": "string", "minLength": 1 },
+        "end": { "description": "Field with the end time of a held note in ms.", "type": "string", "minLength": 1 },
+        "kind": { "description": "Field with the kind of a note.", "type": "string", "minLength": 1 },
+        "place": { "description": "Field with the button, cell or lane, from 0.", "type": "string", "minLength": 1 },
+        "area": { "description": "Optional field with the area of a note.", "type": "string", "minLength": 1 },
+        "done": { "description": "Field that is nonzero when the game judged the note.", "type": "string", "minLength": 1 },
+        "areas": {
+          "description": "Names for the values of area.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "taps": { "$ref": "#/$defs/kinds" },
+        "holds": { "$ref": "#/$defs/kinds" }
+      },
+      "allOf": [
+        {
+          "anyOf": [
+            { "properties": { "taps": { "minItems": 1 } } },
+            { "properties": { "holds": { "minItems": 1 } } }
+          ]
+        }
+      ]
+    },
+    "native": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime", "module", "pointer", "objects", "types", "list", "step_ms", "places",
+        "position", "speed", "state", "waiting", "kind", "place", "width", "next", "taps", "holds"
+      ],
+      "properties": {
+        "$schema": { "type": "string" },
+        "description": { "type": "string" },
+        "runtime": { "const": "native" },
+        "module": { "description": "File name of the program or a DLL, without a folder.", "type": "string", "minLength": 1, "maxLength": 63 },
+        "pointer": { "description": "Offset from the module to the first pointer.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1 },
+        "path": {
+          "description": "Offsets to follow before each next pointer is read.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/offset" }
+        },
+        "objects": { "description": "Offset of the list of objects.", "$ref": "#/$defs/offset" },
+        "types": {
+          "description": "Vtable offsets, from the module, of objects that have notes.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/offset" }
+        },
+        "list": { "description": "Offset of the list of notes in such an object.", "$ref": "#/$defs/offset" },
+        "step_ms": { "description": "Milliseconds in one movement step.", "type": "number", "exclusiveMinimum": 0 },
+        "places": { "description": "Places in a full circle.", "type": "integer", "minimum": 1 },
+        "position": { "description": "Offset of the position of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "speed": { "description": "Offset of the speed of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "state": { "description": "Offset of the state of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "waiting": {
+          "description": "States of a note that is still to be hit or held.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "integer" }
+        },
+        "kind": { "description": "Offset of the kind of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "place": { "description": "Offset of the place of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "width": { "description": "Offset of the width of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "next": { "description": "Offset of the pointer to the next part of a held note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
+        "taps": { "$ref": "#/$defs/kinds" },
+        "holds": { "$ref": "#/$defs/kinds" }
+      },
+      "allOf": [
+        {
+          "anyOf": [
+            { "properties": { "taps": { "minItems": 1 } } },
+            { "properties": { "holds": { "minItems": 1 } } }
+          ]
+        }
+      ]
+    }
+  }
+}

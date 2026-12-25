@@ -10,7 +10,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 
 | Member | What it does |
 |---|---|
-| `ApiVersion: int` | Version of this API. Now 4 |
+| `ApiVersion: int` | Version of this API. Now 5 |
 | `AppVersion: String` | Version of XRCade |
 | `Has(feature: String) -> bool` | Whether this XRCade has a feature or a class |
 | `GetFeatures() -> PackedStringArray` | Names of all features it has |
@@ -23,13 +23,17 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | `GetGameProgram(node: Node) -> String` | Program of the cabinet's game, `""` when none is chosen |
 | `IsGameRunning(node: Node) -> bool` | Whether the cabinet's game runs. Up to a second old. You may ask every frame |
 | `HapticPulse(hand: String, strength: String)` | Vibrates a controller. Hand `"left"` or `"right"`. Strength `"touch"`, `"light"`, `"medium"` or `"heavy"` |
+| `SetNote(area: Area3D, kind: String)` | Marks a button or cell as a note to hit (`"tap"`), hold (`"hold"`) or clear (`""`). Hands can stick to it and feel it |
+| `HandTouched(hand: Area3D, area: Area3D, surface: String)` | Tells XRCade that a hand area came onto a button or touch cell |
+| `HandLeft(hand: Area3D, area: Area3D, surface: String)` | Tells XRCade that the hand left it |
+| `HandSpotMask: int` | Physics layer 23 for the round spot of a touching hand. Add it to the `collision_mask` of touch cells. Buttons leave it out |
 | `Log(node: Node, message: String)` | Writes a line with the time and your package's id |
 | `Warn(node: Node, message: String)` | The same as a warning |
 | signal `cabinet_added(cabinet_id: String)` | A cabinet was placed in the room |
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
 | signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -42,6 +46,7 @@ if XRCade.Has("camera"):
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
 | 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
+| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`, feature `notes` |
 
 ## CabinetSpot (Marker3D)
 
@@ -226,6 +231,22 @@ One entry of the `Settings` list of CabinetSettings and RoomSettings. It has `Se
 ## Game state
 
 `GameStates` (autoload), `GameStateSource`, `PhaseEffects` and `PhaseLook` are described in [game-state.md](game-state.md).
+
+## GameNotes (Node)
+
+Gives a cabinet the notes that its game waits for now. The separate notes file is described in [game-state.md](game-state.md#notes). A cabinet passes the notes to its buttons and cells with `XRCade.SetNote`.
+
+| Member | What it does |
+|---|---|
+| `GameProgramOverride: String` | Program to read outside a cabinet, for a test scene |
+| `IsActive: bool` | The notes of the running game can be read |
+| `GetNotes() -> Array[Dictionary]` | The notes of the last `changed` signal |
+| `ShowNotes(notes: Array[Dictionary])` | Shows made-up notes for a test. An empty list goes back to the game |
+| signal `changed(notes: Array[Dictionary])` | Notes came or went, or a held note moved |
+
+Every note has `id`, `player` (1 or 2), `kind` (`"tap"` or `"hold"`), `area`, `place` and `width`. `place` starts at 0. `width` is how many places the note covers.
+
+For `HandTouched` and `HandLeft`, pass on what `area_entered` and `area_exited` give. `surface` is `"glass"` or `"button"`. Anything that is not a hand is ignored.
 
 ## GameIoBoard
 

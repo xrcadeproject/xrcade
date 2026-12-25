@@ -122,6 +122,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 
 **Still to test**
 
+- Note reading, sticky hands, touch areas and note haptics: not tried in a headset.
 - The new way to change the resolution, in a real headset. `tests/Xr.Api` only uses a stand-in.
 - Everything in a headset: reach, sizes, menu, glow, foveated rendering, turned cabinets, comfort when a room change moves the player.
 

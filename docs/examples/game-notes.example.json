@@ -1,0 +1,23 @@
+{
+  "$schema": "../game-notes.schema.json",
+  "description": "Made-up notes for a game with two players.",
+  "runtime": "mono",
+  "assembly": "Example.Notes",
+  "class": "Example.Notes.Song",
+  "players": "Players",
+  "time": "SongTime",
+  "running": "SongRunning",
+  "list": "Chart.Notes",
+  "start": "StartTime",
+  "end": "EndTime",
+  "kind": "Kind",
+  "place": "Lane",
+  "area": "Side",
+  "done": "Judged",
+  "areas": {
+    "0": "left",
+    "1": "right"
+  },
+  "taps": [0],
+  "holds": [1]
+}

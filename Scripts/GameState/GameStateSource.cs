@@ -49,6 +49,9 @@ public partial class GameStateSource : Node
     /// <summary>The running game whose LED frames can be read; null when it has none or its profile names no LED function.</summary>
     public LedFeed GameLeds => _watcher?.Leds;
 
+    /// <summary>The notes of the running game; null while they cannot be read.</summary>
+    public NoteReader Notes => _watcher?.Notes;
+
     /// <summary>True while <see cref="ForcePhase"/> overrides what the game reports.</summary>
     public bool IsForced { get; private set; }
 

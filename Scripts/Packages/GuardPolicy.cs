@@ -116,7 +116,7 @@ internal static class GuardPolicy
         ["GameKeys"] = PackageAbilities.Keys, ["PressArea"] = PackageAbilities.Keys, ["Area3DToKeyPress"] = PackageAbilities.Keys | PackageAbilities.IoBoard,
         ["GameSerialPort"] = PackageAbilities.Serial,
         ["SerialEndpoint"] = PackageAbilities.Serial, ["GameIoBoard"] = PackageAbilities.IoBoard, ["GameTouch"] = PackageAbilities.Touch,
-        ["TouchScreenArea"] = PackageAbilities.Touch, ["FunctionWatch"] = PackageAbilities.Watch, ["GameLeds"] = PackageAbilities.Watch,
+        ["TouchScreenArea"] = PackageAbilities.Touch, ["FunctionWatch"] = PackageAbilities.Watch, ["GameLeds"] = PackageAbilities.Watch, ["GameNotes"] = PackageAbilities.Watch,
         ["GameCamera"] = PackageAbilities.Camera, ["CardReader"] = PackageAbilities.CardFile, ["SharedGame"] = PackageAbilities.Share,
     };
 

@@ -82,12 +82,15 @@ try {
         Test-Script 'game state' 'GameState.Api/api_test.gd' '--game-phase=washer:Result'
         Test-Script 'phase effects' 'GameState.Api/effects_test.gd'
         Test-Script 'function watch' 'GameState.Api/watch_test.gd'
+        Test-Script 'sticky hands' 'Xr.Api/sticky_test.gd'
         Test-Script 'documents' 'Docs.Api/docs_test.gd'
         Test-Shell 'packages' 'Packages.Api'
         if ($both) {
             Test-Shell 'cards' 'Cards.Api'
             Test-Script 'MaiDXR protocols' '../mods/washer/tests/serial_test.gd'
             Test-Script 'WACVR protocols' '../mods/ring/tests/touch_test.gd'
+            Test-Script 'MaiDXR notes' '../mods/washer/tests/notes_test.gd'
+            Test-Script 'WACVR notes' '../mods/ring/tests/notes_test.gd'
         }
         else { Write-Host 'skipped spots, cards, cabinet protocols (no cabinets in mods/, see tools/get-cabinets.ps1)' }
     }
