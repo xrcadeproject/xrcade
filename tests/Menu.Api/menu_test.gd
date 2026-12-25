@@ -343,11 +343,22 @@ func _layer_window() -> Window:
 	return null if layers.is_empty() else layers[0].get_window()
 
 
+func _layer_view() -> SubViewport:
+	var layers := root.find_children("DesktopMenu", "CanvasLayer", true, false)
+	if layers.is_empty() or not (layers[0].get_parent() is SubViewport):
+		return null
+	return layers[0].get_parent()
+
+
 func _shoot_window(name: String) -> void:
 	var out := OS.get_environment("SHOT_OUT")
 	await _wait(0.4)
 	await RenderingServer.frame_post_draw
-	if not out.is_empty() and _layer_window():
+	if out.is_empty():
+		return
+	if _layer_view():
+		_layer_view().get_texture().get_image().save_png(out.path_join(name + ".png"))
+	elif _layer_window():
 		_layer_window().get_texture().get_image().save_png(out.path_join(name + ".png"))
 
 
@@ -362,7 +373,7 @@ func _windows() -> void:
 	await _open("Spectator")
 	await _press("First person")
 	await _wait(0.5)
-	_check(_menu.IsOnScreen and _layer_window() != null and _layer_window().name == "SpectatorWindow", "the spectator's window takes them over")
+	_check(_menu.IsOnScreen and _layer_view() != null and _layer_view().name == "SpectatorView", "the spectator's view takes them over")
 	await _shoot_window("window spectator menu")
 	await _press("Close")
 	await _key(KEY_F8)
@@ -372,5 +383,5 @@ func _windows() -> void:
 	await _open("Spectator")
 	await _press("Off")
 	await _wait(0.3)
-	_check(_layer_window() == null, "without a spectator there is no window")
+	_check(_layer_window() == null and _layer_view() == null, "without a spectator there is no window")
 	root.use_xr = false

@@ -146,11 +146,13 @@ public partial class GraphicsSettings : Node, ISettingsPage
     {
         AddToGroup(ISettingsPage.Group);
         Config.Changed += OnChanged;
+        SpectatorCamera.ViewChanged += OnSpectatorViewChanged;
     }
 
     public override void _ExitTree()
     {
         Config.Changed -= OnChanged;
+        SpectatorCamera.ViewChanged -= OnSpectatorViewChanged;
         if (IsInstanceValid(_lens))
             _lens.QueueFree();
     }
@@ -184,6 +186,9 @@ public partial class GraphicsSettings : Node, ISettingsPage
         _pending = true;
         Callable.From(ApplyAll).CallDeferred();
     }
+
+    /// <summary>The view the spectator draws into appeared or went away: its smoothing and lens follow it.</summary>
+    private void OnSpectatorViewChanged() => OnChanged(SpectatorCamera.Section);
 
     private void ApplyLevel((int Smoothing, float Scale, bool Glow, bool Shade) level)
     {

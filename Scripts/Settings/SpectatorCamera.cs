@@ -10,9 +10,10 @@ namespace Xrcade.Settings;
 ///   don't shake with every head movement.
 /// - Third person: a fixed camera; "Place camera here" stores the current head pose.
 ///
-/// Where it draws: when the main window shows the headset (XR running), the spectator opens
-/// its own desktop window. Without a headset (desktop mode) it takes over the main window,
-/// and the "Desktop frame limit" caps the frame rate.
+/// Where it draws: when the main window shows the headset (XR running), the spectator draws
+/// into a SubViewport that takes the main window, while the headset keeps the root viewport.
+/// Without a headset (desktop mode) it takes over the main window, and the "Desktop frame
+/// limit" caps the frame rate.
 /// </summary>
 public partial class SpectatorCamera : Node, ISettingsPage
 {
@@ -20,7 +21,6 @@ public partial class SpectatorCamera : Node, ISettingsPage
 
     /// <summary>Camera to follow in first person. Empty: the first XRCamera3D in the scene.</summary>
     [Export] public Camera3D Head;
-    [Export] public Vector2I WindowSize = new(1280, 720);
 
     /// <summary>What a camera sees by default.</summary>
     private const uint EveryLayer = 0xFFFFF;
@@ -31,7 +31,7 @@ public partial class SpectatorCamera : Node, ISettingsPage
         Path = "spectator.mode", Label = "Camera",
         Options = new[] { "Off", "First person", "Third person" },
         Default = 0,
-        Hint = "With a headset on, the view opens in its own window on the PC. First person follows your head smoothly.",
+        Hint = "With a headset on, the view shows in this window on the PC. First person follows your head smoothly.",
     };
     public static readonly FloatSetting FollowSpeed = new()
     {
@@ -78,12 +78,16 @@ public partial class SpectatorCamera : Node, ISettingsPage
     };
 
     private Camera3D _camera;
-    private Window _window;
+    private SubViewport _view;
     private bool _snap = true;
+    private bool _xrSeen;
 
     public Camera3D Camera => _camera;
-    /// <summary>The spectator's own window, null while it has none.</summary>
-    public Window Window => _window;
+    /// <summary>The view the spectator draws into while a headset has the main window, null while there is none.</summary>
+    public SubViewport View => _view;
+
+    /// <summary>Raised when <see cref="View"/> is created or about to be freed.</summary>
+    public static event System.Action ViewChanged;
 
     /// <summary>The active instance. A second copy (e.g. one in the cabinet and one in the main
     /// scene) stays inactive, so the rig can be instanced in more than one place.</summary>
@@ -115,6 +119,7 @@ public partial class SpectatorCamera : Node, ISettingsPage
             return;
         Config.Changed -= OnChanged;
         Instance = null;
+        CloseView();
         if (_camera != null && _camera.GetParent() == null)
             _camera.Free();
         if (!GetViewport().UseXR)
@@ -147,15 +152,17 @@ public partial class SpectatorCamera : Node, ISettingsPage
             Detach();
             if (!XrOnMainWindow)
                 Engine.MaxFps = 0;
+            _xrSeen = XrOnMainWindow;
             SetProcess(false);
             return;
         }
 
         if (XrOnMainWindow)
-            AttachToWindow();
+            AttachToView();
         else
             AttachToMainViewport();
 
+        _xrSeen = XrOnMainWindow;
         // The headset paces VR; a cap would also throttle it.
         Engine.MaxFps = XrOnMainWindow ? 0 : FpsLimits[FpsLimit.Value];
         _snap = true;
@@ -164,7 +171,7 @@ public partial class SpectatorCamera : Node, ISettingsPage
 
     private void AttachToMainViewport()
     {
-        CloseWindow();
+        CloseView();
         if (_camera.GetParent() != this)
         {
             _camera.GetParent()?.RemoveChild(_camera);
@@ -174,35 +181,34 @@ public partial class SpectatorCamera : Node, ISettingsPage
         _camera.MakeCurrent();
     }
 
-    private void AttachToWindow()
+    private void AttachToView()
     {
-        if (_window == null)
+        if (_view == null)
         {
-            // A real OS window, not one drawn inside the (headset) main window.
-            GetViewport().GuiEmbedSubwindows = false;
-            _window = new Window
+            _view = new SubViewport
             {
-                Name = "SpectatorWindow",
-                Title = "XRCade spectator",
-                Size = WindowSize,
-                Transient = false,
-                Unresizable = false,
+                Name = "SpectatorView",
+                Size = GetWindow().Size,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+                GuiEmbedSubwindows = true,
+                Size2DOverrideStretch = true,
             };
-            _window.CloseRequested += () => Mode.Value = 0;
-            AddChild(_window);
+            AddChild(_view);
+            ViewChanged?.Invoke();
         }
-        if (_camera.GetParent() != _window)
+        if (_camera.GetParent() != _view)
         {
             _camera.GetParent()?.RemoveChild(_camera);
-            _window.AddChild(_camera);
+            _view.AddChild(_camera);
         }
+        _camera.TopLevel = true;
         _camera.MakeCurrent();
-        _window.Show();
+        AttachView();
     }
 
     private void Detach()
     {
-        CloseWindow();
+        CloseView();
         if (_camera.GetParent() != null)
         {
             bool wasCurrent = _camera.Current;
@@ -212,18 +218,67 @@ public partial class SpectatorCamera : Node, ISettingsPage
         }
     }
 
-    private void CloseWindow()
+    private void CloseView()
     {
-        if (_window == null)
+        if (_view == null)
             return;
-        if (_camera.GetParent() == _window)
-            _window.RemoveChild(_camera);
-        _window.QueueFree();
-        _window = null;
+        if (_camera.GetParent() == _view)
+            _view.RemoveChild(_camera);
+        _view.QueueFree();
+        _view = null;
+        ViewChanged?.Invoke();
+        RestoreRoot();
+    }
+
+    private void RestoreRoot()
+    {
+        Window root = GetWindow();
+        if (root == null)
+            return;
+        Vector2I size = root.Size;
+        if (size.X < 2 || size.Y < 2 || DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Minimized)
+            return;
+        RenderingServer.ViewportAttachToScreen(root.GetViewportRid(), new Rect2(Vector2.Zero, (Vector2)size), (int)DisplayServer.MainWindowId);
+    }
+
+    /// <summary>Godot attaches the root window again on every resize or mode change.</summary>
+    private void AttachView()
+    {
+        Window window = GetWindow();
+        if (_view == null || window == null)
+            return;
+        Vector2I size = window.Size;
+        if (size.X < 2 || size.Y < 2 || DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Minimized)
+            return;
+        if (_view.Size != size)
+            _view.Size = size;
+        // The settings grow with the window as they do without a headset. The root cannot tell how much: with a headset
+        // on, its 2D size is that of an eye.
+        Vector2 room = (Vector2)size / window.ContentScaleSize;
+        var canvas = (Vector2I)((Vector2)size / Mathf.Min(room.X, room.Y)).Round();
+        if (_view.Size2DOverride != canvas)
+            _view.Size2DOverride = canvas;
+        RenderingServer.ViewportAttachToScreen(window.GetViewportRid(), new Rect2(), -1);
+        RenderingServer.ViewportAttachToScreen(_view.GetViewportRid(), new Rect2(Vector2.Zero, (Vector2)size), (int)DisplayServer.MainWindowId);
     }
 
     public override void _Process(double delta)
     {
+        if (_view != null)
+        {
+            if (!XrOnMainWindow)
+            {
+                Apply();
+                return;
+            }
+            AttachView();
+        }
+        else if (XrOnMainWindow != _xrSeen)
+        {
+            Apply();
+            return;
+        }
+
         if (!_camera.IsInsideTree())
             return;
 
