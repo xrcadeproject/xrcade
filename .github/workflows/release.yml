@@ -82,7 +82,7 @@ jobs:
           $name = "XRCade-$env:VERSION-windows-x64.zip"
           Compress-Archive -Path build/XRCade -DestinationPath "release/files/$name"
           $hash = (Get-FileHash "release/files/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $name" | Set-Content release/files/SHA256SUMS.txt
+          "$hash  $name`n" | Set-Content release/files/SHA256SUMS.txt -NoNewline
           # XRCade reads this one to find updates of itself, see Scripts/Packages/AppRelease.cs.
           [ordered]@{ format = 1; version = $env:VERSION } | ConvertTo-Json | Set-Content release/files/xrcade-app.json
       - uses: actions/upload-artifact@v7
@@ -112,6 +112,9 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - name: Check the checksum file
+        working-directory: ${{ runner.temp }}/release/files
+        run: sha256sum -c SHA256SUMS.txt
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ runner.temp }}/release/files/*.zip

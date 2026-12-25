@@ -4,6 +4,10 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- The checksum file of a release works with `sha256sum -c`.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
