@@ -130,7 +130,7 @@ public sealed class WebLink : IDisposable
                 await Task.Delay(20, _end.Token);
             string text = _peer.LocalDescription;
             if (_patient && !_offers)
-                _ = Knock();
+                _ = Track(Knock());
             // The side that waits must not start the encryption: it would give up after 30 s.
             return _patient && _offers ? text.Replace("a=setup:actpass", "a=setup:active") : text;
         }
@@ -175,13 +175,13 @@ public sealed class WebLink : IDisposable
                         // 192.0.2.0/24 is reserved for documentation.
                         _peer.AddRemoteCandidate(new RtcCandidate { Content = $"candidate:{100 + i} 1 UDP 1000 192.0.2.{1 + i} 9 typ host", Mid = "0" });
                     }
-                    second?.Dispose();
+                    await Close(second);
                     second = Make(Array.Empty<string>());
                     second.SetRemoteDescription(new RtcDescription { Sdp = _remote, Type = RtcDescriptionType.Offer });
                 }
                 else
                 {
-                    second?.Dispose();
+                    await Close(second);
                     second = null;
                 }
                 await Task.Delay(TimeSpan.FromSeconds(KnockSeconds), _end.Token);
@@ -193,7 +193,7 @@ public sealed class WebLink : IDisposable
         }
         finally
         {
-            second?.Dispose();
+            await Close(second);
         }
     }
 
@@ -344,12 +344,23 @@ public sealed class WebLink : IDisposable
         lock (_lock)
             _over = true;
         _end.Cancel();
-        // Waits for callbacks that are running, so not on the main thread.
-        var closing = Task.Run(_peer.Dispose);
-        Closing[closing] = true;
-        closing.ContinueWith(done => Closing.TryRemove(done, out _), TaskScheduler.Default);
+        Close(_peer);
     }
 
-    /// <summary>Before the program ends. The library crashes when that happens with a connection still open.</summary>
-    public static void WaitForAll() => Task.WaitAll(Closing.Keys.ToArray(), 3000);
+    /// <summary>The library waits for its callbacks here, up to 3 s, so not on the calling thread.</summary>
+    private static Task Close(RtcPeerConnection peer) => peer == null ? Task.CompletedTask : Track(Task.Run(peer.Dispose));
+
+    private static Task Track(Task task)
+    {
+        Closing[task] = true;
+        task.ContinueWith(done => Closing.TryRemove(done, out _), TaskScheduler.Default);
+        return task;
+    }
+
+    /// <summary>Before the program ends. The library crashes when that happens while a connection or one of its own threads is not done.</summary>
+    public static void WaitForAll()
+    {
+        Task.WaitAll(Closing.Keys.ToArray(), 5000);
+        RtcTools.Cleanup();
+    }
 }

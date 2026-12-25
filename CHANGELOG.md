@@ -7,6 +7,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 ### Fixed
 
 - The checksum file of a release works with `sha256sum -c`.
+- XRCade could crash while it closed after it was in a room over the internet.
 
 ## [0.2.0] - 2026-12-25
 
