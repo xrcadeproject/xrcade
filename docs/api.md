@@ -27,9 +27,9 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | `Warn(node: Node, message: String)` | The same as a warning |
 | signal `cabinet_added(cabinet_id: String)` | A cabinet was placed in the room |
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
-| signal `room_changed` | The player chose another room or changed its brightness or colours. For pictures taken of the room |
+| signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -41,7 +41,7 @@ if XRCade.Has("camera"):
 | 1 | The first version |
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
-| 4 | `LedTexture`, `XRCade.room_changed`, `GameSerialPort.SessionNote`. In `CabinetSettings`: tabs, headers, XRCade's own rows, operator buttons, numbered choices, hints, `PageIcon`, `PageOrder`, picture settings. Feature `led_texture` |
+| 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
 
 ## CabinetSpot (Marker3D)
 
@@ -118,9 +118,33 @@ The other end of a serial port that the game opens. The PC needs no real COM por
 | `BaudRate: int` | Only for information. The game sets the speed |
 | `IsOpen: bool` | The game has the port open |
 | `Send(data: PackedByteArray)` | Sends bytes. Never waits. Dropped while the port is closed |
-| signal `data_received(data: PackedByteArray)` | The game sent bytes. A message can come in several parts |
-| `SessionNote: String` | A short text that stays with the running game, also when XRCade restarts. For what the game says only once, such as "start sending". `""` for none and while the port is closed |
+| `Endpoint: SerialEndpoint` | In place of `PortName`, for a real or virtual COM port of the PC |
+| `Responder: Callable` | Answers the game at once, see below |
+| `Post(value)`, signal `posted(value)` | Hands a value from the responder to the main thread |
+| `SetRepeated(data: PackedByteArray, every_ms: int)` | For devices that report all the time: what to send. Other bytes than before are sent at once |
+| `Repeating: bool` | Sends it over and over. Goes off when the game closes the port |
+| `SessionNote: String` | A short text that stays with the running game, also when XRCade restarts. For what the game says only once, such as "start sending". `""` for none and while the port is closed. `closed` is the last moment to set it |
+| signal `data_received(data: PackedByteArray)` | The game sent bytes. A message can come in several parts. Not sent with a `Responder` |
 | signal `opened`, `closed` | The game opened or closed the port |
+
+A signal comes with the next frame. A device whose setup is many questions is faster with a `Responder`: it gets the bytes and returns the answer. It also gets an empty array each time the game opens the port. It runs on another thread. Use only variables that nothing else uses, and of this node `Send`, `Post`, `SetRepeated`, `Repeating` and `SessionNote`.
+
+```gdscript
+extends Node
+
+var _port: GameSerialPort
+
+func _enter_tree() -> void:
+	_port = $Port
+	_port.Responder = _answer
+	_port.posted.connect(func(level: int) -> void: print("level ", level))
+
+func _answer(data: PackedByteArray) -> PackedByteArray:
+	if data.is_empty():
+		return data
+	_port.Post(data[0])
+	return PackedByteArray([0x06])
+```
 
 ## CabinetSettings (Node)
 
@@ -138,6 +162,7 @@ The cabinet's page on the settings panel. The player's values are saved as `<id>
 | signal `setting_changed(name: String, value: Variant)` | The player or `SetValue` changed it |
 | `Capture`, `Endpoints` | For your own ProcessCapture and serial nodes that shall follow the chosen game |
 | `PageIcon: String`, `PageOrder: int` | Icon in the menu, and the place among the cabinets, low first. At least 100 |
+| `EnglishNumbers: bool` | Default of "English number format": on for games that misread their own files where Windows writes a decimal comma |
 
 The method is `GetValue` and not `Get`, because every Godot object already has a `get`.
 
@@ -150,7 +175,7 @@ Without these methods the page has the tabs Game, Options, Button keys and Ports
 | `AddTab(title)` | Starts a tab. What you add next is on it |
 | `AddHeader(title)` | A heading |
 | `AddRows(group)` | Rows that XRCade has already, see below |
-| `AddButton(name, label, default_key, board_button)` | A button for the operator, such as Test. The player presses it in the menu. It is sent as a key or, if the player chose so, as a button of the I/O board. [Names](io-board.md) |
+| `AddButton(name, label, default_key, board_button)` | A button that the player presses in the menu. One for the operator, such as Test, has a [name](io-board.md) on the I/O board and is sent as a key or, if the player chose so, by the board. With `""` it is always the key |
 | `AddNumberedChoice(name, label, options, default)` | A list whose value is the number of the option, from 0. You can rename options later |
 | `SetHint(name, text)` | Help behind the **?** of a setting |
 | `SetMinText(name, text)` | Text in place of the lowest value of a number, such as `"Off"` |
@@ -165,8 +190,9 @@ Without these methods the page has the tabs Game, Options, Button keys and Ports
 | `card_reader` | Card file and card key |
 | `serial_ports` | Baud rate override |
 | `picture` | `picture_brightness`, `picture_warmth`. `GetValue` and `setting_changed` know them |
-| `buttons` | The buttons of `AddButton`, and how they are sent |
-| `button_keys` | Their keys |
+| `hold_keys` | The buttons of `AddButton` without a name on the I/O board |
+| `buttons` | Those with one, and how they are sent |
+| `button_keys` | The keys of all of them |
 | `io_board` | Settings of the I/O board |
 
 ```gdscript
@@ -216,6 +242,41 @@ Buttons, coins and analog inputs of the game's USB I/O board. A real board or an
 
 All members and button names: [io-board.md](io-board.md).
 
+## GameCircleFit (Node)
+
+Finds a round play field in the game's picture and moves the picture so that it sits in a round opening of the model.
+
+| Member | What it does |
+|---|---|
+| `Capture`, `Screen`, `Material`, `Opening`, `OpeningRadius` | The ProcessCapture, the screen's mesh, its material, a node in the middle of the opening, its radius in metres |
+| `Region: Rect2` | Part of the picture to look in, from 0 to 1 |
+| `Enabled: bool` | Off: the picture fills the screen |
+| `HasCircle: bool`, `GetCircle() -> Vector3` | The play field: x and y of the middle, z the radius |
+| `SetCapture(capture: Node)` | Looks at another picture |
+| `PlaceMaterial(material, screen, opening, region)` | Places the picture on another screen. Without an opening the region fills it |
+| `PlaceKnownMaterial(material, screen, opening, circle: Vector3, aspect: float)` | The same for a picture whose play field you know. The aspect is height by width |
+| signal `placement_changed` | Place the pictures again |
+
+## SharedGame (Node)
+
+Lets players on several PCs play at this cabinet while one PC runs the game, see [playing-together.md](playing-together.md). Picture, sound, phase, card reader and the buttons made with `PressArea` are taken care of. The cabinet's scripts bring touch cells and lights. A cabinet has at most one.
+
+| Member | What it does |
+|---|---|
+| `Capture: Node`, `CircleFit: GameCircleFit` | The cabinet's ProcessCapture, and its circle fit if it has one |
+| `TwoPlayers: bool` | The picture shows two players next to each other |
+| `SetTouches(player1: int, player2: int)` | What is touched here, one bit per cell. Call it when it changes |
+| signal `touches_received(player1: int, player2: int)` | What the other players touch together |
+| `LightsSource: Callable` | Returns the lights of the game as a PackedByteArray in your own format, at most 1024 bytes. Asked every frame while others watch |
+| signal `lights_received(lights: PackedByteArray)` | The lights from the PC with the game. Check the size: the other PC may have another version |
+| signal `visit_started(picture: Node)` | The game of another PC shows here. The picture has `texture`, `get_frame_size()`, `frame_received` and `frame_size_changed`, like a ProcessCapture |
+| signal `visit_ended` | It does no longer |
+| `HasGame: bool`, `HostName: String`, `GuestCount: int` | The game runs here; whose game shows here; how many watch the own one |
+
+## In-store connect
+
+Links the games of cabinets on several PCs. It works for any cabinet without code in it, by the program that the player chose. See [playing-together.md](playing-together.md#in-store-connect).
+
 ## GameTouch
 
 Fingers on the game's window, for games with a touch monitor. `TouchScreenArea` does it for hands without a script.
@@ -255,6 +316,7 @@ Tells a script when the game calls a function of one of its DLLs, with the argum
 | `IsActive: bool` | The function is hooked in the running game |
 | signal `called(arguments: Dictionary)` | The game called it |
 | `GameLeds`: signal `frame(colors: PackedColorArray)`, `GetColors()` | LED colours |
+| `GameLeds`: `IsActive`, signal `active_changed(active: bool)` | The LED function is hooked in the running game. Sent again when the game or its profile changes |
 
 Format and an example: [game-state.md](game-state.md#watch-a-function).
 

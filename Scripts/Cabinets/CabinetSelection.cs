@@ -22,7 +22,7 @@ public static class CabinetSelection
     private const string SpotsPath = "cabinets.spots.";
     /// <summary>Where older builds saved the selection.</summary>
     public const string LegacyConfigPath = "user://cabinets.cfg";
-    private const string PreferredId = "washer";
+    public const string PreferredId = "washer";
     private const string ArgPrefix = "--cabinets=";
 
     /// <summary>Used when nothing is saved yet: the MaiDXR cabinet, or the first one there is. Empty without cabinets.</summary>

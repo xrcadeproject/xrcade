@@ -18,7 +18,7 @@ Cabinet I/O (touch panels, LED boards, ...) talks to the game over its COM ports
 
 Each cabinet serial device has a `SerialEndpoint` (inspector: Transport, Game Process, Game Port, Legacy Port, Baud Rate). With the default `Hook` transport, XRCade watches for the game's executable (every 50 ms) and loads `xrcade_serial_hook.dll` into it as soon as it starts. The DLL intercepts the game's COM port calls: a port XRCade claims (for example COM3/COM4 touch, COM21/COM23 LEDs) is connected to XRCade through the named pipe `\\.\pipe\xrcade-serial-<game exe>-COM<n>`; every other port (a real card reader, say) still opens the real hardware. Any COM port number works. Nothing in the game's folder changes; start the game before or after XRCade.
 
-- **MaiDXR:** `DummyTouchPanel` in the game's settings has to be 0. With 1, held touches flicker.
+- The game itself has to open its ports. Turn off settings and tools that imitate its touch panel or lights; the cabinet's README names them.
 - **Start XRCade before the game, or restart the game after XRCade.** The game usually opens its ports during start-up; ports it opened before the hook was loaded stay unhooked (XRCade logs a warning when it hooks a game that has been running for a while).
 - 64-bit games only (the picture of a 32-bit game works, see GPU Capture). For a 32-bit game, or a game whose anti-cheat blocks DLL loading, switch the endpoint to `ComPort` (below).
 - If the game runs as administrator, XRCade has to as well.

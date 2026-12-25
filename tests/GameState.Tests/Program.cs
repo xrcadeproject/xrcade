@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Xrcade.GameState;
-using Xrcade.WashingMachine;
 
 int failures = 0;
 void Check(bool ok, string what)
@@ -150,7 +149,7 @@ using (var requested = new EventWaitHandle(false, EventResetMode.AutoReset, LedH
         && block.ReadUInt32(76) == 7 && block.ReadInt32(72) == 6, "request with a condition");
     Check(block.ReadUInt32(64) >= 4, "an older DLL would refuse it");
 
-    // --- Light box ---
+    // --- Two lamps ---
     void Send(params byte[] colours)
     {
         block.Write(LedHook.SequenceAt, block.ReadInt64(LedHook.SequenceAt) + 1);
@@ -160,32 +159,26 @@ using (var requested = new EventWaitHandle(false, EventResetMode.AutoReset, LedH
     }
     Vector3 red = Vector3.UnitX, blue = Vector3.UnitZ;
     var feed = new LedFeed(pid, lamps);
-    var top = new WasherTopLight();
-    top.Update(null, 0.01f);
-    Check(top[0] == WasherTopLight.Idle && top[1] == WasherTopLight.Idle, "light box: white without a game");
-    top.Update(feed, 0.01f);
-    Check(top[0] == WasherTopLight.Idle, "light box: still white until the game sends a colour");
+    var top = new Lamps();
+    top.Update(feed);
+    Check(top[0] == null, "lamps: nothing until the game sends a colour");
     Send(255, 0, 0, 0, 0, 255);
-    top.Update(feed, 0.01f);
-    Check(top[0] == red && top[1] == blue, "light box: player 1 red, player 2 blue, at once");
-    for (int i = 0; i < 500; i++) top.Update(feed, 0.01f);
-    Check(top[0] == red && top[1] == blue, "light box: keeps a colour that is sent once");
+    top.Update(feed);
+    Check(top[0] == red && top[1] == blue, "lamps: red and blue, at once");
+    for (int i = 0; i < 500; i++) top.Update(feed);
+    Check(top[0] == red && top[1] == blue, "lamps: keeps a colour that is sent once");
     Send(0, 0, 0, 0, 0, 0);
-    top.Update(feed, 0.01f);
-    Check(top[0] == Vector3.Zero, "light box: the game may switch it off");
+    top.Update(feed);
+    Check(top[0] == Vector3.Zero, "lamps: the game may switch it off");
     Send(255, 0, 0, 0, 0, 255);
-    top.Update(feed, 0.01f);
-    using (var restarted = new WasherTopLight())
+    top.Update(feed);
+    using (var restarted = new Lamps())
     {
-        restarted.Update(feed, 0.01f);
-        Check(restarted[0] == red && restarted[1] == blue, "light box: a restarted XRCade shows the last colour");
+        restarted.Update(feed);
+        Check(restarted[0] == red && restarted[1] == blue, "lamps: a restarted XRCade shows the last colour");
     }
-    top.Update(null, 0.5f);
-    Check(Vector3.Distance(top[0], Vector3.Lerp(red, WasherTopLight.Idle, 0.5f)) < 0.001f, "light box: half way back after half a second");
-    top.Update(null, 0.6f);
-    Check(top[0] == WasherTopLight.Idle && top[1] == WasherTopLight.Idle, "light box: white again after a second");
-    top.Update(new LedFeed(pid, example.Leds), 0.01f);
-    Check(top[0] == WasherTopLight.Idle, "light box: ignores a profile with another number of LEDs");
+    top.Update(null);
+    Check(top[0] == null, "lamps: nothing without a game");
     top.Dispose();
 }
 
@@ -300,3 +293,27 @@ Check(listed.SequenceEqual(names), "the schema lists the same phases");
 
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks FAILED");
 return failures;
+
+/// <summary>The colours of two lamps as a cabinet reads them; null until the game sends some.</summary>
+sealed class Lamps : IDisposable
+{
+    private readonly LedReader _reader = new();
+    private readonly byte[] _rgba = new byte[8];
+    private LedFeed _feed;
+    private bool _read;
+
+    public Vector3? this[int lamp] => _read ? new Vector3(_rgba[lamp * 4], _rgba[lamp * 4 + 1], _rgba[lamp * 4 + 2]) / 255f : null;
+
+    public void Update(LedFeed feed)
+    {
+        if (feed != _feed)
+        {
+            _reader.Dispose();
+            (_feed, _read) = (feed, false);
+        }
+        if (feed != null && _reader.TryOpen(feed.Pid))
+            _read |= _reader.TryRead(feed.Layout, _rgba);
+    }
+
+    public void Dispose() => _reader.Dispose();
+}

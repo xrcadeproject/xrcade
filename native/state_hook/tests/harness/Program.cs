@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Xrcade.GameState;
 using Xrcade.Serial;
-using Xrcade.WashingMachine;
 using Vector3 = System.Numerics.Vector3;
 
 string app = Path.GetFullPath(args[0]), dll = Path.GetFullPath(args[1]), serialDll = Path.GetFullPath(args[2]);
@@ -243,11 +242,11 @@ File.WriteAllText(profile, LampProfile(2, OnlySeven));
 game = Start();
 Command(game, "load");
 watcher = Watch();
-var top = new WasherTopLight();
+var top = new Lamps();
 Vector3 red = Vector3.UnitX, blue = Vector3.UnitZ, green = Vector3.UnitY;
-bool Shows(Vector3 p1, Vector3 p2) { top.Update(watcher.Leds, 0.02f); return top[0] == p1 && top[1] == p2; }
-Check(Until(() => watcher.Leds != null) && Shows(WasherTopLight.Idle, WasherTopLight.Idle), "lamps: hooked, no colour yet");
-Check(Command(game, "lamps 3 9 9 9 9 9 9 9 9") == "arrived" && Shows(WasherTopLight.Idle, WasherTopLight.Idle), "lamps: another command first is ignored");
+bool Shows(Vector3? p1, Vector3? p2) { top.Update(watcher.Leds); return top[0] == p1 && top[1] == p2; }
+Check(Until(() => watcher.Leds != null) && Shows(null, null), "lamps: hooked, no colour yet");
+Check(Command(game, "lamps 3 9 9 9 9 9 9 9 9") == "arrived" && Shows(null, null), "lamps: another command first is ignored");
 Check(Command(game, "lamps 7 252 0 255 0 0 0 0 255") == "arrived" && Shows(red, blue), "lamps: the command arrives in spite of garbage in its register, planar");
 bool passed = true;
 for (int other = 0; other < 256; other++)
@@ -263,13 +262,12 @@ top.Dispose();
 Command(game, "lamps 7 252 0 0 0 0 255 255 0");
 Command(game, "lamps 8 1 1 1 1 1 1 1 1");
 watcher = Watch();
-top = new WasherTopLight();
+top = new Lamps();
 Check(Until(() => watcher.Leds != null) && Shows(blue, green), "lamps: a restarted XRCade has the last colour at once, also one sent while it was closed");
 
 File.WriteAllText(profile, LampProfile(1, OnlySeven));
 Check(Until(() => watcher.Leds is { Layout.Offset: 1 }), "lamps: the changed layout is taken over");
-for (int i = 0; i < 100; i++) top.Update(watcher.Leds, 0.02f);
-Check(Shows(WasherTopLight.Idle, WasherTopLight.Idle), "lamps: bytes of the old layout are not shown");
+Check(Shows(null, null), "lamps: bytes of the old layout are not shown");
 Command(game, "lamps 7 252 255 0 0 0 0 255 0");
 Check(Shows(red, blue), "lamps: frames with the new layout");
 File.WriteAllText(profile, LampProfile(2, ""));
@@ -500,3 +498,27 @@ File.WriteAllText(profile, Profile);
 
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks FAILED");
 return failures;
+
+/// <summary>The colours of two lamps as a cabinet reads them; null until the game sends some.</summary>
+sealed class Lamps : IDisposable
+{
+    private readonly LedReader _reader = new();
+    private readonly byte[] _rgba = new byte[8];
+    private LedFeed _feed;
+    private bool _read;
+
+    public Vector3? this[int lamp] => _read ? new Vector3(_rgba[lamp * 4], _rgba[lamp * 4 + 1], _rgba[lamp * 4 + 2]) / 255f : null;
+
+    public void Update(LedFeed feed)
+    {
+        if (feed != _feed)
+        {
+            _reader.Dispose();
+            (_feed, _read) = (feed, false);
+        }
+        if (feed != null && _reader.TryOpen(feed.Pid))
+            _read |= _reader.TryRead(feed.Layout, _rgba);
+    }
+
+    public void Dispose() => _reader.Dispose();
+}

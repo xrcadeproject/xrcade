@@ -16,6 +16,9 @@ public partial class GameLeds : Node
     /// <summary>The game sent new colours, one per LED in the game's order.</summary>
     [Signal] public delegate void frameEventHandler(Color[] colors);
 
+    /// <summary>The LED function was hooked in a running game, or that game ended.</summary>
+    [Signal] public delegate void active_changedEventHandler(bool active);
+
     /// <summary>Number of LEDs: of the profile while the game's colours can be read, else of the last frame.</summary>
     public int Count => _feed?.Layout.Count ?? _colors.Length;
 
@@ -66,6 +69,7 @@ public partial class GameLeds : Node
                 _rgba = new byte[feed.Layout.Count * 4];
                 _colors = Array.Empty<Color>();
             }
+            EmitSignal(SignalName.active_changed, feed != null);
         }
         if (feed == null || !_reader.TryOpen(feed.Pid) || !_reader.TryRead(feed.Layout, _rgba))
             return;

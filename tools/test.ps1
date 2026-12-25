@@ -72,16 +72,19 @@ try {
 
         Test-Step 'build' { dotnet build --nologo }
         Test-Step 'import' { & $Godot --headless --xr-mode off --path . --import }
-        Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left'
-        if (Test-Path mods/ring/tests/touch_test.gd) {
-            Test-Step 'WACVR touch' { & $Godot --headless --xr-mode off --audio-driver Dummy --path . --script res://mods/ring/tests/touch_test.gd }
-        }
+        $both = -not (@('ring', 'washer') | Where-Object { -not (Test-Path -LiteralPath "mods/$_/manifest.json") })
+        if ($both) { Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left' }
         Test-Script 'game state' 'GameState.Api/api_test.gd' '--game-phase=washer:Result'
         Test-Script 'phase effects' 'GameState.Api/effects_test.gd'
         Test-Script 'function watch' 'GameState.Api/watch_test.gd'
         Test-Script 'documents' 'Docs.Api/docs_test.gd'
         Test-Shell 'packages' 'Packages.Api'
-        Test-Shell 'cards' 'Cards.Api'
+        if ($both) {
+            Test-Shell 'cards' 'Cards.Api'
+            Test-Script 'MaiDXR protocols' '../mods/washer/tests/serial_test.gd'
+            Test-Script 'WACVR protocols' '../mods/ring/tests/touch_test.gd'
+        }
+        else { Write-Host 'skipped spots, cards, cabinet protocols (no cabinets in mods/, see tools/get-cabinets.ps1)' }
     }
 }
 finally {

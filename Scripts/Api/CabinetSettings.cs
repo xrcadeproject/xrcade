@@ -48,7 +48,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
             return laidOut;
         var list = new List<SettingDef>();
         if (_buttons.Count > 0)
-            list.AddRange(ButtonRows().Prepend(new TabBreak("Controls")));
+            list.AddRange(HoldRows().Concat(ButtonRows()).Prepend(new TabBreak("Controls")));
         list.Add(new TabBreak("Game"));
         list.AddRange(_game.Rows());
         list.Add(FrameLimit(Section));
@@ -80,7 +80,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         string id = CabinetContext.IdOf(this);
         if (id.Length == 0)
             id = TestSection;
-        _game = new GameProgram(id);
+        _game = new GameProgram(id, EnglishNumbers);
         Open(id, id);
         AddToGroup(ISettingsPage.Group);
         Apply();

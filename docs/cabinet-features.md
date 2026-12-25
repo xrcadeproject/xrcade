@@ -1,6 +1,6 @@
 # MaiDXR features
 
-What the cabinet in `Scenes/WashingMachine/` and the shared settings can do, and where the code is.
+What the MaiDXR cabinet and the shared settings can do, and where the code is. The cabinet is a package with its own repository, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr-cabinet), cloned to `mods/washer`. File names in snake_case are in its `scripts` folder.
 
 Status: **done**, **later** = future work, **skip** = not planned.
 
@@ -10,9 +10,9 @@ Status: **done**, **later** = future work, **skip** = not planned.
 
 | Feature | XRCade | Status |
 |---|---|---|
-| Touch panel serial (P1/P2) | `Scenes/WashingMachine/Scripts/WasherTouchSerial.cs` | done |
-| Touch sensors (34 areas per player) | `WasherTouchArea.cs` + `Touch Hitbox P1/P2` | done |
-| Button LEDs, body / screen / side lights over serial | `WasherLightSerial.cs` | done |
+| Touch panel serial (P1/P2) | `touch_panel.gd`, `touch_protocol.gd` over `GameSerialPort` | done |
+| Touch sensors (34 areas per player) | `touch_cell.gd` + `Touch Hitbox P1/P2` | done |
+| Button LEDs, body / screen / side lights over serial | `light_board.gd` over `GameSerialPort` | done |
 | Ring buttons to keyboard keys | `Scripts/Area3DToKeyPress.cs` + `Scripts/EmulateKeyboard.cs` | done. P2 ring buttons: numpad 8 9 6 3 2 1 4 7 |
 | Test / service / coin / side box buttons with remappable key | Menu: cabinet page > Controls (`HoldKeySetting`, `HoldKeyButton`: the key is down while the button is pressed); key chosen under Touch and buttons > Button keys. The side box `Enter` and `Select` of the MaiDXR can also be touched on the cabinet (`Area3DToKeyPress`) | done |
 | Controller vibration on touch / button | `Scripts/XRHaptic.cs` (light / medium / heavy presets) | done |
@@ -39,7 +39,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Snap / smooth turn, move speed | `XRPlayerBody` exports, Player tab | done |
 | Lights on / off | Cabinet page > Visuals, "Cabinet lights" | done |
 | Picture brightness and warmth, reflections | Cabinet page > Visuals, for each cabinet: `PictureLook`, `ring.reflections`, `washer.reflections` | done |
-| Light brightness | "Button brightness" (`WasherLightSerial.SetButtonEmission`) and "Body and screen brightness" | done |
+| Light brightness | "Button brightness" (`light_board.gd`) and "Body and screen brightness" | done |
 | Touch sensitivity | Cabinet page > Touch and buttons, "Touch height" moves the sensor planes along the screen normal; hand size is on Player > Hands | done |
 
 ### Screen and camera
@@ -48,8 +48,8 @@ Status: **done**, **later** = future work, **skip** = not planned.
 |---|---|---|
 | Window capture | GPU Capture addon, `GameCapture` node | done |
 | Capture settings: target, frame rate | Cabinet page > Game: program (`GameProgram`) and capture frame limit (`target_fps_limit`). Capture mode / desktop capture do not apply to GPU Capture | done |
-| 1P-only / 2P window split | `WasherDisplayManager` "Screen layout": same image on both, or left half P1 / right half P2 | done |
-| Idle picture when the game shows nothing | `WasherDisplayManager`: idle picture (`Images/CanvasBG.png`) until the first frame and after N s without frames (setting) | done |
+| 1P-only / 2P window split | `screens.gd` "Screen layout": same image on both, or left half P1 / right half P2 | done |
+| Idle picture when the game shows nothing | `screens.gd`: idle picture until the first frame and after N s without frames (setting) | done |
 | Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; separate desktop window while in VR, main window without headset. `DesktopMenu` shows the settings there for the mouse (F8) | done |
 | Non-VR FOV and frame-rate limit | Spectator tab: field of view, desktop frame limit (only without headset, `Engine.MaxFps` would throttle VR) | done |
 | Third-person camera placed by grabbing a cube | "Place camera at my head" button stores the head pose | done (different interaction) |
@@ -86,8 +86,8 @@ A settings page is any node that implements `ISettingsPage` and joins the
 `TextSetting`/`ActionSetting` holds its path, label and default; `CustomSetting` lets a page
 build its own control, and `TabBreak` starts a new tab inside the page. `SettingsIcon` and
 `SettingsShortTitle` set its entry in the navigation. The node listens to
-`Config.Changed` and applies values. Cabinet pages live in the cabinet folder
-(`Scenes/WashingMachine/Scripts/WasherSettings.cs`).
+`Config.Changed` and applies values. A package uses `CabinetSettings` for its page
+(`mods/washer/scripts/settings.gd`).
 
 ## Scene wiring
 
@@ -100,9 +100,7 @@ Shared pieces live in `Scenes/Main/main.tscn`:
 
 Each cabinet scene brings its own pieces:
 
-- `Scenes/WashingMachine/washer_cab.tscn`: `Settings` (`WasherSettings`), `DisplayManager`
-  (`WasherDisplayManager`);
-- WACVR, a package: `Settings` (`CabinetSettings`), filled by its `scripts/settings.gd`.
+- MaiDXR and WACVR, packages: `Settings` (`CabinetSettings`), filled by their `scripts/settings.gd`. MaiDXR also has `DisplayManager` (`screens.gd`).
 
 Cabinet pages join the `xrcade_settings_pages` group; the panel rebuilds its navigation whenever such a
 node enters or leaves the tree, so cabinets loaded at runtime show up on it. The lock state

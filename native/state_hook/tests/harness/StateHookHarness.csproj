@@ -18,7 +18,6 @@
     <Compile Include="../../../../Scripts/GameState/WatchSpec.cs" />
     <Compile Include="../../../../Scripts/GameState/WatchHook.cs" />
     <Compile Include="../../../../Scripts/GameState/LedReader.cs" />
-    <Compile Include="../../../../Scenes/WashingMachine/Scripts/WasherTopLight.cs" />
     <Compile Include="../../../../Scripts/GameState/PhaseTracker.cs" />
     <Compile Include="../../../../Scripts/GameState/SignalRing.cs" />
     <Compile Include="../../../../Scripts/GameState/GameStateWatcher.cs" />

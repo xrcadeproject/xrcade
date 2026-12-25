@@ -21,7 +21,7 @@ public partial class CabinetSettings
 
     private static readonly Dictionary<string, string> PageIcons = new(StringComparer.Ordinal)
     {
-        ["Gamepad"] = UI.Icons.Gamepad, ["Ring"] = UI.Icons.Ring, ["Box"] = UI.Icons.WashingMachine,
+        ["Gamepad"] = UI.Icons.Gamepad, ["Ring"] = UI.Icons.Ring, ["Box"] = UI.Icons.Box,
         ["Video"] = UI.Icons.Video, ["Cards"] = UI.Icons.Cards, ["Tune"] = UI.Icons.Tune,
     };
 
@@ -30,6 +30,8 @@ public partial class CabinetSettings
     [Export(PropertyHint.Enum, "Gamepad,Ring,Box,Video,Cards,Tune")] public string PageIcon { get; set; } = "Gamepad";
     /// <summary>Pages are sorted by this, low first. At least 100.</summary>
     [Export] public int PageOrder { get; set; } = 120;
+    /// <summary>Default of "English number format": on for games that misread their own files where Windows writes a decimal comma.</summary>
+    [Export] public bool EnglishNumbers { get; set; }
 
     // A row, or rows that are asked for when the page is built.
     private List<Func<IEnumerable<SettingDef>>> _layout;
@@ -47,8 +49,8 @@ public partial class CabinetSettings
     public void AddHeader(string title) => Place(new HeaderSetting(title));
 
     /// <summary>
-    /// Rows that XRCade knows: "program", "frame_limit", "card_reader", "serial_ports", "picture", "buttons",
-    /// "button_keys" or "io_board".
+    /// Rows that XRCade knows: "program", "frame_limit", "card_reader", "serial_ports", "picture", "hold_keys",
+    /// "buttons", "button_keys" or "io_board".
     /// </summary>
     public void AddRows(string group)
     {
@@ -66,6 +68,7 @@ public partial class CabinetSettings
                 foreach (var row in Picture.Rows())
                     AddRow(new SettingSpec { Name = row.Path[(Section.Length + 1)..], Label = row.Label, Kind = SettingKind.Number }, row);
                 break;
+            case "hold_keys": Place(HoldRows); break;
             case "buttons": Place(ButtonRows); break;
             case "button_keys": Place(() => _buttons.Select(b => b.Key)); break;
             case "io_board": Place(() => _board?.BoardRows() ?? Array.Empty<SettingDef>()); break;
@@ -74,18 +77,20 @@ public partial class CabinetSettings
     }
 
     /// <summary>
-    /// A button of the cabinet's operator, such as Test or Coin. The player presses it in the menu ("buttons"),
-    /// chooses its key ("button_keys") and whether it is sent as that key or by the I/O board.
+    /// A button that the player presses in the menu and whose key they choose ("button_keys"). One of the cabinet's
+    /// operator, such as Test or Coin, is among the rows "buttons" and can be sent as that key or by the I/O board.
     /// </summary>
-    /// <param name="boardButton">Name of the button on the I/O board, see <see cref="GameIoBoard"/>.</param>
+    /// <param name="boardButton">Name of the button on the I/O board, see <see cref="GameIoBoard"/>. Empty: only the key, among the rows "hold_keys".</param>
     public void AddButton(string name, string label, string defaultKey, string boardButton)
     {
         _placed.Add(name);
         if (Add(new SettingSpec { Name = name, Label = label, Kind = SettingKind.Key, DefaultText = defaultKey }) is not KeySetting key)
             return;
         _buttons.Add((key, boardButton));
+        if (string.IsNullOrEmpty(boardButton))
+            return;
         _board?.Release();
-        _board = new IoBoardInput(Section, _buttons.Select(b => b.BoardButton).ToArray());
+        _board = new IoBoardInput(Section, BoardButtons.Select(b => b.BoardButton).ToArray());
         Callable.From(ApplyBoard).CallDeferred();
     }
 
@@ -154,11 +159,15 @@ public partial class CabinetSettings
         SettingsPanel.RequestRebuild();
     }
 
+    private IEnumerable<(KeySetting Key, string BoardButton)> BoardButtons => _buttons.Where(b => !string.IsNullOrEmpty(b.BoardButton));
+
+    private IEnumerable<SettingDef> HoldRows() => _buttons.Where(b => string.IsNullOrEmpty(b.BoardButton)).Select(b => new HoldKeySetting(b.Key));
+
     private IEnumerable<SettingDef> ButtonRows()
     {
         if (_board == null)
             return Array.Empty<SettingDef>();
-        return _buttons.Select(b => (SettingDef)_board.Button(b.Key, b.BoardButton)).Append(_board.Row);
+        return BoardButtons.Select(b => (SettingDef)_board.Button(b.Key, b.BoardButton)).Append(_board.Row);
     }
 
     /// <summary>Null: no layout was given.</summary>

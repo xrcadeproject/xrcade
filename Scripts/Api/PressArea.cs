@@ -10,7 +10,7 @@ namespace Xrcade.Api;
 /// <see cref="Key"/> it also presses that key in the cabinet's game.
 /// </summary>
 [GlobalClass]
-public partial class PressArea : Area3D
+public partial class PressArea : Area3D, ISharedButton
 {
     public enum Vibration { None, Touch, Light, Medium, Heavy }
 
@@ -32,6 +32,11 @@ public partial class PressArea : Area3D
     private HeldKeys _keys;
 
     public bool IsPressed => _inside.Count > 0;
+
+    private bool _gameIsElsewhere, _heldByOther;
+    bool ISharedButton.IsTouched => IsPressed;
+    bool ISharedButton.GameIsElsewhere { get => _gameIsElsewhere; set { _gameIsElsewhere = value; UpdateKey(); } }
+    bool ISharedButton.HeldByOther { get => _heldByOther; set { _heldByOther = value; UpdateKey(); } }
 
     public override void _Ready()
     {
@@ -55,13 +60,23 @@ public partial class PressArea : Area3D
             return;
         _inside.Add((area, hand));
         if (_inside.Count == 1)
-        {
-            var key = KeySetting.Length == 0 ? Key : KeyCodes.Parse(CabinetSettings.Of(this)?.GetValue(KeySetting).AsString() ?? "");
-            if (key != VirtualKeyCode.NULL)
-                (_keys ??= new HeldKeys(this)).Press(key, GameProgramOverride.Length > 0 ? GameProgramOverride : CabinetContext.ProgramOf(this));
-        }
+            UpdateKey();
         XRCadeApi.Pulse(hand, PressVibration.ToString());
         EmitSignal(SignalName.pressed, hand);
+    }
+
+    private void UpdateKey()
+    {
+        if (!_heldByOther && (!IsPressed || _gameIsElsewhere))
+        {
+            _keys?.ReleaseAll();
+            return;
+        }
+        if (_keys is { Any: true })
+            return;
+        var key = KeySetting.Length == 0 ? Key : KeyCodes.Parse(CabinetSettings.Of(this)?.GetValue(KeySetting).AsString() ?? "");
+        if (key != VirtualKeyCode.NULL)
+            (_keys ??= new HeldKeys(this)).Press(key, GameProgramOverride.Length > 0 ? GameProgramOverride : CabinetContext.ProgramOf(this));
     }
 
     private void OnExited(Area3D area)
@@ -72,7 +87,7 @@ public partial class PressArea : Area3D
         string hand = _inside[index].Hand;
         _inside.RemoveAt(index);
         if (_inside.Count == 0)
-            _keys?.ReleaseAll();
+            UpdateKey();
         XRCadeApi.Pulse(hand, ReleaseVibration.ToString());
         EmitSignal(SignalName.released, hand);
     }

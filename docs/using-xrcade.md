@@ -99,8 +99,6 @@ Press a text field to open the **on-screen keyboard**; a field for numbers opens
 
 **English number format** (Game tab of a cabinet) helps games that freeze or misread their songs when Windows writes numbers with a decimal comma. It only changes what the game sees, takes effect the next time the game starts, and is on by default for MaiDXR.
 
-**Two players on MaiDXR:** set up the game itself for two players and open its window twice as wide as for one player (for example 1080 x 960 instead of 540 x 960). XRCade splits a wide picture between both sides by itself; in a tall window the two pictures are cut off.
-
 Everything is saved to `%APPDATA%\Godot\app_userdata\xrcade\settings.json` (sections `player`, `cards`, `avatar`, `play`, `voice`, `graphics`, `spectator`, `world`, `cabinets`, `washer`, `ring`). Only changed values are written; delete the file, or press **Reset** and confirm, to get the defaults back. Edit it by hand only while XRCade is closed.
 
 The cabinets' test, service, coin and side box buttons are in the menu, on the **Controls** tab of the cabinet's page. A key stays down for as long as you hold its button, for service menus that need a long press.

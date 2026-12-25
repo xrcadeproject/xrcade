@@ -16,6 +16,8 @@ internal sealed class HeldKeys
 
     public HeldKeys(Node owner) => _owner = owner;
 
+    public bool Any => _down.Count > 0;
+
     public bool IsDown(VirtualKeyCode key) => _down.ContainsKey(key);
 
     /// <summary>False when no game is chosen: the key would go to whatever window is in front.</summary>

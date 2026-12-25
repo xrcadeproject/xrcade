@@ -35,6 +35,7 @@ public partial class XRCadeApi : Node
         ["settings"] = "CabinetSettings", ["phases"] = "autoload/GameStates", ["phase_effects"] = "PhaseEffects",
         ["io_board"] = "GameIoBoard", ["touch"] = "GameTouch", ["camera"] = "GameCamera", ["function_watch"] = "FunctionWatch",
         ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings", ["led_texture"] = "LedTexture",
+        ["shared_game"] = "SharedGame", ["circle_fit"] = "GameCircleFit",
     };
 
     private const double RunningSeconds = 1;

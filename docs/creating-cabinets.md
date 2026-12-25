@@ -76,13 +76,16 @@ Add these nodes with **Ctrl+A** and set them in the inspector.
 | A button that presses a key | `PressArea` with a CollisionShape3D | `Key`, or `KeySetting` so the player can change it |
 | A button that runs my script | `PressArea` | the signals `pressed` and `released` |
 | Keys from a script | `GameKeys` | `Press`, `Release`, `Tap` |
-| A serial device: touch panel, light board, card reader | `GameSerialPort` | `PortName`, then the signal `data_received` and `Send` |
+| A serial device: touch panel, light board, card reader | `GameSerialPort` | `PortName`, then the signal `data_received` and `Send`. For a setup with many questions `Responder` |
 | Test, Service, Coin and other buttons of the I/O board | `GameIoBoard` | `Press`, `Release`, `InsertCoin` |
 | Touch for a game with a touch monitor | `GameTouch` and `TouchScreenArea` | `Size` of the area |
 | A camera for the game | `GameCamera` | its place, `Fov` |
 | The game's LED colours | `GameLeds` | the signal `frame` |
 | To react to a function that the game calls | `FunctionWatch` | `WatchDefinition`, the signal `called` |
 | Settings for the player | `CabinetSettings` | `Settings`, or `settings` in the manifest |
+| A page with tabs and headers | `CabinetSettings` | `AddTab`, `AddHeader`, `AddRows` in `_ready` |
+| A round play field in a round opening | `GameCircleFit` | `Opening`, `OpeningRadius` |
+| Players on several PCs at one cabinet | `SharedGame` | `Capture`, `SetTouches`, `LightsSource` |
 | To know what the game is doing | `GameStateSource` | `CabinetId` is your id |
 | Light and animation that follow the game | `PhaseEffects` with `PhaseLook` | `Looks` |
 | Vibration, log, is the game running | the autoload `XRCade` | [api.md](api.md) |
@@ -92,6 +95,8 @@ A cabinet can find out where it stands: `XRCade.GetSpotOf(XRCade.GetCabinetId(se
 If `CabinetSettings` or `GameStateSource` is missing, XRCade adds one.
 
 `phase_changed` only tells you about changes. Read `$GameState.Phase` in `_ready` too: the game may already run when your cabinet is placed.
+
+A large example is the MaiDXR cabinet, <https://github.com/xrcadeproject/maidxr-cabinet>: serial touch panels and light boards, two screens, a page with tabs, players on several PCs.
 
 What the game is doing comes from a profile on the player's PC. See [game-state.md](game-state.md). Without a profile the phase is `Unknown` while the game runs.
 

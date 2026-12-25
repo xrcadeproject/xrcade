@@ -6,10 +6,17 @@ namespace Xrcade.Api;
 
 public partial class XRCadeApi
 {
-    /// <summary>The room or its look changed: another world, its brightness, its colours. For pictures taken of the room.</summary>
-    [Signal] public delegate void room_changedEventHandler();
+    /// <summary>Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room.</summary>
+    [Signal] public delegate void room_changedEventHandler(string room_id);
 
-    private const string RoomSection = "world";
+    private const string LookSection = "world.", RoomsSection = "rooms.";
+    private string _room = "";
+
+    internal void RoomChanged(string id)
+    {
+        _room = id;
+        EmitSignal(SignalName.room_changed, id);
+    }
 
     private void WatchRoom(bool watch)
     {
@@ -20,7 +27,10 @@ public partial class XRCadeApi
 
     private void OnRoomSetting(string path)
     {
-        if (path.StartsWith(RoomSection, StringComparison.Ordinal))
-            EmitSignal(SignalName.room_changed);
+        // Another room announces itself once it is loaded.
+        if (path == Xrcade.Worlds.WorldSelection.SettingPath)
+            return;
+        if (path.StartsWith(LookSection, StringComparison.Ordinal) || path.StartsWith($"{RoomsSection}{_room}.", StringComparison.Ordinal))
+            EmitSignal(SignalName.room_changed, _room);
     }
 }
