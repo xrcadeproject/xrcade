@@ -66,4 +66,4 @@ func _removed() -> void:
 
 
 func _has_built_in() -> bool:
-	return _find("WACVR", "Label") != null
+	return ResourceLoader.exists("res://Scenes/WashingMachine/washer_cab.tscn")
