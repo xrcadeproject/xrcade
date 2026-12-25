@@ -102,7 +102,7 @@ Each cabinet scene brings its own pieces:
 
 - `Scenes/WashingMachine/washer_cab.tscn`: `Settings` (`WasherSettings`), `DisplayManager`
   (`WasherDisplayManager`);
-- `Scenes/Ring/ring_cab.tscn`: `Settings` (`RingSettings`).
+- WACVR, a package: `Settings` (`CabinetSettings`), filled by its `scripts/settings.gd`.
 
 Cabinet pages join the `xrcade_settings_pages` group; the panel rebuilds its navigation whenever such a
 node enters or leaves the tree, so cabinets loaded at runtime show up on it. The lock state

@@ -72,18 +72,16 @@ The addon is vendored at the version in `tools/gpu-capture.version`. To update i
 
 ## Cabinets
 
-XRCade ships two cabinets:
-
-| Id | Cabinet | Scene |
+| Id | Cabinet | Where |
 |---|---|---|
 | `washer` | MaiDXR | `Scenes/WashingMachine/washer_cab.tscn` |
-| `ring` | WACVR | `Scenes/Ring/ring_cab.tscn` |
+| `ring` | WACVR | A package of its own: [wacvr-cabinet](https://github.com/xrcadeproject/wacvr-cabinet) |
 
 **Choose the game first.** XRCade does not preset any program. Start your game, open the cabinet's page on the settings panel, press **Choose…** next to **Program** and pick it. The screen and the cabinet's serial ports both use that program. The choice is saved; until there is one the cabinet shows its idle picture.
 
 Choose on the **Cabinets** page of the settings panel, in VR. At the top are the places of the room: pick a place, pick a cabinet and press **Update room**. Put a cabinet into another place and it moves there; if one was there, the two change places. **Empty spot** takes it out. The choice is saved for each room. In a room without places, such as **Plain floor**, select the cards of the cabinets you want and they stand in a row. A cabinet that stays keeps its running game connected. The desktop start-up menu (`Scenes/UI/start_up_menu.tscn`) sets the same choice, and the world, before entering the room.
 
-The choice is saved as `cabinets.selected` in the settings file (see [Settings](#settings); a choice saved in the older `user://cabinets.cfg` is taken over once). Without a saved choice only MaiDXR is loaded. For a single run you can override it on the command line: `-- --cabinets=washer,ring`, or with places `-- --cabinets=washer@middle,ring@left`. New cabinets are registered in `Scripts/Cabinets/CabinetRegistry.cs`.
+The choice is saved as `cabinets.selected` in the settings file (see [Settings](#settings); a choice saved in the older `user://cabinets.cfg` is taken over once). Without a saved choice only MaiDXR is loaded. For a single run you can override it on the command line: `-- --cabinets=washer,ring`, or with places `-- --cabinets=washer@middle,ring@left`. How to make a cabinet: [docs/creating-cabinets.md](docs/creating-cabinets.md).
 
 Each cabinet captures and talks to its own game, so both games can run at once. A cabinet whose game is not running stays idle.
 
@@ -107,9 +105,7 @@ With the default **Hook** transport every serial endpoint belongs to one game pr
 
 ### WACVR cabinet
 
-- **Touch:** 240 cells (2 halves × 30 columns × 4 rings): cells 1-120 are the left half, 121-240 the right half, 1-30 / 121-150 the ring nearest the screen. Right half on game port `COM3`, left half on `COM4`, 115200 baud. The game must open the touch ports itself: if a loader or IO DLL emulates the touch panel, turn that emulation off.
-- **Buttons:** Test, Service and Coin press F1, F2 and F3; remap them on the **WACVR** settings page, under **Touch and buttons**.
-- **LEDs:** the ring shows the colors the game sends to its LED board. XRCade reads them itself, inside the game, when the game's profile names the LED function ([docs/game-state.md](docs/game-state.md#led-colours)). Without them, or with **LED colours from the game** off (**WACVR > Visuals**), touched cells light up white and fade out.
+Touch ports, buttons, LEDs and settings are described in [its repository](https://github.com/xrcadeproject/wacvr-cabinet). To work on it, clone it to `mods/ring` of this project.
 
 ## Worlds
 
@@ -165,7 +161,7 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 - **Graphics:** presets, edge smoothing, resolution, headset refresh rate, detail of distant models, foveated rendering, V-Sync (Quality); glow, contact shadows (Effects); look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](docs/performance.md) lists what each one costs.
 - **Spectator:** smoothed first- or third-person desktop camera (its own window while in VR), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): Button 1 to 4, Enter, player 1 and player 2 select (Controls); game program, capture frame limit, camera, card file and key, experimental baud rate override (Game); touch height, side button keys (Touch and buttons); brightness and warmth of the picture, one or two player picture, fit to the opening, idle screen, lights, reflections (Visuals).
-- **WACVR** (when loaded): Test, Service, Coin (Controls); game program, capture frame limit, card file and key, experimental baud rate override (Game); touch cell size and height, show touch cells, Test/Service/Coin keys (Touch and buttons); brightness and warmth of the picture, fit to the opening, idle screen, statistics banner, ring LEDs on/off and brightness, LED colours from the game, cabinet light, headphone panel light, reflections (Visuals).
+- **WACVR** (when loaded): see [its repository](https://github.com/xrcadeproject/wacvr-cabinet).
 
 **Fit to the opening** finds the round play field in the captured picture and places it in the cabinet's opening, whatever window size or scaling the game uses. The **statistics banner** above the WACVR cabinet shows what a game draws below its play field while a song plays; it stays closed when the game draws nothing there.
 

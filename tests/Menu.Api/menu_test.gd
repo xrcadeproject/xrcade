@@ -95,6 +95,8 @@ func _run() -> void:
 	var tabs: PackedStringArray = _panel.TabTitles
 	print("     ", ", ".join(tabs))
 	for tab in ["Cabinets", "Room / Rooms", "Room / Room settings", "Player / Avatar", "Player / Colours", "Player / Body", "Play together / Friends", "Voice / Microphone", "MaiDXR / Visuals", "WACVR / Visuals", "Player / Menu"]:
+		if tab.begins_with("WACVR") and not FileAccess.file_exists("res://mods/ring/manifest.json"):
+			continue
 		_check(tab in tabs, "there is a tab '%s'" % tab)
 	var part := ""
 	for arg in OS.get_cmdline_user_args():
@@ -191,21 +193,33 @@ func _environment(from: Node) -> Environment:
 	return from.find_children("*", "WorldEnvironment", true, false)[0].environment
 
 
-func _cabinets(main: Node) -> void:
-	var cabinets: Node = main.get_node("SceneRoot/CabinetRoot")
+## Returns the material of its picture.
+func _wacvr(probe: ReflectionProbe) -> StandardMaterial3D:
 	await _open("WACVR / Visuals")
-	var ring_picture: StandardMaterial3D = load("res://Scenes/Ring/ring_display_material.tres")
+	var picture: StandardMaterial3D = load("res://mods/ring/ring_display_material.tres")
 	await _slide("Picture brightness", 0.5)
 	await _slide("Picture warmth", 100)
-	_check(is_equal_approx(ring_picture.emission_energy_multiplier, 0.5) and ring_picture.emission.b < 0.7, "look of the WACVR picture")
+	_check(is_equal_approx(picture.emission_energy_multiplier, 0.5) and picture.emission.b < 0.7, "look of the WACVR picture")
 	await _slide("Reflections", 0)
-	var probe: ReflectionProbe = cabinets.find_children("*", "ReflectionProbe", true, false)[0]
+	var glass: ShaderMaterial = load("res://mods/ring/ring_glass_material.tres")
+	_check(is_zero_approx(glass.get_shader_parameter("reflection_strength")), "reflections of WACVR")
 	_check(is_equal_approx(probe.intensity, 1), "WACVR leaves the reflections of MaiDXR alone")
+	return picture
+
+
+func _cabinets(main: Node) -> void:
+	var cabinets: Node = main.get_node("SceneRoot/CabinetRoot")
+	var probe: ReflectionProbe = cabinets.find_children("*", "ReflectionProbe", true, false)[0]
+	var wacvr: StandardMaterial3D = null
+	if FileAccess.file_exists("res://mods/ring/manifest.json"):
+		wacvr = await _wacvr(probe)
+	else:
+		print("SKIPPED: WACVR is not in mods/ring")
 	await _open("MaiDXR / Visuals")
 	await _slide("Picture brightness", 1.5)
 	await _slide("Reflections", 0.5)
 	_check(is_equal_approx(probe.intensity, 0.5), "reflections of MaiDXR")
-	_check(is_equal_approx(ring_picture.emission_energy_multiplier, 0.5), "each cabinet has its own picture brightness")
+	_check(wacvr == null or is_equal_approx(wacvr.emission_energy_multiplier, 0.5), "each cabinet has its own picture brightness")
 
 
 func _size() -> void:

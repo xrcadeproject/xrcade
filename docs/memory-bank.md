@@ -15,7 +15,7 @@ Last updated: 2026-12-25.
 
 ## What XRCade is
 
-Arcade cabinets in VR. The real game runs as its own Windows program. XRCade shows its picture on a cabinet and passes on touch, buttons, coins, lamps and camera. Two cabinets are built in: **WACVR** (id `ring`, a ring of touch cells around a round screen) and **MaiDXR** (id `washer`, two round screens with eight buttons each). Other people can make cabinets and rooms and share them as one file.
+Arcade cabinets in VR. The real game runs as its own Windows program. XRCade shows its picture on a cabinet and passes on touch, buttons, coins, lamps and camera. There are two official cabinets: **WACVR** (id `ring`, a ring of touch cells around a round screen, a package in a repository of its own) and **MaiDXR** (id `washer`, two round screens with eight buttons each). Other people can make cabinets and rooms and share them as one file.
 
 What the owner wants, in order:
 
@@ -86,6 +86,7 @@ Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/g
 | A tracker's place on the body is measured once, against the avatar standing upright | Straps sit differently every time | Fixed offsets |
 | Avatars are files named by their SHA-256 | The same avatar is sent and kept once, and a wrong file is noticed | Names or links to a website |
 | The body is worked out from head and hands in `AvatarModel` | Godot's IK nodes solve one chain each and know nothing of a player's floor, height or steps | `SkeletonIK3D`, `SkeletonModifier3D` chains |
+| WACVR is a package in GDScript, in a repository of its own | It is updated without a new XRCade, and shows other creators that a package can do everything. What GDScript is too slow for became API 4 | Built in, in C# |
 | Ids `ring` and `washer`, names WACVR and MaiDXR | The ids are in saved settings and in packages. Only the names are shown | Renaming the ids |
 
 ## State of the project

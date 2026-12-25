@@ -14,7 +14,6 @@ const SUPERSAMPLE := 2
 
 const CABINETS := {
 	"washer": "res://Scenes/WashingMachine/washer_cab.tscn",
-	"ring": "res://Scenes/Ring/ring_cab.tscn",
 }
 # Scene, eye and look-at point.
 const WORLDS := {
