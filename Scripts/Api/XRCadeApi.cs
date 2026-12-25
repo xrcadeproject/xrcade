@@ -59,6 +59,7 @@ public partial class XRCadeApi : Node
     {
         Instance = this;
         PackageStore.LoadAll();
+        UpdateChecker.Start();
     }
 
     public override void _ExitTree()

@@ -5,6 +5,7 @@ using System.Linq;
 using Xrcade.Avatars;
 using Xrcade.Cabinets;
 using Xrcade.Packages;
+using Xrcade.Settings;
 using Xrcade.UI;
 using Xrcade.Worlds;
 
@@ -57,18 +58,30 @@ public partial class StartUpMenu : Control, IQuestionHost
 		var import = new Button { Text = "Import\u2026", CustomMinimumSize = new Vector2(132, 60) }.Smooth();
 		import.Pressed += ChooseFile;
 		footer.AddChild(import);
+		var add = new Button { Text = "Add from GitHub\u2026", CustomMinimumSize = new Vector2(204, 60) }.Smooth();
+		add.Pressed += () => PackageSourceDialogs.AskAddress(this);
+		footer.AddChild(add);
 		var enter = new Button { Text = "Enter room", ThemeTypeVariation = VrTheme.AccentButton, CustomMinimumSize = new Vector2(200, 60) }.Smooth();
 		enter.Pressed += () => GetTree().ChangeSceneToFile(MainScene);
 		footer.AddChild(enter);
 		enter.GrabFocus();
 
 		PackageStore.Changed += BuildChoices;
+		UpdateChecker.News += ShowNews;
 		GetWindow().FilesDropped += OnFilesDropped;
+		ShowNews();
+	}
+
+	private void ShowNews()
+	{
+		if (UpdateChecker.TakeNews() is { Length: > 0 } news)
+			Tell(news);
 	}
 
 	public override void _ExitTree()
 	{
 		PackageStore.Changed -= BuildChoices;
+		UpdateChecker.News -= ShowNews;
 		GetWindow().FilesDropped -= OnFilesDropped;
 	}
 
@@ -113,7 +126,7 @@ public partial class StartUpMenu : Control, IQuestionHost
 		return column;
 	}
 
-	/// <summary>The built-in choices fit; with imported ones the list scrolls.</summary>
+	/// <summary>A few choices fit; more of them scroll.</summary>
 	private static void AddList(Control column, Control list, bool scrolls)
 	{
 		if (!scrolls)
@@ -141,6 +154,8 @@ public partial class StartUpMenu : Control, IQuestionHost
 		grid.AddThemeConstantOverride("h_separation", gap);
 		grid.AddThemeConstantOverride("v_separation", gap);
 		AddList(column, grid, many);
+		if (CabinetRegistry.All.Count == 0)
+			grid.AddChild(new Label { Text = "No cabinets installed" });
 		var selected = CabinetSelection.Load();
 		foreach (var cabinet in CabinetRegistry.All)
 		{
@@ -237,6 +252,37 @@ public partial class StartUpMenu : Control, IQuestionHost
 
 	public void Ask(string title, string text, string button, bool danger, Action yes)
 	{
+		var body = PackageDialogs.Text(text);
+		if (yes == null)
+			Show(title, body, new DialogButton("Close"));
+		else
+			Show(title, body, new DialogButton("Cancel"), new DialogButton(button, yes, danger ? VrTheme.DangerButton : VrTheme.AccentButton));
+	}
+
+	public void AskText(TextSetting text)
+	{
+		var content = Box(new VBoxContainer(), 8);
+		var edit = new LineEdit { PlaceholderText = text.Placeholder, MaxLength = text.MaxLength, CustomMinimumSize = new Vector2(0, 56), AccessibilityName = text.Label };
+		content.AddChild(edit);
+		var problem = new Label { ThemeTypeVariation = VrTheme.Hint };
+		content.AddChild(problem);
+		void Check() => problem.Text = text.Problem?.Invoke(text.Clean(edit.Text)) ?? "";
+		void Save()
+		{
+			Check();
+			if (problem.Text.Length > 0)
+				return;
+			CloseQuestion();
+			text.Value = text.Clean(edit.Text);
+		}
+		edit.TextChanged += _ => Check();
+		edit.TextSubmitted += _ => Save();
+		Show(text.Label, content, new DialogButton("Cancel"), new DialogButton(text.DoneText, Save, VrTheme.AccentButton, KeepOpen: true));
+		edit.GrabFocus();
+	}
+
+	public void Show(string title, Control content, params DialogButton[] buttons)
+	{
 		CloseQuestion();
 		_question = new Control { MouseFilter = MouseFilterEnum.Stop };
 		_question.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -252,21 +298,26 @@ public partial class StartUpMenu : Control, IQuestionHost
 		var list = Box(new VBoxContainer(), 16);
 		dialog.AddChild(list);
 		list.AddChild(new Label { Text = title, ThemeTypeVariation = VrTheme.Title, AutowrapMode = TextServer.AutowrapMode.WordSmart });
-		var body = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart };
-		body.AddThemeColorOverride("font_color", VrTheme.TextDim);
-		list.AddChild(body);
+		list.AddChild(content);
 		var row = Box(new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End }, 12);
 		list.AddChild(row);
-		var cancel = new Button { Text = yes == null ? "Close" : "Cancel", CustomMinimumSize = new Vector2(148, 60) }.Smooth();
-		cancel.Pressed += CloseQuestion;
-		row.AddChild(cancel);
-		if (yes != null)
+		Button first = null;
+		foreach (var b in buttons)
 		{
-			var agree = new Button { Text = button, ThemeTypeVariation = danger ? VrTheme.DangerButton : VrTheme.AccentButton, CustomMinimumSize = new Vector2(148, 60) }.Smooth();
-			agree.Pressed += () => { CloseQuestion(); yes(); };
-			row.AddChild(agree);
+			var button = new Button { Text = b.Text, ThemeTypeVariation = b.Style, CustomMinimumSize = new Vector2(148, 60) }.Smooth();
+			button.Pressed += () =>
+			{
+				if (!b.KeepOpen)
+					CloseQuestion();
+				b.Run?.Invoke();
+			};
+			row.AddChild(button);
+			if (b.Left)
+				row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+			else
+				first ??= button;
 		}
-		cancel.GrabFocus();
+		first?.GrabFocus();
 	}
 
 	private void CloseQuestion()

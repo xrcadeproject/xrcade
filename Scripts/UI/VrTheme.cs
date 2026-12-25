@@ -293,6 +293,7 @@ public static class Icons
     public const string Gamepad = "\U000F0B83";          // controller-classic-outline
     public const string Graphics = "\U000F0E0C";         // palette-outline
     public const string Help = "\U000F0625";             // help-circle-outline
+    public const string Information = "\U000F02FD";      // information-outline
     public const string Lock = "\U000F0341";             // lock-outline
     public const string LockOpen = "\U000F0340";         // lock-open-outline
     public const string Microphone = "\U000F036C";       // microphone
@@ -310,6 +311,7 @@ public static class Icons
     public const string Room = "\U000F156D";             // sofa-outline
     public const string Shirt = "\U000F053F";            // tshirt-crew-outline
     public const string Tune = "\U000F062E";             // tune
+    public const string Update = "\U000F0CE2";           // arrow-up-circle-outline
     public const string Video = "\U000F0BDC";            // video-outline
     public const string WashingMachine = "\U000F15DD";   // circle-box-outline, the icon set has no outlined washing machine
 }

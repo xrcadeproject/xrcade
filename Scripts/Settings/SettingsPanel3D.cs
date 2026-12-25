@@ -446,6 +446,10 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
             if (!_onScreen)
                 _panel.OnHidden();
         }
+        else
+        {
+            _panel.OnShown();
+        }
         _content.Visible = IsOpen;
         _awake = 0;
         _viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;

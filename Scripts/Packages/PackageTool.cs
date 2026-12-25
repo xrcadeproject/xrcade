@@ -22,7 +22,7 @@ public partial class PackageTool : RefCounted
     {
         if (!PackageManifest.IsId(id))
             return "Use a-z, 0-9, - and _, and start with a letter";
-        return Rules().IdProblem(id) ?? (DirAccess.DirExistsAbsolute("res://mods/" + id) ? $"mods/{id} exists already" : "");
+        return Rules().IdProblem(id) ?? (PackageOrigins.OfficialOf(id) is { } official ? $"The id '{id}' belongs to github.com/{official}" : null) ?? (DirAccess.DirExistsAbsolute("res://mods/" + id) ? $"mods/{id} exists already" : "");
     }
 
     /// <summary>Writes mods/&lt;id&gt; as a package. Returns what is wrong, empty when the file was written.</summary>
@@ -35,6 +35,6 @@ public partial class PackageTool : RefCounted
 
     private static PackageRules Rules() => new()
     {
-        ApiVersion = XRCadeApi.CurrentVersion, IsKey = KeyCodes.IsKey, IdProblem = PackageStore.BuiltInProblem,
+        ApiVersion = XRCadeApi.CurrentVersion, IsKey = KeyCodes.IsKey, IdProblem = PackageStore.BuiltInProblem, Guard = () => PackageApi.Rules,
     };
 }

@@ -28,7 +28,7 @@ public static class CabinetRegistry
             "res://Images/Thumbnails/cabinet_ring.png"),
     };
 
-    /// <summary>Built-in cabinets first, so the order does not change with an import. Never empty.</summary>
+    /// <summary>Built-in cabinets first, so the order does not change with an import. Can be empty.</summary>
     public static IReadOnlyList<CabinetInfo> All { get; private set; } = BuiltIn;
 
     /// <summary>Raised on the main thread after <see cref="All"/> changed.</summary>

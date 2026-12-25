@@ -8,11 +8,12 @@ namespace Xrcade.Packages;
 public static class PackageMounter
 {
     /// <param name="zipPath">Must end with .zip: Godot refuses every other extension.</param>
+    /// <param name="replace">Files of the same names from a package that was loaded before are replaced.</param>
     /// <returns>What went wrong, null when nothing did.</returns>
-    public static string Mount(string zipPath, IReadOnlyList<string> files)
+    public static string Mount(string zipPath, IReadOnlyList<string> files, bool replace = false)
     {
-        // Files XRCade has are never replaced, whatever is in the package.
-        if (!ProjectSettings.LoadResourcePack(zipPath, false))
+        // Files XRCade has are never replaced, whatever is in the package. The check refuses a package with such a file.
+        if (!ProjectSettings.LoadResourcePack(zipPath, replace))
             return "Godot cannot open the file";
         AddUids(files);
         return null;

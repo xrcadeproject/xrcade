@@ -22,19 +22,27 @@ public static class CabinetSelection
     private const string SpotsPath = "cabinets.spots.";
     /// <summary>Where older builds saved the selection.</summary>
     public const string LegacyConfigPath = "user://cabinets.cfg";
+    private const string PreferredId = "washer";
     private const string ArgPrefix = "--cabinets=";
 
-    /// <summary>Used when nothing is saved yet: the MaiDXR cabinet.</summary>
-    public static readonly string[] Default = { "washer" };
+    /// <summary>Used when nothing is saved yet: the MaiDXR cabinet, or the first one there is. Empty without cabinets.</summary>
+    public static IReadOnlyList<string> Default
+    {
+        get
+        {
+            var usable = CabinetRegistry.All.Where(c => c.Available).Select(c => c.Id).ToList();
+            return usable.Contains(PreferredId) ? new[] { PreferredId } : usable.Take(1).ToArray();
+        }
+    }
 
-    /// <summary>The selected cabinet ids, in registry order, unknown ids dropped. Never empty.</summary>
+    /// <summary>The selected cabinet ids, in registry order, unknown ids dropped. Empty only without cabinets.</summary>
     public static IReadOnlyList<string> Load()
     {
         string[] ids = FromCommandLine()?.Select(c => c.Id).ToArray() ?? Config.GetStrings(SettingPath) ?? LoadLegacy();
 
         // Saved ones that cannot be loaded right now stay saved.
         var result = Normalize(ids).Where(id => CabinetRegistry.Find(id).Available).ToList();
-        return result.Count > 0 ? result : Normalize(Default);
+        return result.Count > 0 ? result : Default;
     }
 
     public static void Save(IEnumerable<string> ids)

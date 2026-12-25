@@ -18,7 +18,7 @@ public sealed class PackageRules
     public Func<string, string> IdProblem = _ => null;
     public Func<string, bool> IsKey;
     /// <summary>What scripts and scenes may use, see <see cref="ScriptGuard"/>.</summary>
-    public GuardRules Guard = new();
+    public Func<GuardRules> Guard = () => new GuardRules();
 }
 
 /// <summary>Result of <see cref="PackageFile.Inspect"/>.</summary>
@@ -204,7 +204,7 @@ public static partial class PackageFile
 
     private static GuardReport CheckContents(ZipArchive zip, PackageManifest manifest, List<string> files, PackageRules rules, List<string> errors)
     {
-        var guard = new ScriptGuard(manifest.Folder, manifest.Scene, rules.Guard);
+        var guard = new ScriptGuard(manifest.Folder, manifest.Scene, rules.Guard());
         var all = new HashSet<string>(files, StringComparer.Ordinal);
         var imported = new HashSet<string>(files.Where(f => f.StartsWith(ImportedFolder, StringComparison.Ordinal)), StringComparer.Ordinal);
         foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith('/')))

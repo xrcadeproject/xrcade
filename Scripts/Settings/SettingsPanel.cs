@@ -139,6 +139,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         GetTree().NodeRemoved += OnTreeNodeChanged;
         RebuildRequested += ScheduleRebuild;
         PackageStore.Changed += ScheduleRebuild;
+        UpdateChecker.News += ShowNews;
         ScheduleRebuild();
     }
 
@@ -149,6 +150,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         GetTree().NodeRemoved -= OnTreeNodeChanged;
         RebuildRequested -= ScheduleRebuild;
         PackageStore.Changed -= ScheduleRebuild;
+        UpdateChecker.News -= ShowNews;
     }
 
     /// <summary>Play lock has its own area below the pages of the navigation, in reach from every page.</summary>
@@ -441,6 +443,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     /// <summary>The 3D panel was closed.</summary>
     public void OnHidden()
     {
+        _hidden = true;
         if (_overlay == null)
             return;
         foreach (var button in _holdButtons)
@@ -1159,6 +1162,43 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     }
 
     public void Tell(string message) => ShowMessage(message);
+
+    public void AskText(TextSetting text) => ShowKeyboard(text);
+
+    public void Show(string title, Control content, params DialogButton[] buttons)
+    {
+        var dialog = OpenDialog(title, "", 760);
+        dialog.AddChild(content);
+        var row = DialogButtons(dialog);
+        foreach (var b in buttons)
+        {
+            var button = MakeButton(b.Text, () =>
+            {
+                if (!b.KeepOpen)
+                    CloseDialog();
+                b.Run?.Invoke();
+            }, b.Style);
+            button.CustomMinimumSize = new Vector2(148, ControlHeight + 4);
+            row.AddChild(button);
+            if (b.Left)
+                row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+        }
+    }
+
+    /// <summary>The player can see the panel.</summary>
+    public void OnShown()
+    {
+        _hidden = false;
+        ShowNews();
+    }
+
+    private bool _hidden;
+
+    private void ShowNews()
+    {
+        if (!_hidden && IsInsideTree() && UpdateChecker.TakeNews() is { Length: > 0 } news)
+            ShowMessage(news);
+    }
 
     private void ConfirmReset()
     {

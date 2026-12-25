@@ -15,12 +15,20 @@ public interface IQuestionHost
     /// <summary>A title, a text and two buttons. Without <paramref name="yes"/> there is only "Close".</summary>
     void Ask(string title, string text, string button, bool danger, Action yes);
     void Tell(string message);
+    /// <summary>Lets the player type a text, which goes to <see cref="TextSetting.Value"/>.</summary>
+    void AskText(TextSetting text);
+    /// <summary>A title and buttons around something of one's own.</summary>
+    void Show(string title, Control content, params DialogButton[] buttons);
 }
+
+/// <param name="Style">One of <see cref="VrTheme"/>'s kinds of buttons.</param>
+/// <param name="Left">Apart from the others.</param>
+public sealed record DialogButton(string Text, Action Run = null, string Style = "", bool Left = false, bool KeepOpen = false);
 
 /// <summary>Import and removal of packages, the same in every menu.</summary>
 public static class PackageDialogs
 {
-    private const string TrustText = "This package contains scripts. They can do anything on this PC that a program can. Import it only if you trust the person it comes from.";
+    private const string TrustText = "XRCade has checked it, but a check cannot find everything. Install it only if you trust the person it comes from.";
 
     // ---- parts of the settings panel's pages ---------------------------------
 
@@ -70,12 +78,21 @@ public static class PackageDialogs
         string state = entry.Type == "avatar" ? Avatars.AvatarStore.Find(entry.Sha256.ToLowerInvariant()) != null ? "Installed" : ""
             : PackageStore.Find(entry.Id)?.Manifest is not { } installed ? ""
             : PackageCatalog.IsNewer(entry.Version, installed.Version) ? "Update to " + entry.Version : "Installed";
-        string size = entry.Size < 1e6 ? "under 1 MB" : $"{entry.Size / 1e6:0} MB";
+        if (entry.Source != null)
+            state = PackageStore.Find(entry.Id) != null ? UpdateChecker.UpdateOf(entry.Id) is { } update ? "Update to " + update.Version : "Installed" : "";
+        string size = entry.Source != null ? "" : Size(entry.Size);
         return string.Join(", ", new[] { state, entry.Description, "by " + entry.Author, size }.Where(t => t.Length > 0));
     }
 
+    internal static string Size(long bytes) => bytes < 1e6 ? "under 1 MB" : $"{bytes / 1e6:0} MB";
+
     private static async void Fetch(SettingsPanel panel, CatalogEntry entry)
     {
+        if (entry.Source != null)
+        {
+            PackageSourceDialogs.Add(panel, entry.Source);
+            return;
+        }
         string path = ProjectSettings.GlobalizePath($"{PackageStore.Folder}/{entry.Id}-{Guid.NewGuid():N}{(entry.Type == "avatar" ? Avatars.AvatarFile.Extension : PackageFile.Extension)}");
         int told = -1;
         var progress = new Progress<double>(share =>
@@ -117,6 +134,7 @@ public static class PackageDialogs
             row.AddThemeConstantOverride("separation", 16);
             row.AddChild(BrowseButton(type));
             row.AddChild(ImportButton());
+            row.AddChild(PackageSourceDialogs.AddButton());
             var inset = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
             inset.AddThemeConstantOverride("margin_top", 8);
             inset.AddThemeConstantOverride("margin_bottom", 16);
@@ -132,18 +150,24 @@ public static class PackageDialogs
             return;
         if (!package.Local)
         {
-            var remove = new Button
+            var details = new Button { CustomMinimumSize = new Vector2(60, 60), FocusMode = card.FocusMode, TooltipText = "Details", AccessibilityName = "Details of " + package.Name }.Smooth();
+            details.AddThemeFontOverride("font", VrTheme.IconFont);
+            details.AddThemeFontSizeOverride("font_size", 28);
+            details.Pressed += () => PackageSourceDialogs.ShowDetails(host ?? NodeFinder.FindParent<SettingsPanel>(card), id);
+            card.AddCorner(details);
+            void Show()
             {
-                Text = Icons.Delete, CustomMinimumSize = new Vector2(60, 60), FocusMode = card.FocusMode,
-                TooltipText = "Remove", AccessibilityName = "Remove " + package.Name,
-            }.Smooth();
-            remove.AddThemeFontOverride("font", VrTheme.IconFont);
-            remove.AddThemeFontSizeOverride("font_size", 28);
-            remove.Pressed += () => AskRemove(host ?? NodeFinder.FindParent<SettingsPanel>(card), package);
-            card.AddCorner(remove);
+                details.Text = UpdateChecker.UpdateOf(id) != null ? Icons.Update : Icons.Information;
+                if (NoteOf(id) is { Length: > 0 } news)
+                    card.Note = news;
+            }
+            card.TreeEntered += () => UpdateChecker.Changed += Show;
+            card.TreeExiting += () => UpdateChecker.Changed -= Show;
+            if (card.IsInsideTree())
+                UpdateChecker.Changed += Show;
+            Show();
         }
-        string note = PackageStore.NeedsRestart(id) ? "Restart to update" : package.Available ? "" : "Cannot be loaded";
-        if (note.Length > 0)
+        if (NoteOf(id) is { Length: > 0 } note)
             card.Note = note;
         if (!package.Available)
         {
@@ -152,9 +176,32 @@ public static class PackageDialogs
         }
     }
 
+    /// <summary>What a card says about its package instead of anything else, "" for nothing.</summary>
+    public static string NoteOf(string id) => PackageStore.Find(id) is not { } package ? "" : PackageStore.NeedsRestart(id) ? "Restart to update"
+        : UpdateChecker.UpdateOf(id) is { } update ? "Update to " + update.Version : package.Available ? "" : "Cannot be loaded";
+
     // ---- questions -------------------------------------------------------------
 
-    private static void AskRemove(IQuestionHost host, InstalledPackage package) =>
+    internal static bool IsOpen(IQuestionHost host) => host is Node node && GodotObject.IsInstanceValid(node) && node.IsInsideTree();
+
+    internal static string KindName(PackageKind kind) => kind == PackageKind.Room ? "Room" : "Cabinet";
+
+    /// <summary>A quiet text that wraps.</summary>
+    internal static Label Text(string text)
+    {
+        var label = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        label.AddThemeColorOverride("font_color", VrTheme.TextDim);
+        return label;
+    }
+
+    /// <summary>What a package can do on this PC, in one sentence.</summary>
+    internal static string CanDo(PackageKind kind, PackageReport report)
+    {
+        string able = GuardPolicy.Describe(report.Abilities), name = KindName(kind).ToLowerInvariant();
+        return able.Length > 0 ? $"This {name} can {able}{(report.HasScripts ? ". It has scripts" : "")}" : report.HasScripts ? $"This {name} has scripts" : $"This {name} has no scripts";
+    }
+
+    internal static void AskRemove(IQuestionHost host, InstalledPackage package) =>
         host?.Ask($"Remove {package.Name}?", "Its settings are kept.", "Remove", true, () =>
         {
             PackageStore.Remove(package.Id);
@@ -173,44 +220,66 @@ public static class PackageDialogs
                 File.Delete(path);
             return checkedFile;
         });
-        if (host is not Node node || !GodotObject.IsInstanceValid(node) || !node.IsInsideTree())
+        if (!IsOpen(host))
         {
             offer.Dispose();
             return;
         }
         host.Tell("");
+        Question(host, offer, Path.GetFileName(path));
+    }
+
+    /// <summary>Asks whether to install a checked package, or says why it cannot be.</summary>
+    /// <param name="name">What the player knows it as.</param>
+    internal static void Question(IQuestionHost host, PackageOffer offer, string name)
+    {
         if (!offer.Report.Ok)
         {
-            string name = Path.GetFileName(path);
             PackageStore.Log($"{name} refused: {string.Join("; ", offer.Report.Errors)}", true);
-            var shown = offer.Report.Errors.Take(3).ToList();
-            if (offer.Report.Errors.Count > shown.Count)
-                shown.Add($"{offer.Report.Errors.Count - shown.Count} more in the log");
-            host.Ask($"{name} cannot be imported", string.Join("\n", shown), "", false, null);
+            const int most = 3;
+            int more = offer.Report.Errors.Count - most;
+            host.Ask($"{name} cannot be installed", string.Join("\n", offer.Report.Errors.Take(most)) + (more > 0 ? $"\n{more} more in the log" : ""), "", false, null);
             return;
         }
         var manifest = offer.Report.Manifest;
-        var lines = new List<string> { $"{(manifest.Kind == PackageKind.Room ? "Room" : "Cabinet")} by {manifest.Author}, version {manifest.Version}" };
-        if (offer.Replaces is { } old)
-            lines.Add($"Replaces {old.Name}{(old.Manifest == null ? "" : $" by {old.Manifest.Author}, version {old.Manifest.Version}")}");
-        lines.Add(offer.Report.HasScripts ? TrustText : "This package contains no scripts.");
+        var old = offer.Replaces;
+        bool update = old?.Source != null && old.Source.IsSame(offer.Source);
+        if (update && !UpdateChecker.AddsAbilities(offer))
+        {
+            Import(host, offer);
+            return;
+        }
+        var lines = new List<string>
+        {
+            manifest.Description, $"{KindName(manifest.Kind)} by {manifest.Author}, version {manifest.Version}, {Size(new FileInfo(offer.Draft).Length)}",
+            offer.Source != null ? $"github.com/{offer.Source}" : "",
+            old == null ? "" : $"Replaces {old.Name}{(old.Manifest == null ? "" : $" by {old.Manifest.Author}, version {old.Manifest.Version}")}",
+            offer.DropsSource ? $"This is a file. {old.Name} will get no more updates from {old.Source}" : "",
+            CanDo(manifest.Kind, offer.Report),
+            PackageOrigins.IsOfficial(offer.Source) || !offer.Report.HasScripts && offer.Report.Abilities == PackageAbilities.None ? "" : TrustText,
+        };
+        string text = string.Join("\n", lines.Where(l => l.Length > 0));
+        string verb = update ? "Update" : offer.DropsSource ? "Replace" : "Install";
         // An offer nobody agrees to leaves a file behind, which the next start deletes.
-        host.Ask($"Import {manifest.Name}?", string.Join("\n", lines), "Import", false, () => Import(host, offer));
+        host.Ask($"{verb} {manifest.Name}?", text, verb, offer.DropsSource, () => Import(host, offer));
     }
 
     private static async void Import(IQuestionHost host, PackageOffer offer)
     {
         var manifest = offer.Report.Manifest;
-        host.Tell("Importing\u2026");
+        host.Tell("Installing\u2026");
         string problem = await PackageStore.Import(offer);
-        if (host is not Node node || !GodotObject.IsInstanceValid(node) || !node.IsInsideTree())
+        // The settings panel builds its pages again after the import, which closes every dialog.
+        for (int frame = 0; frame < 2 && IsOpen(host); frame++)
+            await ((Node)host).ToSignal(((Node)host).GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsOpen(host))
             return;
         host.Tell("");
         if (problem.Length > 0)
-            host.Ask($"{manifest.Name} cannot be imported", problem, "", false, null);
+            host.Ask($"{manifest.Name} cannot be installed", problem, "", false, null);
         else if (PackageStore.NeedsRestart(manifest.Id))
-            host.Ask($"{manifest.Name} {manifest.Version} imported", "Restart XRCade to finish the update.", "", false, null);
+            host.Ask($"{manifest.Name} {manifest.Version} installed", "Restart XRCade to finish the update.", "", false, null);
         else
-            host.Tell($"{manifest.Name} imported");
+            host.Tell($"{manifest.Name} installed");
     }
 }

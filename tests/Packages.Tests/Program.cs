@@ -16,7 +16,7 @@ var rules = new PackageRules
     FileExists = f => f is "project.godot" or "Scenes/Main/main.tscn" or "mods/taken/cabinet.tscn",
     IdProblem = id => id == "ring" ? "'ring' is a cabinet of XRCade" : null,
     IsKey = k => k is "F1" or "Enter",
-    Guard = GuardTests.Rules,
+    Guard = () => GuardTests.Rules,
 };
 
 const string Cabinet = """
