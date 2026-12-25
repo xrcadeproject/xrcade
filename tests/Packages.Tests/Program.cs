@@ -36,6 +36,7 @@ try
     Builder();
     Schema();
     GuardTests.Run(Check);
+    SourceTests.Run(Check, folder);
     CatalogTests.Run((ok, what) => Check(ok, what), folder);
 }
 finally

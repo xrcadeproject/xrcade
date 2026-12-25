@@ -17,10 +17,11 @@ public sealed partial class PackageManifest
     public const string FileName = "manifest.json";
     public const int CurrentFormat = 1;
     public const int MaxName = 40;
+    public const int MaxDescription = 200;
     private const int MaxSettings = 40;
 
     private static readonly string[] CommonFields =
-        { "$schema", "format", "type", "id", "name", "author", "version", "min_api", "scene", "thumbnail", "settings" };
+        { "$schema", "format", "type", "id", "name", "author", "version", "min_api", "description", "scene", "thumbnail", "settings" };
     private static readonly string[] CabinetFields = { "width", "spawn_offset" };
     private static readonly string[] RoomFields = { "walk_area" };
 
@@ -30,6 +31,8 @@ public sealed partial class PackageManifest
     public string Author { get; private set; } = "";
     public string Version { get; private set; } = "";
     public int MinApi { get; private set; } = 1;
+    /// <summary>One line, empty for none.</summary>
+    public string Description { get; private set; } = "";
     /// <summary>Path below the package's folder.</summary>
     public string Scene { get; private set; } = "";
     /// <summary>Path below the package's folder, empty for none.</summary>
@@ -54,6 +57,12 @@ public sealed partial class PackageManifest
 
     [GeneratedRegex(@"\A[0-9]+(\.[0-9]+){0,3}\z")]
     private static partial Regex VersionPattern();
+
+    public static bool IsVersion(string version) => VersionPattern().IsMatch(version);
+
+    /// <summary>False for control and direction characters, which could make a question say something else.</summary>
+    internal static bool IsShowable(string text) => !text.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
+        or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator);
 
     public static bool IsId(string id) => id != null && IdPattern().IsMatch(id);
 
@@ -114,6 +123,7 @@ public sealed partial class PackageManifest
         MinApi = fields.Int("min_api", 1, true);
         if (MinApi < 1)
             errors.Add("min_api must be 1 or more");
+        Description = fields.Text("description", MaxDescription, false);
         Scene = PathField(fields, errors, "scene", true, ".tscn", ".scn");
         Thumbnail = PathField(fields, errors, "thumbnail", false, ".png", ".jpg", ".jpeg", ".webp");
 
@@ -263,9 +273,7 @@ public sealed partial class PackageManifest
             string text;
             try { text = value.GetString().Trim(); }
             catch (InvalidOperationException) { text = "\0"; } // half a surrogate pair
-            // Control and direction characters could make the import question say something else.
-            if (text.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
-                    or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator))
+            if (!IsShowable(text))
                 _errors.Add($"{_at}{name} has characters that cannot be shown");
             else if (text.Length > max)
                 _errors.Add($"{_at}{name} may have at most {max} characters");

@@ -13,6 +13,7 @@
     "author": { "type": "string", "minLength": 1, "maxLength": 40 },
     "version": { "type": "string", "maxLength": 30, "pattern": "^[0-9]+(\\.[0-9]+){0,3}$" },
     "min_api": { "type": "integer", "minimum": 1, "description": "Lowest XRCade.ApiVersion the package works with" },
+    "description": { "type": "string", "maxLength": 200, "description": "One line about it, shown before the import and in the list" },
     "scene": { "type": "string", "pattern": "\\.(tscn|scn)$", "description": "Path below the package's folder" },
     "thumbnail": { "type": "string", "pattern": "\\.(png|jpg|jpeg|webp)$", "description": "Picture for the menus, path below the package's folder. 600 x 424 for a cabinet, 420 x 270 for a room" },
     "settings": { "type": "array", "maxItems": 40, "items": { "$ref": "#/definitions/setting" }, "description": "Settings the player can change" }
@@ -21,7 +22,7 @@
   "then": {
     "required": ["width"],
     "properties": {
-      "$schema": {}, "format": {}, "type": {}, "id": {}, "name": {}, "author": {}, "version": {}, "min_api": {}, "scene": {}, "thumbnail": {},
+      "$schema": {}, "format": {}, "type": {}, "id": {}, "name": {}, "author": {}, "version": {}, "min_api": {}, "description": {}, "scene": {}, "thumbnail": {},
       "width": { "type": "number", "minimum": 0.2, "maximum": 10, "description": "Metres the cabinet needs in the row" },
       "spawn_offset": { "type": "array", "items": { "type": "number", "minimum": -10, "maximum": 10 }, "minItems": 3, "maxItems": 3, "description": "Moves the cabinet from its place in the row: x, y, z in metres" },
       "settings": {}
@@ -30,7 +31,7 @@
   },
   "else": {
     "properties": {
-      "$schema": {}, "format": {}, "type": {}, "id": {}, "name": {}, "author": {}, "version": {}, "min_api": {}, "scene": {}, "thumbnail": {},
+      "$schema": {}, "format": {}, "type": {}, "id": {}, "name": {}, "author": {}, "version": {}, "min_api": {}, "description": {}, "scene": {}, "thumbnail": {},
       "walk_area": { "type": "array", "items": { "type": "number", "minimum": -500, "maximum": 500 }, "minItems": 4, "maxItems": 4, "description": "Free floor: x, z, width, depth in metres" },
       "settings": {}
     },

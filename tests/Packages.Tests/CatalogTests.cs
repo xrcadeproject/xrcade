@@ -54,7 +54,15 @@ static class CatalogTests
         string good = Entry("https://example.org/a", sha, 5, ", \"description\": \"two\\nlines\"");
         var found = PackageCatalog.Parse(List(good, good, "null"), out var left);
         check(found.Count == 1 && left.Count == 2 && found[0].Description == "two lines", "catalog keeps the good entry");
-        check(PackageCatalog.IsNewer("1.10", "1.9.3") && !PackageCatalog.IsNewer("2", "2") && PackageCatalog.IsNewer("3", "2.9"), "versions are compared as numbers");
+        check(PackageCatalog.IsNewer("1.10", "1.9.3") && !PackageCatalog.IsNewer("2", "2") && PackageCatalog.IsNewer("3", "2.9") && !PackageCatalog.IsNewer("1.0.0", "1.0"), "versions are compared as numbers");
+
+        const string own = """{ "type": "cabinet", "id": "neon", "name": "Neon", "author": "Someone", "min_api": 3, "github": "someone/neon" }""";
+        check(PackageCatalog.Parse(List(own), out _).Single().Source?.ToString() == "someone/neon", "catalog takes a repository");
+        foreach (var (entry, expected) in new[]
+        {
+            (own.Replace("someone/neon", "https://example.org/a/b"), "owner/repository"), (own.Replace("\"min_api\"", "\"version\": \"1\", \"min_api\""), "no version"), (own.Replace("cabinet", "avatar"), "avatar"),
+        })
+            check(PackageCatalog.Parse(List(entry), out var why).Count == 0 && why.Single().Contains(expected), $"catalog refuses a repository: {expected}");
 
         byte[] file = RandomNumberGenerator.GetBytes(300_000);
         string hash = Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();
