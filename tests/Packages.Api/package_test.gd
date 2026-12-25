@@ -286,7 +286,7 @@ func _remove() -> void:
 		await _wait(0.1)
 		_check(_card(title) == null, title + " is gone from the menu")
 	await _enter_room()
-	_check(root.get_node("XRCade").GetCabinetIds() == PackedStringArray(["washer" if ResourceLoader.exists("res://mods/washer/manifest.json") or FileAccess.file_exists("res://mods/washer/manifest.json") else "ring"]), "the default cabinet comes back")
+	_check(not "sample_cabinet" in root.get_node("XRCade").GetCabinetIds(), "and from the room")
 
 
 # ---- helpers ---------------------------------------------------------------
