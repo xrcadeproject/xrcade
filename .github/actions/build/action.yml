@@ -1,0 +1,28 @@
+name: Build XRCade
+description: Exports XRCade for Windows into build/XRCade
+inputs:
+  bundle:
+    description: Put the cabinets of tools/cabinets.json into the build
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - id: setup
+      uses: ./.github/actions/setup
+      with:
+        template: 'true'
+    - shell: pwsh
+      env:
+        GODOT: ${{ steps.setup.outputs.godot }}
+        TEMPLATES: ${{ steps.setup.outputs.folder }}
+        BUNDLE: ${{ inputs.bundle }}
+      run: |
+        $extra = @{}
+        if ($env:BUNDLE -eq 'true') {
+            ./tools/get-cabinets.ps1 -Folder build/cabinets
+            $extra.Cabinets = 'build/cabinets'
+        }
+        dotnet build --nologo
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        & $env:GODOT --headless --xr-mode off --path . --import
+        ./tools/build-release.ps1 -Godot $env:GODOT -Templates $env:TEMPLATES @extra

@@ -436,6 +436,7 @@ FodyWeavers.xsd
 # End of https://www.toptal.com/developers/gitignore/api/visualstudio,visualstudiocode,godot
 
 build/
+!/.github/actions/build/
 ### GPU Capture addon (vendored release, see tools/install-gpu-capture.ps1) ###
 !addons/gpu_capture/bin/
 addons/**/~*.dll

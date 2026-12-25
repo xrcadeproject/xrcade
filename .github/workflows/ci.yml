@@ -67,8 +67,14 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - run: ./native/${{ matrix.part }}/tests/run-tests.ps1
+      - name: Build and test
         shell: pwsh
+        run: |
+          ./native/${{ matrix.part }}/tests/run-tests.ps1 | ForEach-Object {
+              $_
+              if ($_ -cmatch '\bFAIL\b') { "::error::$_" }
+          }
+          exit $LASTEXITCODE
 
   build:
     name: Windows build
