@@ -85,11 +85,12 @@ try {
         Test-Script 'documents' 'Docs.Api/docs_test.gd'
         Test-Shell 'packages' 'Packages.Api'
         if ($both) {
+            Test-Script 'hands' 'Xr.Api/hands_test.gd' '--world=plain', '--cabinets=washer,ring'
             Test-Shell 'cards' 'Cards.Api'
             Test-Script 'MaiDXR protocols' '../mods/washer/tests/serial_test.gd'
             Test-Script 'WACVR protocols' '../mods/ring/tests/touch_test.gd'
         }
-        else { Write-Host 'skipped spots, cards, cabinet protocols (no cabinets in mods/, see tools/get-cabinets.ps1)' }
+        else { Write-Host 'skipped spots, hands, cards, cabinet protocols (no cabinets in mods/, see tools/get-cabinets.ps1)' }
     }
 }
 finally {

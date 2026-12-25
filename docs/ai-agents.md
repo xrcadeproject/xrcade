@@ -121,6 +121,8 @@ godot --headless --xr-mode off --path . --script res://tests/Docs.Api/docs_test.
 godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd      # touch protocol of WACVR
 godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring   # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
+godot --xr-mode off --path . --script res://tests/Xr.Api/spectator_test.gd -- --world=arcade --cabinets=ring      # needs a window
+godot --headless --xr-mode off --path . --script res://tests/Xr.Api/hands_test.gd -- --world=plain --cabinets=washer,ring   # hands stop at each cabinet
 ```
 
 `GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first.

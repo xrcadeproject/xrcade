@@ -80,6 +80,10 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | The upper screens of MaiDXR lie on the plane of the round ones, 46 mm behind the front, behind a clear plate | The real cabinet has one monitor for both. The window is the whole printed frame, so an eye at 1.6 m still sees the picture down to its last few lines | A panel right behind the front, which showed everything but looked printed on. A smaller window hid the edges |
 | Operator buttons (Test, Service, Coin) are in the menu | The real cabinets do not have them on the outside | Buttons on the cabinet |
 | The card number is written to the loader's card file, and the card key is held | The loader reads the file again while its key is down, so nothing has to be hooked. The owner asked for this one exception to "nothing in the game's folder changes" | Emulating a card reader |
+| A card lying on the reader is shown for one second every three, for a minute, and not once somebody is logged in | No phase says that the game waits for a card. The key goes to all of Windows, so it must not be held or repeated for long | Holding the key while the card lies there |
+| A cabinet answers its game's setup through `Responder`, not `data_received` | The signal comes with the next frame. While XRCade loads that is seconds, and the game gives up: WACVR had no touch | Answering in `_process` |
+| A hand ball that lags far behind jumps only to where it gets from the player's head without passing a surface, and its centre never crosses one | The shapes are hollow and the casts not exact: a ball that got in stayed in | Jumping to the hand after 20 cm |
+| The ball stays where the hand's push meets the surface, and only the hand's own movement turns the push | On a slope the nearest point is beside the button, so holds were lost. Turned by where the ball goes, it carried itself away | Sliding to the point nearest to the hand |
 | The card file is only overwritten when it is empty or holds a card number, and the old number becomes a card | A wrong path must not destroy a file, and the player's old card must not get lost | Writing blindly |
 | Avatars are VRM, read at runtime by the vendored godot-vrm | Players already have such files, and one file holds body, face and licence. The add-on is unchanged so that it can be updated: `AvatarFile.ForEngine` fills in what it expects | An own format, converting before use |
 | XRCade is GPL-3.0 | The WACVR model comes from a GPL-3.0 project of the owner | Apache-2.0 |
@@ -112,7 +116,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Graphics page, effects | Desktop |
 | Frame time | About 355 fps at headset size with both cabinets and glow on an RTX 4070, see [performance.md](performance.md) |
 | On-screen keyboard | Automatic test and pictures |
-| Player cards | Automatic test with a test game that reads the file while the key is down. Not with a real game, not in a headset |
+| Player cards, also lying on the reader | Automatic test with a test game that reads the file while the key is down. Not with a real game, not in a headset |
 | Playing together | See [below](#playing-together-where-it-stands-2026-12-25) |
 | VRM avatars | Loading takes 12 to 200 ms in the background, the longest frame meanwhile was 20 ms. The own avatar costs about 0.25 ms per frame (desktop 1600 x 1200, RTX 4070, a detailed avatar). Automatic test and pictures with seven real VRM 0.x files and generated ones of 0.x and 1.0. Sending between two XRCades on one PC, also through a room service. Not in a headset, not with a real file of VRM 1.0, not between two PCs |
 | Exported build | Starts, loads both cabinets, finds a room in the online list and joins it: two copies on one PC |
@@ -214,7 +218,7 @@ Each of these cost time once.
 | Room, avatars, voice in the local network | Automatic test, two XRCades on one PC |
 | Room password | Automatic test: missing, wrong, right, changed; two XRCades on one PC |
 | Microphone: device, noise suppression, button, icon in view | Hiss 18 dB lower in a test. Menu tested. Not with a real microphone or headset |
-| Settings on the PC screen (F8) | Automatic test in the main window, the spectator's window and a window of its own. Not with a headset |
+| Settings on the PC screen (F8) | Automatic test in the main window, the spectator's view and a window of its own. Not with a headset |
 | MaiDXR shared by one PC (PyroWave) | Real game on one PC. Not with two PCs |
 | Rooms over the internet: code, invitation, list | Automatic test, two XRCades on one PC with the service on the same PC. The list and the code also with the real service. Not between two PCs |
 | Cabinets and screens of players with their own game | Automatic test, two XRCades on one PC. Not between two PCs |

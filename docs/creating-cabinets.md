@@ -62,7 +62,7 @@ Put your files into `mods/<id>/`. Models as `.glb`, pictures as `.png`, sounds a
 - Set `width` in the manifest to the real width. A room can limit the width of a spot, and a cabinet that is too wide cannot be put there.
 - The room decides where the cabinet stands and which way it faces. Never use fixed world positions in a script. Use local ones, or `global_transform`.
 - The cabinet can be moved while it runs, when the player changes the room or the spot. It is not loaded again and `_ready` does not run again.
-- Keep the `Solid` node: a StaticBody3D on physics layer 22. It stops hands and players from going through the body. Give it a few simple shapes.
+- Keep the `Solid` node: a StaticBody3D on physics layer 22. It stops hands at the body. The player can switch that off for each cabinet. Give it a few simple shapes.
 - XRCade runs in a headset. Use few lights and few materials.
 
 ## 5. Add abilities

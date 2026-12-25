@@ -4,8 +4,18 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Hands stop at the cabinet** is a setting of each cabinet, no longer one for all (Player > Hands). Your choice is kept.
+
+### Added
+
+- Put a player card down on a cabinet's card reader: it stays there and logs you in, also when the game asks for a card a little later.
+
 ### Fixed
 
+- Hands no longer get into a cabinet when they move fast or reach far, and a button or touch stays held when they push too deep.
+- The spectator camera shows in the main window while a headset is on, without a second window.
 - The checksum file of a release works with `sha256sum -c`.
 
 ## [0.2.0] - 2026-12-25

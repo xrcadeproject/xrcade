@@ -26,10 +26,6 @@ public partial class PlayerSettings : Node, ISettingsPage
         Path = "player.hand_size", Label = "Hand ball size", Unit = "cm", Format = "0.0",
         Min = 2f, Max = 15f, Step = 0.5f, Default = 8f,
     };
-    public static readonly BoolSetting SolidHands = new()
-    {
-        Path = "player.solid_hands", Label = "Hands stop at cabinets", Default = true,
-    };
     public static readonly FloatSetting HandOffsetX = new()
     {
         Path = "player.hand_offset_x", Label = "Move hands inward", Unit = "cm", Format = "0.0",
@@ -136,7 +132,7 @@ public partial class PlayerSettings : Node, ISettingsPage
             .Concat(new SettingDef[]
             {
                 new TabBreak("Movement"), MoveSpeed, MoveWithLeft, StickDeadZone, SmoothTurn, SnapTurn, TurnSpeed,
-                new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, SolidHands, PhysicsRate,
+                new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, PhysicsRate,
                 new HeaderSetting("Vibration"), HapticsOn, HapticStrength, HapticDuration,
                 new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold,
             });
@@ -267,7 +263,6 @@ public partial class PlayerSettings : Node, ISettingsPage
     {
         const float modelSizeCm = 7f; // the balls in main.tscn
         float scale = HandSize.Value / modelSizeCm;
-        SolidHand.Solid = SolidHands.Value;
         foreach (var (ball, rest, left) in _balls)
         {
             if (!IsInstanceValid(ball))

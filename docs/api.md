@@ -29,7 +29,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
 | signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `hands_row`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -42,6 +42,7 @@ if XRCade.Has("camera"):
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
 | 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
+| 5 | In `CabinetSettings`: the rows `hands`, feature `hands_row` |
 
 ## CabinetSpot (Marker3D)
 
@@ -194,6 +195,7 @@ Without these methods the page has the tabs Game, Options, Button keys and Ports
 | `buttons` | Those with one, and how they are sent |
 | `button_keys` | The keys of all of them |
 | `io_board` | Settings of the I/O board |
+| `hands` | Whether hands stop at the cabinet. Nothing without a body on physics layer 22. A page that does not place it gets it on the tab **Options**. Since API 5, feature `hands_row` |
 
 ```gdscript
 func _ready() -> void:
