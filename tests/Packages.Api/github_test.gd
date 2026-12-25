@@ -19,7 +19,7 @@ func _add() -> void:
 	await _press("Cancel")
 	for wrong: Array in [["maker/nothing", "There is no repository"], ["maker/empty", "has no release yet"], ["maker/other", "is not made for XRCade"],
 			["maker/old-name", "has moved to maker/sample-cabinet"], ["maker/changed", "is not the one the release names"],
-			["maker/future", "needs a newer XRCade"], ["someone/ring", "belongs to XRCade"], ["maker/evil", "OS reaches outside of the package"]]:
+			["maker/future", "needs a newer XRCade"], ["someone/ring", "'ring'"], ["maker/evil", "OS reaches outside of the package"]]:
 		await _ask(wrong[0])
 		await _until(func() -> bool: return _find(wrong[1]) != null)
 		_check(_find(wrong[1]) != null, "%s: %s" % wrong)
@@ -48,7 +48,8 @@ func _add() -> void:
 	await _picture("replace")
 	await _press("Cancel")
 	_card("Sample cabinet").button_pressed = true
-	_card("MaiDXR").button_pressed = false
+	if _card("MaiDXR") != null:
+		_card("MaiDXR").button_pressed = false
 	await _enter_room()
 	_check(root.get_node("XRCade").GetCabinet("sample_cabinet") != null, "it stands in the room")
 

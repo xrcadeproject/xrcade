@@ -64,12 +64,16 @@ if [ -n "$EXE" ]; then
 		sed -e '1d' -e 's/^func _initialize()/func _ready()/' "$here/tests/Packages.Api/package_test.gd"
 	} > "$work/in_build.gd"
 	sed "1s|.*|extends \"$(cygpath -m "$work" 2>/dev/null || echo "$work")/in_build.gd\"|" "$here/tests/Packages.Api/github_test.gd" > "$work/in_build_github.gd"
+	sed "1s|.*|extends \"$(cygpath -m "$work" 2>/dev/null || echo "$work")/in_build_github.gd\"|" "$here/tests/Packages.Api/official_test.gd" > "$work/in_build_official.gd"
 	printf '[autoload]\nPackageTest="*%s/in_build.gd"\n' "$(cygpath -m "$work" 2>/dev/null || echo "$work")" > "$(dirname "$EXE")/override.cfg"
 	trap 'rm -f "$(dirname "$EXE")/override.cfg"' EXIT
 fi
 run_test() {
-	case " $* " in *" --step=import "*|*" --step=update "*|*" --step=remove "*) script=package_test.gd ;; *) script=github_test.gd ;; esac
-	if [ -n "$EXE" ]; then timeout 50 "$EXE" --xr-mode off --audio-driver Dummy "$@"
+	case " $* " in *" --step=import "*|*" --step=update "*|*" --step=remove "*) script=package_test.gd ;; *" --step=none "*|*" --step=bundled "*|*" --step=official "*|*" --step=removed "*) script=official_test.gd ;; *) script=github_test.gd ;; esac
+	if [ -n "$EXE" ]; then
+		case $script in github*) name=in_build_github.gd ;; official*) name=in_build_official.gd ;; *) name=in_build.gd ;; esac
+		sed -i "s|in_build[a-z_]*\.gd|$name|" "$(dirname "$EXE")/override.cfg"
+		timeout 50 "$EXE" --xr-mode off --audio-driver Dummy "$@"
 	else godot --path "$here" --script "$here/tests/Packages.Api/$script" "$@"; fi
 }
 for step in import update remove; do
@@ -87,17 +91,20 @@ no_games
 node "$here/tests/Packages.Api/github_server.mjs" "$work/hub" & server=$!
 trap 'kill $server 2>/dev/null; [ -z "$EXE" ] || rm -f "$(dirname "$EXE")/override.cfg"' EXIT
 while [ ! -s "$work/hub/port" ]; do sleep 0.2; done
-[ -z "$EXE" ] || sed -i "s|in_build.gd|in_build_github.gd|" "$(dirname "$EXE")/override.cfg"
 settings="$work/appdata/Godot/app_userdata/xrcade/settings.json"
-for step in add found updated broken back automatic automatic_used scripts offline; do
+for step in add found updated broken back automatic automatic_used scripts offline none bundled official removed; do
+	bundled=""
+	case $step in none|bundled) rm -rf "$work/appdata/Godot"; no_games ;; esac
+	case $step in bundled|official|removed) bundled="$work/cabinets" ;; esac
 	case $step in add) latest=1.0.0 ;; found) latest=2.0.0 ;; updated|broken|back) latest=3.0.0 ;; automatic) latest=4.0.0 ;; *) latest=5.0.0 ;; esac
 	cat > "$work/hub/hub.json" <<HUB
 { "maker/sample-cabinet": { "latest": "$latest" }, "maker/empty": {}, "maker/other": { "latest": "1.0.0" }, "maker/old-name": { "moved": "maker/sample-cabinet" },
-  "maker/changed": { "latest": "1.0.0" }, "maker/future": { "latest": "1.0.0" }, "maker/evil": { "latest": "1.0.0" }, "someone/ring": { "latest": "1.0.0" } }
+  "maker/changed": { "latest": "1.0.0" }, "maker/future": { "latest": "1.0.0" }, "maker/evil": { "latest": "1.0.0" }, "someone/ring": { "latest": "1.0.0" },
+  "someone/washer": { "latest": "1.0.0" }, "xrcadeproject/maidxr-cabinet": { "latest": "1.1.0" } }
 HUB
 	# A new day for the check, and no answer in the last step.
 	port=$(cat "$work/hub/port"); [ $step != offline ] || port=9
-	node -e 'const fs = require("fs"), [file, port] = process.argv.slice(1), all = JSON.parse(fs.readFileSync(file)); all.packages = { ...all.packages, github: "http://127.0.0.1:" + port, last_check: "0" }; fs.writeFileSync(file, JSON.stringify(all))' "$settings" $port
+	node -e 'const fs = require("fs"), [file, port, bundled] = process.argv.slice(1), all = JSON.parse(fs.readFileSync(file)); all.packages = { ...all.packages, github: "http://127.0.0.1:" + port, last_check: "0", bundled }; fs.writeFileSync(file, JSON.stringify(all))' "$settings" $port "$bundled"
 	run_test -- --step=$step "--files=$work" > "$work/$step.log" 2>&1 || failed=1
 	# The update that does not load has a script with an error.
 	[ $step != broken ] || sed -i '/^SCRIPT ERROR: Parse Error: Cannot assign/d' "$work/$step.log"

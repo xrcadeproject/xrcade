@@ -52,6 +52,18 @@ func _releases(out: String) -> void:
 	for file: String in good:
 		ring[file.replace("sample_cabinet", "ring")] = good[file] if file.ends_with(".png") or file.contains(".godot") else good[file].get_string_from_utf8().replace("sample_cabinet", "ring").to_utf8_buffer()
 	_release(out, "someone/ring", ring, {"id": "ring"})
+	var washer := {}
+	for file: String in good:
+		washer[file.replace("sample_cabinet", "washer")] = good[file] if file.ends_with(".png") or file.contains(".godot") else good[file].get_string_from_utf8().replace("sample_cabinet", "washer").to_utf8_buffer()
+	for version: String in ["1.0.0", "1.1.0"]:
+		_release(out, "xrcadeproject/maidxr-cabinet", washer, {"id": "washer", "name": "MaiDXR", "version": version})
+	_release(out, "someone/washer", washer, {"id": "washer", "name": "MaiDXR"})
+	var made := out.path_join("hub/xrcadeproject/maidxr-cabinet/v1.0.0/washer.xrcade")
+	DirAccess.make_dir_recursive_absolute(out.path_join("cabinets"))
+	DirAccess.copy_absolute(made, out.path_join("cabinets/washer.xrcade"))
+	# The same content in another file, which is not the one that comes with XRCade.
+	washer["mods/washer/more.json"] = "{}".to_utf8_buffer()
+	_zip(out.path_join("washer.xrcade"), washer)
 	_zip(out.path_join("hub/maker/other/v1.0.0/other.zip"), {"readme.txt": "x"})
 
 

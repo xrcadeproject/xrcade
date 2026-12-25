@@ -66,7 +66,8 @@ func _import() -> void:
 	await _until(func() -> bool: return _card("Sample room") != null)
 
 	_card("Sample cabinet").button_pressed = true
-	_card("MaiDXR").button_pressed = false
+	if _card("MaiDXR") != null:
+		_card("MaiDXR").button_pressed = false
 	_card("Sample room").pressed.emit()
 	await _enter_room()
 	await _use_cabinet()
@@ -288,7 +289,7 @@ func _remove() -> void:
 		await _wait(0.1)
 		_check(_card(title) == null, title + " is gone from the menu")
 	await _enter_room()
-	_check(root.get_node("XRCade").GetCabinetIds() == PackedStringArray(["washer"]), "the default cabinet comes back")
+	_check(not "sample_cabinet" in root.get_node("XRCade").GetCabinetIds(), "and from the room")
 
 
 # ---- helpers ---------------------------------------------------------------
