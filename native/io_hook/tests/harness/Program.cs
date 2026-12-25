@@ -132,6 +132,7 @@ foreach (string how in new[] { "resultevent", "sync" })
     link.Press(1, Test, false);
     int good = 0, bad = 0, logged = logs.Count;
     long readMs = 0;
+    var since = Stopwatch.StartNew();
     bool found = Until(() =>
     {
         var clock = Stopwatch.StartNew();
@@ -139,9 +140,11 @@ foreach (string how in new[] { "resultevent", "sync" })
         readMs = Math.Max(readMs, clock.ElapsedMilliseconds);
         if (report.Values.Any(v => v != 0)) good++; else bad++;
         return report.Buttons == TestBit;
-    });
-    string state = found ? "" : $" ({good} reports, {bad} reads failed, slowest {readMs} ms, log [{string.Join("; ", logs.Skip(logged))}], connected {link.IsConnected}, last {Read(p).Text}, 15 s later {Buttons(p, TestBit, 15000)} {link.IsConnected})";
-    Check(found, $"nameless board, opened before, {how}: told by its reports{state}");
+    }, 20000);
+    // Usually half a second. GitHub's runners sometimes need more than 5.
+    if (since.ElapsedMilliseconds > 5000)
+        Console.WriteLine($"      SLOW after {since.ElapsedMilliseconds} ms ({good} reports, {bad} reads failed, slowest {readMs} ms, log [{string.Join("; ", logs.Skip(logged))}], connected {link.IsConnected}, last {Read(p).Text})");
+    Check(found, $"nameless board, opened before, {how}: told by its reports");
     Quit(p);
 }
 
