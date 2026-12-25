@@ -130,7 +130,9 @@ foreach (string how in new[] { "resultevent", "sync" })
     Send(p, "how " + how);
     using var link = Link(dll);
     link.Press(1, Test, false);
-    Check(Buttons(p, TestBit, 5000), $"nameless board, opened before, {how}: told by its reports");
+    bool found = Buttons(p, TestBit, 5000);
+    string state = found ? "" : $" (connected {link.IsConnected}, last {Read(p).Text}, 15 s later {Buttons(p, TestBit, 15000)} {link.IsConnected})";
+    Check(found, $"nameless board, opened before, {how}: told by its reports{state}");
     Quit(p);
 }
 
