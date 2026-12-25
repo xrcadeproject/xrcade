@@ -29,12 +29,14 @@ public sealed class GameProgram
     private readonly ChoiceSetting _baud;
     private readonly BoolSetting _englishNumbers;
     private GameNumberFormat _numberFormat;
+    private readonly GameStart _start;
 
     /// <param name="section">Settings section of the cabinet, e.g. "ring".</param>
     /// <param name="englishNumbers">Default of the number format setting: true for games that misread their
     /// own files where Windows writes numbers with a decimal comma.</param>
     public GameProgram(string section, bool englishNumbers = false)
     {
+        _start = new GameStart(section);
         _setting = new TextSetting
         {
             Path = section + ".game_program", Label = "Program", Placeholder = "None chosen",
@@ -66,7 +68,10 @@ public sealed class GameProgram
         BaudRates[Math.Clamp(Config.GetInt(section + ".experimental_baud_override", 0), 0, BaudRates.Length - 1)];
 
     /// <summary>The rows for the cabinet's settings page.</summary>
-    public IEnumerable<SettingDef> Rows() => new SettingDef[] { _setting, _englishNumbers };
+    public IEnumerable<SettingDef> Rows() => _start.Rows().Prepend(_setting).Append(_englishNumbers);
+
+    /// <summary>Call every frame.</summary>
+    public void Tick(double delta) => _start.Tick(delta);
 
     /// <summary>Rows for rarely needed serial port settings.</summary>
     public IEnumerable<SettingDef> SerialRows() => new SettingDef[] { new HeaderSetting("Serial ports"), _baud };

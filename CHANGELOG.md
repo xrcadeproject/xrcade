@@ -4,6 +4,10 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Start game** on the page of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
+
 ### Fixed
 
 - The checksum file of a release works with `sha256sum -c`.

@@ -159,6 +159,8 @@ public sealed class TextSetting : SettingDef
     public string Placeholder = "";
     /// <summary>Optional: values to pick from a list, read when it opens, each with a detail such as a window title.</summary>
     public Func<IReadOnlyList<(string Value, string Detail)>> Suggestions;
+    /// <summary>Optional: how a value is written in that list, e.g. a path as its file name.</summary>
+    public Func<string, string> SuggestionName;
     /// <summary>Title of that list, and what it says when it is empty.</summary>
     public string SuggestionsTitle = "", NoSuggestions = "";
     /// <summary>Optional: message shown after a value was picked.</summary>

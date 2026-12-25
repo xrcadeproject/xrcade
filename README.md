@@ -35,7 +35,7 @@ You need Windows 10 or 11 with 64 bit, a graphics card that can run VR, a headse
 1. Download the zip from the [releases](https://github.com/xrcadeproject/xrcade/releases) and unpack it. If there is none yet, [build it yourself](#build-it-yourself).
 2. Start `XRCade.exe`, choose a room and your cabinets, and enter.
 3. On the cabinet's page of the settings panel, press **Choose…** beside **Program** and pick your game.
-4. Start the game as always, after XRCade.
+4. Start the game as always, after XRCade. From the next time on, **Start game** on the same page does it from the headset.
 
 The menu button opens the settings in VR, **F8** on the PC. Everything else is in the [guide](docs/using-xrcade.md).
 

@@ -96,6 +96,7 @@ void Manifest()
     Wrong(With("walk_area", "[0,0,5,5]"), "walk_area is not a field");
     Wrong(With("spawn_offset", "[1, 2]"), "spawn_offset must be a list of 3 numbers");
     Wrong(With("settings", "[ { \"name\": \"game_program\", \"label\": \"x\", \"type\": \"bool\" } ]"), "is a setting XRCade has already");
+    Wrong(With("settings", "[ { \"name\": \"start_file\", \"label\": \"x\", \"type\": \"choice\", \"options\": [ \"a.bat\", \"b.bat\" ], \"default\": \"a.bat\" } ]"), "is a setting XRCade has already");
     Wrong(With("settings", "[ { \"name\": \"a\", \"label\": \"x\", \"type\": \"key\", \"default\": \"Wheel\" } ]"), "there is no key 'Wheel'");
     Wrong(With("settings", "[ { \"name\": \"a\", \"label\": \"x\", \"type\": \"number\", \"min\": 2, \"max\": 1 } ]"), "min must be less than max");
     Wrong(With("settings", "[ { \"name\": \"a\", \"label\": \"x\", \"type\": \"choice\", \"options\": [\"b\"] } ]"), "at least two");

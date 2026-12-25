@@ -93,6 +93,8 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         ForgetLayout();
     }
 
+    public override void _Process(double delta) => _game.Tick(delta);
+
     private protected override void OnSectionChanged() => Apply();
 
     private void Apply()

@@ -1294,7 +1294,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     {
         var found = t.Suggestions();
         var dialog = OpenDialog(t.SuggestionsTitle, found.Count == 0 ? t.NoSuggestions : "", 880);
-        AddDialogList(dialog, found.Select(item => (item.Value, item.Detail,
+        AddDialogList(dialog, found.Select(item => (t.SuggestionName?.Invoke(item.Value) ?? item.Value, item.Detail,
             string.Equals(item.Value, t.Value, StringComparison.OrdinalIgnoreCase), (Action)(() =>
             {
                 t.Value = item.Value;
