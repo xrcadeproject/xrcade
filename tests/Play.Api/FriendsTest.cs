@@ -23,6 +23,20 @@ public partial class FriendsTest : RefCounted
         Looking = false;
     }
 
+    public string Password => Net.Password;
+    /// <summary>What "Paste" of the menu finds. The clipboard of the PC stays as it is.</summary>
+    public void SetClipboard(string text) => Xrcade.UI.OnScreenKeyboard.Clipboard = () => text;
+    public bool WantsPassword => Net.Locked != null;
+    public void Join(string code, string password) => PlayRoom.Instance.JoinCodeAt(code, password, null);
+
+    /// <summary>The hum of the test instead of the microphone. The noise suppression would rightly take it for noise.</summary>
+    public void LetHumThrough()
+    {
+        VoiceChat.NoiseFilterOn.Value = false;
+        VoiceChat.MicrophoneOn.Value = true;
+        PlayRoom.Instance.Voice.SetProcess(false);
+    }
+
     public void Mute() => PlayRoom.Instance.Players.First().Muted = true;
     public void SendOut() => PlayRoom.Instance.SendOut(PlayRoom.Instance.Players.First());
     public void Invite() => Net.Invite(text => Invitation = text ?? "failed");

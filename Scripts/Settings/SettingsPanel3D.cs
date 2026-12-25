@@ -10,7 +10,7 @@ namespace Xrcade.Settings;
 /// Shows a <see cref="SettingsPanel"/> on a quad in the 3D world. It can be used by
 /// - touching it with a hand ball (<see cref="PokeSensor"/>);
 /// - pointing a controller at it and pulling the trigger (<see cref="UiPointer"/>);
-/// - clicking it with the mouse on the desktop.
+/// - clicking it with the mouse on the desktop, in the room or flat on the screen (<see cref="DesktopMenu"/>).
 /// Dragging up or down anywhere but on a slider scrolls, like on a phone.
 ///
 /// The panel lives at its home place beside the cabinets (<see cref="SetHome"/>). The menu button
@@ -73,6 +73,9 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
     private bool _locked;
     private bool _openBeforeLock = true;
 
+    /// <summary>Stands for the mouse on the PC screen where a hand or laser would be.</summary>
+    private readonly object _screen = new();
+
     // One "mouse" in the viewport: whoever holds it is the source (hand, laser or the real mouse).
     private object _source;
     private bool _down;
@@ -87,7 +90,28 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
 
     public SubViewport Viewport => _viewport;
     public SettingsPanel Panel => _panel;
+    /// <summary>The panel in the room is open.</summary>
     public bool IsOpen { get; private set; } = true;
+    /// <summary>The menu is open on the PC screen, whether or not it is in the room.</summary>
+    public bool IsOnScreen
+    {
+        get => _onScreen;
+        set
+        {
+            if (value == _onScreen)
+                return;
+            _onScreen = value;
+            if (!value)
+                ScreenLeave();
+            if (!IsUsed)
+                _panel.OnHidden();
+            Wake();
+            ScreenChanged?.Invoke();
+        }
+    }
+    public event System.Action ScreenChanged;
+    private bool _onScreen;
+    private bool IsUsed => IsOpen || _onScreen;
     /// <summary>The player chose another menu size.</summary>
     public event System.Action Resized;
     /// <summary>How much further each side reaches than at the medium size, in metres.</summary>
@@ -122,14 +146,21 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
         VisibilityChanged += () =>
         {
             // Nobody can see what they hold down on a hidden panel.
-            if (!IsVisibleInTree())
+            if (!IsVisibleInTree() && _source != _screen)
                 CancelPress();
             Wake();
         };
 
         _panel = new SettingsPanel { Name = "SettingsPanel" };
         _panel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _panel.CloseRequested += Close;
+        // Whoever pressed the button closes the menu where they see it.
+        _panel.CloseRequested += () =>
+        {
+            if (_source == _screen || !IsOpen)
+                IsOnScreen = false;
+            else
+                Close();
+        };
         _viewport.AddChild(_panel);
 
         _cursor = new PokeCursor { Name = "Cursor", Visible = false, ZIndex = 100 };
@@ -151,6 +182,7 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
         AddChild(_lock = new LockButton { Name = "Lock", Position = new Vector3(LockButton.Width + 0.02f, 0, 0) });
         _lock.Activated += () => PlayerSettings.Locked.Value = !PlayerSettings.Locked.Value;
 
+        AddChild(new DesktopMenu(this) { Name = "DesktopMenu" });
         GetViewport().PhysicsObjectPicking = true;
 
         _locked = PlayerSettings.Locked.Value;
@@ -250,10 +282,10 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
     /// <summary>Redraws the menu for a moment, long enough for a transition to finish.</summary>
     private void Wake()
     {
-        if (!IsOpen)
+        if (!IsUsed)
             return;
         _awake = AwakeSeconds;
-        _viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.WhenParentVisible;
+        _viewport.RenderTargetUpdateMode = _onScreen ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.WhenParentVisible;
     }
 
     private void FallAsleep(double delta)
@@ -408,9 +440,11 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
     {
         if (!IsOpen)
         {
-            CancelPress();
             _cursor.Visible = false;
-            _panel.OnHidden();
+            if (_source != _screen)
+                CancelPress();
+            if (!_onScreen)
+                _panel.OnHidden();
         }
         _content.Visible = IsOpen;
         _awake = 0;
@@ -536,16 +570,17 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
 
     // ---- mouse and keyboard ----------------------------------------------
 
-    private void OnMouseInput(Node camera, InputEvent ev, Vector3 position, Vector3 normal, long shapeIdx)
+    private void OnMouseInput(Node camera, InputEvent ev, Vector3 position, Vector3 normal, long shapeIdx) => Mouse(this, ev, WorldToPixel(position));
+
+    private void Mouse(object source, InputEvent ev, Vector2 pixel)
     {
-        Vector2 pixel = WorldToPixel(position);
         switch (ev)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } b:
                 if (b.Pressed)
-                    Press(this, pixel);
+                    Press(source, pixel);
                 else
-                    Release(this, pixel);
+                    Release(source, pixel);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
                 _panel.ScrollBy(pixel, 80);
@@ -554,7 +589,7 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
                 _panel.ScrollBy(pixel, -80);
                 break;
             case InputEventMouseMotion:
-                Move(this, pixel);
+                Move(source, pixel);
                 break;
         }
     }
@@ -568,19 +603,28 @@ public partial class SettingsPanel3D : Node3D, IPointerTarget
                 Release(this, _lastPixel);
                 break;
             // The panel's viewport gets no keyboard of its own. Pass keys on only while it asks for one.
-            case InputEventKey key when IsOpen:
-                if (_panel.HandleKey(key))
-                {
+            case InputEventKey key when IsOpen && !_onScreen:
+                if (TakeKey(key))
                     GetViewport().SetInputAsHandled();
-                }
-                else if (_panel.IsTyping)
-                {
-                    _viewport.PushInput(key, true);
-                    GetViewport().SetInputAsHandled();
-                }
                 break;
         }
     }
+
+    /// <summary>Key on the PC keyboard. True when the menu had use for it.</summary>
+    public bool TakeKey(InputEventKey key)
+    {
+        if (_panel.HandleKey(key))
+            return true;
+        if (!_panel.IsTyping)
+            return false;
+        _viewport.PushInput(key, true);
+        return true;
+    }
+
+    // ---- mouse on the PC screen --------------------------------------------
+
+    public void ScreenInput(InputEventMouse ev, Vector2 pixel) => Mouse(_screen, ev, pixel);
+    public void ScreenLeave() => Leave(_screen);
 
     // ---- shared pointer --------------------------------------------------
 

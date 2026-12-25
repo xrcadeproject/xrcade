@@ -6,6 +6,7 @@ export class Rooms extends DurableObject {
   constructor(context, env) {
     super(context, env);
     const run = (sql, params = []) => context.storage.sql.exec(sql, ...params).toArray();
+    this.perDay = Number(env.REQUESTS_PER_DAY);
     this.store = {
       query: async (sql, params) => run(sql, params),
       batch: async (list) => context.storage.transactionSync(() => list.map(([sql, params]) => ({ rows: run(sql, params) }))),
@@ -13,7 +14,7 @@ export class Rooms extends DurableObject {
   }
 
   fetch(request) {
-    return handle(request, this.store, request.headers.get("CF-Connecting-IP") ?? "");
+    return handle(request, this.store, request.headers.get("CF-Connecting-IP") ?? "", this.perDay);
   }
 }
 

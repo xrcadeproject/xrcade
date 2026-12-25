@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace Xrcade.Play;
 
 /// <summary>
-/// The address of a room service as players type it, and the text that brings a friend into a room: the code, and
-/// the address when it is not the usual one.
+/// The address of a room service as players type it, and the text that brings a friend into a room: the code, the
+/// password, and the address when it is not the usual one.
 /// </summary>
 public static partial class RoomAddress
 {
@@ -38,17 +38,20 @@ public static partial class RoomAddress
     /// <summary>How an address is written in the menu.</summary>
     public static string Short(string address) => address.StartsWith("https://", StringComparison.Ordinal) ? address["https://".Length..] : address;
 
-    /// <summary>What a friend needs to join: "1234 5678", with the address behind it when there is one.</summary>
-    public static string Share(string code, string address) => address == null ? InternetRooms.Pretty(code) : $"{InternetRooms.Pretty(code)} {address}";
+    /// <summary>What a friend needs to join: "1234 5678 password 482913 https://rooms.example.com", without what the room does not have.</summary>
+    public static string Share(string code, string password, string address) =>
+        InternetRooms.Pretty(code) + (password.Length > 0 ? " password " + password : "") + (address == null ? "" : " " + address);
 
-    /// <summary>Finds a code in a copied text. The address is null when the text has none.</summary>
-    public static bool ReadShared(string text, out string code, out string address)
+    /// <summary>Finds a code in a copied text. The password is "" and the address null when the text has none.</summary>
+    public static bool ReadShared(string text, out string code, out string password, out string address)
     {
         code = address = null;
+        password = "";
         if (text is not { Length: > 0 and < 2000 } || SharedCode().Match(text) is not { Success: true } found)
             return false;
         code = found.Groups[1].Value + found.Groups[2].Value;
-        return found.Groups[3].Value is not { Length: > 0 } link || (address = Read(link, out _)) != null;
+        password = found.Groups[3].Value;
+        return found.Groups[4].Value is not { Length: > 0 } link || (address = Read(link, out _)) != null;
     }
 
     /// <summary>In the own network, or in a private one between PCs: nobody else is on the way.</summary>
@@ -65,6 +68,6 @@ public static partial class RoomAddress
             || b[0] == 169 && b[1] == 254 || b[0] == 100 && b[1] is >= 64 and < 128;
     }
 
-    [GeneratedRegex(@"(?<![\w.:/-])(\d{4}) ?(\d{4})(?![\w.:/-])(?:\s+(https?://\S+))?")]
+    [GeneratedRegex(@"(?<![\w.:/-])(\d{4}) ?(\d{4})(?![\w.:/-])(?:\s+password\s+(\S{4,32})(?!\S))?(?:\s+(https?://\S+))?")]
     private static partial Regex SharedCode();
 }

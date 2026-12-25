@@ -100,9 +100,14 @@ func meet() -> void:
 		if is_host:
 			room.OpenForFriends()
 			check(await until(func() -> bool: return friends.Code != ""), "the room has a code")
+			check(friends.Password.length() == 6, "and a password of six digits")
+			pass_on("password", friends.Password)
 			pass_on("code", friends.Code)
 		else:
-			room.JoinCode(await receive("code"))
+			var code := await receive("code")
+			room.JoinCode(code)
+			check(await until(func() -> bool: return friends.WantsPassword), "without the password it is asked for")
+			friends.Join(code, await receive("password"))
 	elif is_host:
 		room.OpenForFriends()
 		friends.Invite()
@@ -117,6 +122,7 @@ func meet() -> void:
 
 ## A voice at 44.1 kHz, as a microphone would deliver it.
 func speak(seconds: float) -> void:
+	load("res://tests/Play.Api/FriendsTest.cs").new().LetHumThrough()
 	var until_msec := Time.get_ticks_msec() + int(seconds * 1000)
 	var said := Time.get_ticks_msec()
 	while Time.get_ticks_msec() < until_msec:

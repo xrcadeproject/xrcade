@@ -9,7 +9,10 @@ using System.Threading.Tasks;
 namespace Xrcade.Play;
 
 /// <summary>A room in the list for everybody.</summary>
-public sealed record OpenRoom(string Code, string Name, int Players, string[] Cabinets);
+public sealed record OpenRoom(string Code, string Name, int Players, string[] Cabinets, bool Locked);
+
+/// <summary>A room that did not let the player in, because the password is missing or wrong.</summary>
+public sealed record LockedRoom(string Code, string Address, bool Wrong);
 
 /// <summary>
 /// Opens and joins rooms over the internet: with a code of eight digits, for which a small service introduces the
@@ -54,6 +57,17 @@ public sealed class InternetRooms : IDisposable
         set => _listing = value;
     }
     private volatile OpenRoom _listing;
+
+    /// <summary>What guests with the code need besides, "" for nothing. Counts for whoever comes next.</summary>
+    public string Password
+    {
+        get => _password;
+        set => _password = value;
+    }
+    private volatile string _password = "";
+
+    /// <summary>The room that wants a password from the player, null when none does.</summary>
+    public LockedRoom Locked { get; private set; }
 
     /// <summary>What does not work, "" when all is well. Stays after a failed attempt to join.</summary>
     public string Problem { get; private set; } = "";
@@ -127,9 +141,11 @@ public sealed class InternetRooms : IDisposable
         var service = _service;
         string code = null, key = null;
         int missed = 0;
-        var quiet = DateTime.UtcNow;
+        double pause = 2;
+        (string Password, string Code, byte[] Key) locked = default;
         while (!end.IsCancellationRequested)
         {
+            double rest = 0;
             try
             {
                 if (code == null)
@@ -139,16 +155,24 @@ public sealed class InternetRooms : IDisposable
                     _key = key;
                     Do(end, () => { Code = code; Problem = ""; });
                 }
-                var asks = (await service.Call("wait", new JsonObject { ["code"] = code, ["key"] = key, ["listed"] = Describe(_listing) }, end))["asks"] as JsonArray;
+                var answer = await service.Call("wait", new JsonObject { ["code"] = code, ["key"] = key, ["listed"] = Describe(_listing) }, end);
+                var asks = answer["asks"] as JsonArray;
+                pause = Math.Clamp((double?)answer["pause"] ?? pause, 1, 30);
                 if (missed > 0)
                     Do(end, () => Problem = "");
                 missed = 0;
                 foreach (var ask in asks ?? new JsonArray())
                 {
-                    quiet = DateTime.UtcNow;
                     string id = (string)ask["id"], offer = (string)ask["offer"];
                     string room = code, secret = key;
-                    Do(end, () => Answer(route, room, secret, id, offer, end));
+                    // The slow part is not done on the main thread, and only once.
+                    string password = _password;
+                    if (locked.Password != password || locked.Code != code)
+                        locked = (password, code, await Task.Run(() => RoomPassword.KeyOf(password, room), end));
+                    if (RoomPassword.Read(offer, locked.Key, out offer))
+                        Do(end, () => Answer(route, room, secret, id, offer, end));
+                    else
+                        _ = Quietly(service.Call("answer", new JsonObject { ["code"] = room, ["key"] = secret, ["id"] = id, ["answer"] = RoomPassword.Refusal }, end));
                 }
             }
             catch (RoomServiceException e) when (e.Status == 404 && code != null)
@@ -160,7 +184,14 @@ public sealed class InternetRooms : IDisposable
             catch (RoomServiceException e)
             {
                 if (++missed == 3 || code == null)
-                    Do(end, () => Problem = e.Status == 429 ? "Too many rooms were opened, no room code" : "No room code: the service cannot be reached");
+                    Do(end, () => Problem = e.Status switch
+                    {
+                        429 => "Too many rooms were opened, no room code",
+                        503 => UsedUp,
+                        _ => "No room code: the service cannot be reached",
+                    });
+                if (e.Status == 503)
+                    rest = 300;
             }
             catch (OperationCanceledException)
             {
@@ -170,15 +201,14 @@ public sealed class InternetRooms : IDisposable
             {
                 missed++;
             }
-            // Friends usually come soon after the room was opened.
-            double pause = missed > 0 ? Math.Min(30, 3 * missed) : (DateTime.UtcNow - quiet).TotalMinutes < 10 ? 2 : 5;
-            await Task.Delay(TimeSpan.FromSeconds(pause), end).ContinueWith(_ => { }, TaskScheduler.Default);
+            // The service says how often it wants to be asked.
+            await Task.Delay(TimeSpan.FromSeconds(rest > 0 ? rest : missed > 0 ? Math.Min(30, 3 * missed) : pause), end).ContinueWith(_ => { }, TaskScheduler.Default);
         }
     }
 
     private static JsonObject Describe(OpenRoom room) => room == null ? null : new JsonObject
     {
-        ["name"] = room.Name, ["players"] = room.Players, ["cabinets"] = new JsonArray(room.Cabinets.Select(c => (JsonNode)c).ToArray()),
+        ["name"] = room.Name, ["players"] = room.Players, ["cabinets"] = new JsonArray(room.Cabinets.Select(c => (JsonNode)c).ToArray()), ["locked"] = room.Locked,
     };
 
     /// <summary>Rooms that everybody may join. Null when the service cannot be reached.</summary>
@@ -191,7 +221,7 @@ public sealed class InternetRooms : IDisposable
                 return null;
             string mine = Code;
             return rooms.Select(r => new OpenRoom((string)r["code"], (string)r["name"], (int)r["players"],
-                (r["cabinets"] as JsonArray ?? new JsonArray()).Select(c => (string)c).ToArray())).Where(r => r.Code != mine).ToArray();
+                (r["cabinets"] as JsonArray ?? new JsonArray()).Select(c => (string)c).ToArray(), (bool?)r["locked"] ?? false)).Where(r => r.Code != mine).ToArray();
         }
         catch (Exception e) when (e is RoomServiceException or InvalidOperationException or FormatException or NullReferenceException)
         {
@@ -216,31 +246,40 @@ public sealed class InternetRooms : IDisposable
     // ---- the one who joins ------------------------------------------------------
 
     /// <param name="address">The room service that knows the code, null for the player's own choice.</param>
-    public IRoute JoinCode(string code, string address = null)
+    /// <param name="password">"" when the player does not know of one. <see cref="Locked"/> tells when the room wants it.</param>
+    public IRoute JoinCode(string code, string password = "", string address = null)
     {
         var route = Begin(false, address ?? _address());
         var link = route.Add(() => WebLink.Offer());
-        _ = Ask(route, link, code, _end.Token);
+        _ = Ask(route, link, code, password, _end.Token);
         return route;
     }
 
-    private async Task Ask(WebRoute route, WebLink link, string code, CancellationToken end)
+    private async Task Ask(WebRoute route, WebLink link, string code, string password, CancellationToken end)
     {
         var service = _service;
         string problem, address = Address;
         try
         {
             string offer = await link.Text ?? throw new InvalidOperationException();
+            offer = RoomPassword.Sign(offer, await Task.Run(() => RoomPassword.KeyOf(password, code), end));
             var ask = await service.Call("ask", new JsonObject { ["code"] = code, ["version"] = _version, ["offer"] = offer }, end);
             for (var until = DateTime.UtcNow.AddSeconds(CodeSeconds); DateTime.UtcNow < until;)
             {
-                await Task.Delay(1000, end);
+                await Task.Delay(1500, end);
                 var result = await service.Call("result", new JsonObject { ["id"] = (string)ask["id"] }, end);
                 if (result["answer"] is not { } answer)
                     continue;
                 string text = (string)answer;
                 Do(end, () =>
                 {
+                    if (text == RoomPassword.Refusal)
+                    {
+                        Locked = new LockedRoom(code, address, password.Length > 0);
+                        Problem = password.Length > 0 ? "Wrong password" : "This room has a password";
+                        route.Fail();
+                        return;
+                    }
                     Problem = "There is no direct way between the two networks";
                     if (!link.Accept(text))
                         route.Fail();
@@ -260,6 +299,7 @@ public sealed class InternetRooms : IDisposable
                 404 => $"There is no room {Pretty(code)} at {RoomAddress.Short(address)}",
                 409 => "The room has a different version of XRCade",
                 429 => "Too many attempts, try again in ten minutes",
+                503 => UsedUp,
                 _ => "The service for room codes cannot be reached",
             };
         }
@@ -311,6 +351,8 @@ public sealed class InternetRooms : IDisposable
         Changed?.Invoke();
     }
 
+    private const string UsedUp = "The room service is used up for today. An invitation still works";
+
     // ---- both -------------------------------------------------------------------
 
     private RoomService ServiceAt(string address) =>
@@ -321,6 +363,7 @@ public sealed class InternetRooms : IDisposable
         _route?.Close();
         Problem = "";
         Address = address;
+        Locked = null;
         _service = ServiceAt(address);
         _end = new CancellationTokenSource();
         WebRoute made = null;

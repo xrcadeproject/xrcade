@@ -127,6 +127,27 @@ void Check(bool ok, string what)
     Check(SpinWait.SpinUntil(() => two.Rooms.All(r => r.Id != room.Id), 6000), "forgotten when it is gone");
 }
 
+// ---- noise suppression ---------------------------------------------------
+{
+    // Three seconds of hiss at -26 dB. The library needs a moment to know it as noise.
+    using var filter = new NoiseFilter();
+    var random = new Random(3);
+    var piece = new float[960];
+    double before = 0, after = 0;
+    for (int i = 0; i < 150; i++)
+    {
+        for (int s = 0; s < piece.Length; s++)
+            piece[s] = (random.NextSingle() - 0.5f) * 0.17f;
+        double level = piece.Sum(v => (double)v * v);
+        filter.Clean(piece);
+        if (i >= 50)
+            (before, after) = (before + level, after + piece.Sum(v => (double)v * v));
+    }
+    double less = 10 * Math.Log10(before / Math.Max(after, 1e-12));
+    Console.WriteLine($"      noise suppression: {less:0} dB less hiss");
+    Check(less > 15, $"hiss is taken out, {less:0} dB");
+}
+
 PictureLineTests.Run(Check);
 if (!args.Contains("--quick"))
     InternetTests.Run(Check);

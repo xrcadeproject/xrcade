@@ -10,16 +10,23 @@ const SEEN_MS = 15_000; // How exactly "seen" is kept. Free plans count every wr
 const ASK_MS = 60_000;
 const TRY_MS = 600_000;
 const MOST_TRIES = 30; // Wrong codes from one address in TRY_MS.
-const MOST_ROOMS = 20; // Open rooms from one address.
+const MOST_ROOMS = 10; // Open rooms from one address.
+const MOST_OPEN = 500; // Open rooms in all.
 const MOST_ASKS = 16; // Waiting guests of one room.
 const LONGEST = 8_000;
 const MOST_LISTED = 100;
 const MOST_CABINETS = 8;
 
+const DAY_MS = 86_400_000;
+const PER_MINUTE = 150; // Requests from one address. Two PCs behind one router need about 80 at most.
+const SHARE = 0.2; // Part of a day's requests that one address may use.
+const COUNT_EVERY = 20; // Requests are counted in memory and written down in groups of this size.
+const MOST_KNOWN = 5_000; // Addresses in memory.
+
 const ready = new WeakMap();
 
-const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const refuse = (error, status) => reply({ error }, status);
+const reply = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+const refuse = (error, status, seconds) => reply({ error }, status, seconds ? { "Retry-After": String(Math.ceil(seconds)) } : {});
 const isText = (value) => typeof value === "string" && value.length > 0 && value.length <= LONGEST;
 
 function digits(count) {
@@ -37,19 +44,68 @@ async function hash(text) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ---- the limits of a day ----------------------------------------------------
+// Whoever runs the service may pay for every request, so it stops by itself long before that. A refused request
+// does not touch the database.
+
+let usage = { day: -1 };
+let minute = { at: -1, counts: new Map() };
+
+function overMinute(now, who) {
+  const at = Math.floor(now / 60_000);
+  if (minute.at !== at || minute.counts.size > MOST_KNOWN) minute = { at, counts: new Map() };
+  const count = (minute.counts.get(who) ?? 0) + 1;
+  minute.counts.set(who, count);
+  return count > PER_MINUTE;
+}
+
+const overDay = (who, perDay) => usage.total >= perDay || (usage.known.get(who) ?? 0) >= perDay * SHARE;
+
+async function count(db, now, who, perDay) {
+  const day = Math.floor(now / DAY_MS);
+  if (usage.day !== day) usage = { day, total: 0, known: new Map(), waiting: new Map(), pending: 0, read: false };
+  if (overDay(who, perDay)) return true;
+  usage.total++;
+  usage.known.set(who, (usage.known.get(who) ?? 0) + 1);
+  usage.waiting.set(who, (usage.waiting.get(who) ?? 0) + 1);
+  usage.pending++;
+  if (usage.read && usage.pending < COUNT_EVERY) return false;
+  // Written down, because the memory is gone whenever the service rests, and there can be several of it.
+  const mine = usage, write = [...mine.waiting, ["", mine.pending]];
+  Object.assign(mine, { waiting: new Map(), pending: 0, read: true });
+  const rows = await db.batch(write.map(([name, n]) => [
+    "INSERT INTO usage (day, who, requests) VALUES (?, ?, ?) ON CONFLICT (day, who) DO UPDATE SET requests = requests + excluded.requests RETURNING who, requests", [day, name, n]]));
+  if (mine.known.size > MOST_KNOWN) mine.known.clear();
+  for (const { rows: [row] } of rows) {
+    if (row.who === "") mine.total = Math.max(mine.total, row.requests);
+    else mine.known.set(row.who, Math.max(mine.known.get(row.who) ?? 0, row.requests));
+  }
+  return overDay(who, perDay);
+}
+
+/** Seconds until a host should ask again. Friends usually come soon after a room was opened. */
+function pause(age, perDay) {
+  const usual = age < 5 * 60_000 ? 2 : age < 30 * 60_000 ? 5 : 10;
+  return usage.total > perDay / 2 ? usual * 2 : usual;
+}
+
+// ---- the rooms --------------------------------------------------------------
+
 async function prepare(db) {
-  await db.query("CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, secret TEXT NOT NULL, version INTEGER NOT NULL, owner TEXT NOT NULL, seen INTEGER NOT NULL)");
+  await db.query("CREATE TABLE IF NOT EXISTS usage (day INTEGER NOT NULL, who TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY (day, who)) WITHOUT ROWID");
+  await db.query("CREATE TABLE IF NOT EXISTS open_rooms (code TEXT PRIMARY KEY, secret TEXT NOT NULL, version INTEGER NOT NULL, owner TEXT NOT NULL, opened INTEGER NOT NULL, seen INTEGER NOT NULL)");
   await db.query("CREATE TABLE IF NOT EXISTS asks (id TEXT PRIMARY KEY, code TEXT NOT NULL, offer TEXT NOT NULL, answer TEXT, taken INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)");
   await db.query("CREATE TABLE IF NOT EXISTS tries (who TEXT NOT NULL, at INTEGER NOT NULL)");
-  await db.query("CREATE TABLE IF NOT EXISTS listed (code TEXT PRIMARY KEY, name TEXT NOT NULL, players INTEGER NOT NULL, cabinets TEXT NOT NULL)");
+  await db.query("CREATE TABLE IF NOT EXISTS shown (code TEXT PRIMARY KEY, name TEXT NOT NULL, players INTEGER NOT NULL, cabinets TEXT NOT NULL, locked INTEGER NOT NULL)");
   await db.query("CREATE INDEX IF NOT EXISTS asks_code ON asks (code)");
 }
 
 const clean = (db, now) => db.batch([
-  ["DELETE FROM rooms WHERE seen < ?", [now - ROOM_MS]],
+  ["DELETE FROM open_rooms WHERE seen < ?", [now - ROOM_MS]],
   ["DELETE FROM asks WHERE at < ?", [now - ASK_MS]],
-  ["DELETE FROM listed WHERE code NOT IN (SELECT code FROM rooms)"],
+  ["DELETE FROM shown WHERE code NOT IN (SELECT code FROM open_rooms)"],
   ["DELETE FROM tries WHERE at < ?", [now - TRY_MS]],
+  ["DELETE FROM usage WHERE day < ?", [Math.floor(now / DAY_MS)]],
 ]);
 
 // Shown to strangers: one line, no control characters or marks that turn the direction of the text.
@@ -59,12 +115,13 @@ const actions = {
   async open(db, body, now, who) {
     if (!Number.isInteger(body.version)) return refuse("bad request", 400);
     await clean(db, now);
-    const [mine] = await db.query("SELECT COUNT(*) AS n FROM rooms WHERE owner = ?", [who]);
-    if (mine.n >= MOST_ROOMS) return refuse("too many rooms", 429);
+    const [open] = await db.query("SELECT COUNT(*) AS n, COALESCE(SUM(owner = ?), 0) AS mine FROM open_rooms", [who]);
+    if (open.mine >= MOST_ROOMS) return refuse("too many rooms", 429, 60);
+    if (open.n >= MOST_OPEN) return refuse("full", 503, 300);
     for (let i = 0; i < 5; i++) {
       const code = digits(8), key = secret();
-      const made = await db.query("INSERT INTO rooms (code, secret, version, owner, seen) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING code",
-        [code, await hash(key), body.version, who, now]);
+      const made = await db.query("INSERT INTO open_rooms (code, secret, version, owner, opened, seen) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING code",
+        [code, await hash(key), body.version, who, now, now]);
       if (made.length) return reply({ code, key });
     }
     return refuse("no free code", 503);
@@ -73,33 +130,33 @@ const actions = {
   // Rooms whose hosts want them to be found.
   async list(db, body, now) {
     if (!Number.isInteger(body.version)) return refuse("bad request", 400);
-    const rooms = await db.query("SELECT listed.code, name, players, cabinets FROM listed JOIN rooms ON rooms.code = listed.code WHERE version = ? AND seen >= ? ORDER BY players DESC, seen DESC LIMIT ?",
+    const rooms = await db.query("SELECT shown.code, name, players, cabinets, locked FROM shown JOIN open_rooms ON open_rooms.code = shown.code WHERE version = ? AND seen >= ? ORDER BY players DESC, seen DESC LIMIT ?",
       [body.version, now - ROOM_MS, MOST_LISTED]);
-    return reply({ rooms: rooms.map((room) => ({ ...room, cabinets: JSON.parse(room.cabinets) })) });
+    return reply({ rooms: rooms.map((room) => ({ ...room, cabinets: JSON.parse(room.cabinets), locked: room.locked === 1 })) });
   },
 
   // The host asks for guests who wait. "listed" says how the room shows in the list, null takes it out.
-  async wait(db, body, now) {
-    const [room] = await db.query("SELECT seen FROM rooms WHERE code = ? AND secret = ? AND seen >= ?", [body.code, await hash(body.key), now - ROOM_MS]);
+  async wait(db, body, now, who, perDay) {
+    const [room] = await db.query("SELECT opened, seen FROM open_rooms WHERE code = ? AND secret = ? AND seen >= ?", [body.code, await hash(body.key), now - ROOM_MS]);
     if (!room) return refuse("no such room", 404);
-    if (now - room.seen > SEEN_MS) await db.query("UPDATE rooms SET seen = ? WHERE code = ?", [now, body.code]);
+    if (now - room.seen > SEEN_MS) await db.query("UPDATE open_rooms SET seen = ? WHERE code = ?", [now, body.code]);
     if (body.listed && typeof body.listed === "object") {
-      const { name, players, cabinets } = body.listed;
+      const { name, players, cabinets, locked } = body.listed;
       const shown = Array.isArray(cabinets) ? cabinets.slice(0, MOST_CABINETS).map((c) => line(c, 40)).filter(Boolean) : [];
-      await db.query("INSERT INTO listed (code, name, players, cabinets) VALUES (?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET name = excluded.name, players = excluded.players, cabinets = excluded.cabinets WHERE name <> excluded.name OR players <> excluded.players OR cabinets <> excluded.cabinets",
-        [body.code, line(name, 24) || "Player", Number.isInteger(players) ? Math.min(Math.max(players, 1), 8) : 1, JSON.stringify(shown)]);
+      await db.query("INSERT INTO shown (code, name, players, cabinets, locked) VALUES (?, ?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET name = excluded.name, players = excluded.players, cabinets = excluded.cabinets, locked = excluded.locked WHERE name <> excluded.name OR players <> excluded.players OR cabinets <> excluded.cabinets OR locked <> excluded.locked",
+        [body.code, line(name, 24) || "Player", Number.isInteger(players) ? Math.min(Math.max(players, 1), 8) : 1, JSON.stringify(shown), locked ? 1 : 0]);
     } else if (body.listed === null) {
-      await db.query("DELETE FROM listed WHERE code = ?", [body.code]);
+      await db.query("DELETE FROM shown WHERE code = ?", [body.code]);
     }
     const asks = await db.query("UPDATE asks SET taken = 1 WHERE code = ? AND taken = 0 AND at >= ? RETURNING id, offer", [body.code, now - ASK_MS]);
-    return reply({ asks });
+    return reply({ asks, pause: pause(now - room.opened, perDay) });
   },
 
   async ask(db, body, now, who) {
     if (!isText(body.offer) || !Number.isInteger(body.version)) return refuse("bad request", 400);
     const [tries] = await db.query("SELECT COUNT(*) AS n FROM tries WHERE who = ? AND at >= ?", [who, now - TRY_MS]);
-    if (tries.n >= MOST_TRIES) return refuse("too many tries", 429);
-    const [room] = await db.query("SELECT version FROM rooms WHERE code = ? AND seen >= ?", [body.code, now - ROOM_MS]);
+    if (tries.n >= MOST_TRIES) return refuse("too many tries", 429, 600);
+    const [room] = await db.query("SELECT version FROM open_rooms WHERE code = ? AND seen >= ?", [body.code, now - ROOM_MS]);
     if (!room) {
       await db.query("INSERT INTO tries (who, at) VALUES (?, ?)", [who, now]);
       return refuse("no such room", 404);
@@ -114,7 +171,7 @@ const actions = {
 
   async answer(db, body) {
     if (!isText(body.answer) || !isText(body.id)) return refuse("bad request", 400);
-    const [room] = await db.query("SELECT code FROM rooms WHERE code = ? AND secret = ?", [body.code, await hash(body.key)]);
+    const [room] = await db.query("SELECT code FROM open_rooms WHERE code = ? AND secret = ?", [body.code, await hash(body.key)]);
     if (!room) return refuse("no such room", 404);
     await db.query("UPDATE asks SET answer = ? WHERE id = ? AND code = ?", [body.answer, body.id, body.code]);
     return reply({});
@@ -130,17 +187,24 @@ const actions = {
   },
 
   async close(db, body) {
-    const gone = await db.query("DELETE FROM rooms WHERE code = ? AND secret = ? RETURNING code", [body.code, await hash(body.key)]);
-    if (gone.length) await db.batch([["DELETE FROM asks WHERE code = ?", [body.code]], ["DELETE FROM listed WHERE code = ?", [body.code]]]);
+    const gone = await db.query("DELETE FROM open_rooms WHERE code = ? AND secret = ? RETURNING code", [body.code, await hash(body.key)]);
+    if (gone.length) await db.batch([["DELETE FROM asks WHERE code = ?", [body.code]], ["DELETE FROM shown WHERE code = ?", [body.code]]]);
     return reply({});
   },
 };
 
-/** Answers a request to /api/. "address" is that of the sender, as far as it can be trusted. */
-export async function handle(request, store, address) {
+/**
+ * Answers a request to /api/. "address" is that of the sender, as far as it can be trusted. After "perDay" requests
+ * the service rests until midnight UTC; 0 or nothing means no limit.
+ */
+export async function handle(request, store, address, perDay) {
   const action = new URL(request.url).pathname.match(/^\/api\/([a-z]+)$/)?.[1];
   if (!action || !Object.hasOwn(actions, action)) return refuse("not found", 404);
   if (request.method !== "POST") return refuse("POST only", 405);
+  const now = Date.now();
+  // Addresses are only compared, so a hash that changes every day is enough.
+  const who = await hash(`${Math.floor(now / DAY_MS)} ${address}`);
+  if (overMinute(now, who)) return refuse("slow down", 429, 60);
   const text = await request.text();
   if (text.length > LONGEST + 1_000) return refuse("too long", 413);
   let body;
@@ -160,8 +224,7 @@ export async function handle(request, store, address) {
     ready.delete(store);
     throw error;
   }
-  const now = Date.now();
-  // Addresses are only compared, so a hash that changes every day is enough.
-  const who = await hash(`${Math.floor(now / 86_400_000)} ${address}`);
-  return actions[action](store, body, now, who);
+  const most = perDay > 0 ? perDay : Infinity;
+  if (most < Infinity && await count(store, now, who, most)) return refuse("used up", 503, (DAY_MS - now % DAY_MS) / 1000);
+  return actions[action](store, body, now, who, most);
 }

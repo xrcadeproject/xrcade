@@ -294,7 +294,9 @@ public static class Icons
     public const string Graphics = "\U000F0E0C";         // palette-outline
     public const string Help = "\U000F0625";             // help-circle-outline
     public const string Lock = "\U000F0341";             // lock-outline
-    public const string LockOpen = "\U000F0FC7";         // lock-open-variant-outline
+    public const string LockOpen = "\U000F0340";         // lock-open-outline
+    public const string Microphone = "\U000F036C";       // microphone
+    public const string MicrophoneOff = "\U000F036D";    // microphone-off
     public const string Minus = "\U000F0374";            // minus
     public const string People = "\U000F0B58";           // account-group-outline
     public const string Move = "\U000F01BE";             // cursor-move

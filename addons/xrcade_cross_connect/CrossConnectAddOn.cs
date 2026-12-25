@@ -80,7 +80,8 @@ public partial class CrossConnectAddOn : Node
     {
         if (_status == null || !IsInstanceValid(_status))
             return;
-        string text = _link == null ? "Off" : !_room.IsShared && !_link.Running ? "No other player in the room"
+        _status.Visible = _link != null;
+        string text = _link == null ? "" : !_room.IsShared && !_link.Running ? "No other player in the room"
             : !_link.Running ? "Waiting for the MaiDXR game" : _link.State.Length == 0 ? "Game starting" : _link.State;
         if (text != _shown)
             _status.Text = _shown = text;

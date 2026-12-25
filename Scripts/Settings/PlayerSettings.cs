@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Xrcade.Avatars;
 
@@ -84,12 +85,12 @@ public partial class PlayerSettings : Node, ISettingsPage
     };
     public static readonly FloatSetting HapticStrength = new()
     {
-        Path = "player.haptic_strength", Label = "Vibration strength", Unit = "x", Format = "0.00",
+        Path = "player.haptic_strength", Label = "Vibration strength", Percent = true,
         Min = 0f, Max = 2f, Step = 0.05f, Default = 1f, Enabled = () => HapticsOn.Value,
     };
     public static readonly FloatSetting HapticDuration = new()
     {
-        Path = "player.haptic_duration", Label = "Vibration length", Unit = "x", Format = "0.00",
+        Path = "player.haptic_duration", Label = "Vibration length", Percent = true,
         Min = 0.25f, Max = 4f, Step = 0.25f, Default = 1f, Enabled = () => HapticsOn.Value,
     };
     public static readonly ChoiceSetting PhysicsRate = new()
@@ -120,17 +121,26 @@ public partial class PlayerSettings : Node, ISettingsPage
     };
 
     public string SettingsTitle => "Player";
-    public int SettingsOrder => 0;
+    public int SettingsOrder => -4;
+    public bool SettingsResetByTab => true;
     public string SettingsSection => "player";
     public string SettingsIcon => UI.Icons.Account;
 
-    public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
+    public IEnumerable<SettingDef> GetSettings()
     {
-        new TabBreak("Movement"), HeightOffset, MoveSpeed, MoveWithLeft, StickDeadZone, SmoothTurn, SnapTurn, TurnSpeed,
-        new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, SolidHands, PhysicsRate,
-        new TabBreak("Vibration"), HapticsOn, HapticStrength, HapticDuration,
-        new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold,
-    };
+        var none = System.Array.Empty<SettingDef>();
+        var avatar = AvatarPage.Instance;
+        return new SettingDef[] { new TabBreak("Avatar") }.Concat(avatar?.Profile ?? new SettingDef[] { Play.PlayRoom.PlayerName })
+            .Concat(avatar == null ? none : avatar.Colours.Prepend(new TabBreak("Colours")))
+            .Concat(new SettingDef[] { new TabBreak("Body") }).Concat(avatar?.Body ?? none).Append(HeightOffset)
+            .Concat(new SettingDef[]
+            {
+                new TabBreak("Movement"), MoveSpeed, MoveWithLeft, StickDeadZone, SmoothTurn, SnapTurn, TurnSpeed,
+                new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, SolidHands, PhysicsRate,
+                new HeaderSetting("Vibration"), HapticsOn, HapticStrength, HapticDuration,
+                new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold,
+            });
+    }
 
     private readonly List<(Node3D ball, Transform3D rest, bool left)> _balls = new();
     private XRPlayerBody _body;

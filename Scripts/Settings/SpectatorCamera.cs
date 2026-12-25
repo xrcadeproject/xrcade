@@ -68,7 +68,7 @@ public partial class SpectatorCamera : Node, ISettingsPage
 
     public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
     {
-        Mode, FollowSpeed, Fov, HeightOffset, FpsLimit,
+        Mode, DesktopMenu.ButtonOn, FollowSpeed, Fov, HeightOffset, FpsLimit,
         new ActionSetting
         {
             Label = "Third person position", ButtonText = "Place camera here", DoneText = "Camera placed",
@@ -82,6 +82,8 @@ public partial class SpectatorCamera : Node, ISettingsPage
     private bool _snap = true;
 
     public Camera3D Camera => _camera;
+    /// <summary>The spectator's own window, null while it has none.</summary>
+    public Window Window => _window;
 
     /// <summary>The active instance. A second copy (e.g. one in the cabinet and one in the main
     /// scene) stays inactive, so the rig can be instanced in more than one place.</summary>

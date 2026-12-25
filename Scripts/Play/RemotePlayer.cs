@@ -12,7 +12,7 @@ public partial class RemotePlayer : Node3D
 {
     /// <summary>Movement is shown this much later, so that it stays smooth when packets come unevenly.</summary>
     private const double DelaySeconds = 0.1;
-    private const float VoiceReserveSeconds = 0.06f, NameHeight = 0.24f, SpeakingLevel = 0.01f, JumpDistance = 1f;
+    private const float VoiceReserveSeconds = 0.06f, NameHeight = 0.24f, IconAboveName = 0.045f, SpeakingLevel = 0.01f, JumpDistance = 1f;
     private const float NameAboveModel = 0.12f, MouthPerLevel = 5f;
     private static readonly Color[] Accents =
     {
@@ -37,7 +37,7 @@ public partial class RemotePlayer : Node3D
     private StandardMaterial3D _handMaterial;
     private AvatarModel _model;
     private string _modelHash = "";
-    private Label3D _name;
+    private Label3D _name, _state;
     private AudioStreamPlayer3D _speaker;
     private double _time, _voiceUntil;
     private uint _number;
@@ -99,7 +99,13 @@ public partial class RemotePlayer : Node3D
         {
             TopLevel = true, Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, PixelSize = 0.0011f, FontSize = 56, OutlineSize = 14,
         });
-        AddChild(_speaker = new AudioStreamPlayer3D { TopLevel = true, UnitSize = 2.5f, MaxDistance = 25, AttenuationFilterCutoffHz = 20500 });
+        // Beside the name: whether the player can be heard.
+        AddChild(_state = new Label3D
+        {
+            TopLevel = true, Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, PixelSize = 0.0011f, FontSize = 56, OutlineSize = 14, Font = UI.VrTheme.IconFont,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        });
+        AddChild(_speaker = new AudioStreamPlayer3D { TopLevel = true, UnitSize = 2.5f, MaxDistance = VoiceChat.Range.Value, AttenuationFilterCutoffHz = 20500 });
         Voice = new VoiceDecoder(new SoundOut(_speaker, VoiceReserveSeconds));
         if (AvatarShare.Instance is { } share)
         {
@@ -182,7 +188,8 @@ public partial class RemotePlayer : Node3D
     public override void _Process(double delta)
     {
         _time += delta;
-        _speaker.VolumeDb = Mathf.LinearToDb(PlayRoom.VoiceVolume.Value);
+        _speaker.VolumeDb = Mathf.LinearToDb(VoiceChat.Volume.Value * _player.Volume);
+        _speaker.MaxDistance = VoiceChat.Range.Value;
         var look = _player.Look ?? _plain;
         if (look != _body.Look)
         {
@@ -230,6 +237,9 @@ public partial class RemotePlayer : Node3D
         _name.Text = _player.Name;
         _name.Modulate = speaks ? new Color(0.45f, 1, 0.55f) : Colors.White;
         _name.GlobalPosition = _model != null ? _model.HeadPosition + Vector3.Up * (_model.AboveEyes + NameAboveModel) : _body.HeadPosition + Vector3.Up * NameHeight;
+        _state.Text = _player.Muted || !_player.HasMicrophone ? UI.Icons.MicrophoneOff : speaks ? UI.Icons.Microphone : "";
+        _state.Modulate = _name.Modulate;
+        _state.GlobalPosition = _name.GlobalPosition + Vector3.Up * IconAboveName;
         _speaker.GlobalPosition = eyes.Origin;
         Visible = true;
 

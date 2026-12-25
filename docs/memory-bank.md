@@ -107,7 +107,7 @@ Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/g
 | Frame time | About 355 fps at headset size with both cabinets and glow on an RTX 4070, see [performance.md](performance.md) |
 | On-screen keyboard | Automatic test and pictures |
 | Player cards | Automatic test with a test game that reads the file while the key is down. Not with a real game, not in a headset |
-| Playing together | See [below](#playing-together-where-it-stands-2026-12-24) |
+| Playing together | See [below](#playing-together-where-it-stands-2026-12-25) |
 | VRM avatars | Loading takes 12 to 200 ms in the background, the longest frame meanwhile was 20 ms. The own avatar costs about 0.25 ms per frame (desktop 1600 x 1200, RTX 4070, a detailed avatar). Automatic test and pictures with seven real VRM 0.x files and generated ones of 0.x and 1.0. Sending between two XRCades on one PC, also through a room service. Not in a headset, not with a real file of VRM 1.0, not between two PCs |
 | Exported build | Starts, loads both cabinets, finds a room in the online list and joins it: two copies on one PC |
 | Browser for avatars, cabinets and rooms | Automatic test with a list on the PC. The official list is read from the main branch of the repository |
@@ -201,11 +201,14 @@ Each of these cost time once.
 - No names of real games, no passwords, no paths of a private PC.
 - Change the date at the top.
 
-## Playing together: where it stands (2026-12-24)
+## Playing together: where it stands (2026-12-25)
 
 | Part | State |
 |---|---|
 | Room, avatars, voice in the local network | Automatic test, two XRCades on one PC |
+| Room password | Automatic test: missing, wrong, right, changed; two XRCades on one PC |
+| Microphone: device, noise suppression, button, icon in view | Hiss 18 dB lower in a test. Menu tested. Not with a real microphone or headset |
+| Settings on the PC screen (F8) | Automatic test in the main window, the spectator's window and a window of its own. Not with a headset |
 | MaiDXR shared by one PC (PyroWave) | Real game on one PC. Not with two PCs |
 | Rooms over the internet: code, invitation, list | Automatic test, two XRCades on one PC with the service on the same PC. The list and the code also with the real service. Not between two PCs |
 | Cabinets and screens of players with their own game | Automatic test, two XRCades on one PC. Not between two PCs |
@@ -215,6 +218,8 @@ Each of these cost time once.
 
 **Decisions**
 
+- **The password is proved to the host, not to the room service.** The guest signs its connection offer with a key from password and code. The service needs no change for it and learns nothing. A stolen offer can still be tried against passwords offline, so a six-digit one only protects while the room is open.
+- **The room service limits itself.** Whoever runs it must not pay for strangers. It counts in memory, writes groups of 20, and tells hosts how often to ask. Refused requests still count at Cloudflare, only a rule in front of the Worker avoids that.
 - **Two ways for MaiDXR.** One shared game is right for a LAN. Over the internet a touch would arrive too late, so both PCs run the game and exchange judgements.
 - **Two different things.** In-store connect links different cabinets of any game and is part of XRCade. Mai cross connect splits one MaiDXR cabinet over two PCs and has its own repository.
 - **One link per cabinet.** Both would otherwise go into the same MaiDXR game. An add-on claims its cabinet (`InStoreConnect.Claim`), and mai cross connect is off by default. Other cabinets in the room stay linked.

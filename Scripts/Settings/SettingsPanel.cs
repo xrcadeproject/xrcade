@@ -26,6 +26,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
 
     private const int NavWidth = 284;
     private const int NavInset = 12;
+    private const int SideIconWidth = 46;
     private const int PageInset = 32;
     private const int HeaderHeight = 100;
     private const int RowPadding = 9;
@@ -42,8 +43,8 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     /// <summary>For pages whose rows changed.</summary>
     public static void RequestRebuild() => RebuildRequested?.Invoke();
 
-    private sealed record Page(string Title, string Section, string[] MoreSections, Button Nav, Label NavIcon, Control Root, Segmented Tabs, List<Tab> Content);
-    private sealed record Tab(string Id, string Title, ScrollContainer Scroll);
+    private sealed record Page(string Title, string Section, string[] MoreSections, Button Nav, Label NavIcon, Control Root, Segmented Tabs, List<Tab> Content, bool ResetByTab);
+    private sealed record Tab(string Id, string Title, ScrollContainer Scroll, string[] Paths);
 
     private readonly List<Page> _pages = new();
     private readonly List<(string path, Action refresh)> _refreshers = new();
@@ -60,7 +61,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     private Label _title;
     private Button _reset;
     private Label _message;
-    private Button _lock, _unlock;
+    private Button _lock, _unlock, _microphone;
     private ulong _messageNumber;
     private Control _overlay;
     private ColorRect _scrim;
@@ -156,21 +157,28 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         var area = VBox(0);
         area.AddChild(new ColorRect { Color = VrTheme.Border, CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Pass });
         var line = HBox(4);
-        _lock = MakeButton(Icons.Lock + "  Lock", () => PlayerSettings.Locked.Value = true);
+        _lock = MakeButton("", () => PlayerSettings.Locked.Value = true);
         _lock.AccessibilityName = "Turn play lock on";
-        _unlock = MakeButton(Icons.LockOpen + "  Unlock", () => PlayerSettings.Locked.Value = false, VrTheme.AccentButton);
+        AddCentred(_lock, Icons.Lock, "Lock", VrTheme.Text);
+        _unlock = MakeButton("", () => PlayerSettings.Locked.Value = false, VrTheme.AccentButton);
         _unlock.AccessibilityName = "Turn play lock off";
+        AddCentred(_unlock, Icons.LockOpen, "Unlock", VrTheme.OnAccent);
         foreach (var button in new[] { _lock, _unlock })
         {
             button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             button.CustomMinimumSize = new Vector2(0, ControlHeight + 12);
             line.AddChild(button);
         }
+        _microphone = IconButton(Icons.Microphone, "Microphone", () => Play.VoiceChat.MicrophoneOn.Value = !Play.VoiceChat.MicrophoneOn.Value, "");
+        _microphone.CustomMinimumSize = new Vector2(ControlHeight, ControlHeight + 12);
+        line.AddChild(_microphone);
         Button help = null;
         help = IconButton(Icons.Help, "Help for play lock", () => ShowHelp(help, PlayerSettings.Locked.Hint));
         help.TooltipText = "Help";
         help.AddThemeColorOverride("font_color", VrTheme.TextDim);
         help.AddThemeFontSizeOverride("font_size", 28);
+        Tighten(help);
+        Tighten(_microphone);
         help.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         line.AddChild(help);
         area.AddChild(Inset(line, NavInset, 16, NavInset, 20));
@@ -178,10 +186,42 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         return area;
     }
 
+    /// <summary>Less room beside the icon, so that the longest text of the lock button keeps its distance.</summary>
+    private void Tighten(Button button)
+    {
+        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+        {
+            var box = (StyleBox)GetThemeStylebox(state, button.ThemeTypeVariation.IsEmpty ? "Button" : button.ThemeTypeVariation).Duplicate();
+            box.ContentMarginLeft = box.ContentMarginRight = 4;
+            button.AddThemeStyleboxOverride(state, box);
+        }
+        button.CustomMinimumSize = new Vector2(SideIconWidth, button.CustomMinimumSize.Y);
+    }
+
     private void ShowLock()
     {
         _unlock.Visible = PlayerSettings.Locked.Value;
         _lock.Visible = !_unlock.Visible;
+        bool on = Play.VoiceChat.MicrophoneOn.Value;
+        _microphone.Text = on ? Icons.Microphone : Icons.MicrophoneOff;
+        _microphone.AccessibilityName = _microphone.TooltipText = on ? "Turn microphone off" : "Turn microphone on";
+        _microphone.AddThemeColorOverride("font_color", on ? VrTheme.Text : VrTheme.TextDim);
+    }
+
+    /// <summary>Icon and text as one group in the middle of a button. In one string the icon would sit on the line of the text.</summary>
+    private static void AddCentred(Button button, string icon, string text, Color colour)
+    {
+        var line = HBox(10);
+        line.MouseFilter = MouseFilterEnum.Ignore;
+        line.Alignment = BoxContainer.AlignmentMode.Center;
+        line.SetAnchorsPreset(LayoutPreset.FullRect);
+        var picture = VrTheme.Icon(icon, 30, colour);
+        var name = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
+        name.AddThemeColorOverride("font_color", colour);
+        name.SizeFlagsVertical = picture.SizeFlagsVertical = SizeFlags.Fill;
+        line.AddChild(picture);
+        line.AddChild(name);
+        button.AddChild(line);
     }
 
     private Control BuildNavigation()
@@ -323,7 +363,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
                 continue;
             _lastTab[page.Title] = id;
             _title.Text = page.Title;
-            _reset.Visible = page.Section.Length > 0;
+            _reset.Visible = page.ResetByTab ? page.Content[index].Paths.Length > 0 : page.Section.Length > 0;
             page.Tabs?.Select(index);
             for (int i = 0; i < page.Content.Count; i++)
                 page.Content[i].Scroll.Visible = i == index;
@@ -476,7 +516,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             var scroll = Scroll(list);
             scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
             root.AddChild(scroll);
-            content.Add(new Tab(id, title, scroll));
+            content.Add(new Tab(id, title, scroll, rows.Select(r => r.Path).Where(path => path.Length > 0).ToArray()));
             FillList(list, rows);
         }
         if (strip != null)
@@ -506,7 +546,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         nav.Pressed += () => Select(_lastTab.TryGetValue(page.SettingsTitle, out string last) && content.Exists(t => t.Id == last) ? last : first, true);
         _nav.AddChild(nav);
 
-        _pages.Add(new Page(page.SettingsTitle, page.SettingsSection ?? "", page.SettingsMoreSections, nav, icon, root, strip, content));
+        _pages.Add(new Page(page.SettingsTitle, page.SettingsSection ?? "", page.SettingsMoreSections, nav, icon, root, strip, content, page.SettingsResetByTab));
     }
 
     private void FillList(VBoxContainer list, List<SettingDef> rows)
@@ -555,6 +595,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
                 ChoiceSetting { Swatches: not null } c => SwatchRow(c),
                 ChoiceSetting c => ChoiceRow(c),
                 TextSetting t => TextRow(t),
+                ListSetting l => ListRow(l),
                 ActionSetting a => ActionRow(a),
                 CustomSetting x => x.Build?.Invoke(),
                 _ => null,
@@ -877,6 +918,21 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         return button;
     }
 
+    private Control ListRow(ListSetting l)
+    {
+        var (row, c) = Row(l, 580);
+        var open = Picker(() =>
+        {
+            var dialog = OpenDialog(l.Label, "", 880);
+            AddDialogList(dialog, l.Options().Prepend("").Select(value => (value.Length > 0 ? value : l.EmptyText, "", value == l.Value, (Action)(() => l.Value = value))));
+            AddDialogButton(DialogButtons(dialog), "Cancel", null);
+        });
+        open.AccessibilityName = l.Label;
+        c.AddChild(open);
+        OnRefresh(l.Path, () => open.TooltipText = open.Text = l.Value.Length > 0 ? l.Value : l.EmptyText);
+        return row;
+    }
+
     private Control TextRow(TextSetting t)
     {
         var (row, c) = Row(t, 580);
@@ -904,8 +960,8 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         return row;
     }
 
-    /// <summary>A text field with keys below it. Nothing is saved before "Done" or Enter.</summary>
-    private void ShowKeyboard(TextSetting t)
+    /// <summary>A text field with keys below it. Nothing is saved before its button or Enter.</summary>
+    public void ShowKeyboard(TextSetting t)
     {
         var dialog = OpenDialog(t.Label, "", t.DigitsOnly ? 620 : 1100);
         var edit = new LineEdit
@@ -921,7 +977,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         dialog.AddChild(edit);
         var problem = new Label { ThemeTypeVariation = VrTheme.Hint, Visible = t.Problem != null };
         dialog.AddChild(problem);
-        dialog.AddChild(new OnScreenKeyboard(edit, t.DigitsOnly, ControlHeight + 8));
+        dialog.AddChild(new OnScreenKeyboard(edit, t.DigitsOnly, ControlHeight + 8, t.Pasted));
 
         void Save()
         {
@@ -939,7 +995,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
         }
         AddDialogButton(row, "Cancel", null);
-        done = MakeButton("Done", Save, VrTheme.AccentButton);
+        done = MakeButton(t.DoneText, Save, VrTheme.AccentButton);
         done.CustomMinimumSize = new Vector2(148, ControlHeight + 4);
         row.AddChild(done);
 
@@ -1019,7 +1075,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         return list;
     }
 
-    private void CloseDialog()
+    public void CloseDialog()
     {
         _keyPicked = null;
         _typing = null;
@@ -1109,6 +1165,17 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         var page = _pages.Find(p => p.Content.Exists(t => t.Id == _currentId));
         if (page == null || page.Section.Length == 0)
             return;
+        if (page.ResetByTab)
+        {
+            var tab = CurrentTab;
+            Ask($"Reset {tab.Title}?", "All settings of this tab go back to their defaults.", "Reset", true, () =>
+            {
+                foreach (string path in tab.Paths)
+                    Config.Remove(path);
+                ShowMessage("Defaults restored");
+            });
+            return;
+        }
         string[] all = page.Content.Select(t => t.Title).ToArray();
         string scope = all.Length > 1 ? $"All settings under {string.Join(", ", all[..^1])} and {all[^1]} go back to their defaults."
             : "All settings on this page go back to their defaults.";
@@ -1194,76 +1261,6 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
                 ShowMessage(t.PickedText);
             }))));
         AddDialogButton(DialogButtons(dialog), "Cancel", null);
-    }
-
-    /// <summary>Asks for a number of a fixed length. The number keys of the PC keyboard work too.</summary>
-    public void ShowNumberPad(string title, int length, string button, Action<string> done)
-    {
-        const int keyWidth = 116, gap = 8;
-        string typed = "";
-        var dialog = OpenDialog(title, "", 420);
-        var shown = new Label { ThemeTypeVariation = VrTheme.Title, HorizontalAlignment = HorizontalAlignment.Center };
-        dialog.AddChild(shown);
-        var grid = Grid(3, gap, gap);
-        grid.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-        dialog.AddChild(grid);
-        Button go = null;
-
-        void Show()
-        {
-            string all = typed.PadRight(length, '\u2013');
-            shown.Text = $"{all[..(length / 2)]} {all[(length / 2)..]}";
-            go.Disabled = typed.Length < length;
-        }
-        void Type(string digit)
-        {
-            if (typed.Length < length)
-                typed += digit;
-            Show();
-        }
-        void Back()
-        {
-            if (typed.Length > 0)
-                typed = typed[..^1];
-            Show();
-        }
-        void Go()
-        {
-            CloseDialog();
-            done(typed);
-        }
-
-        foreach (string key in new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", Icons.Backspace })
-        {
-            if (key.Length == 0)
-            {
-                grid.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
-                continue;
-            }
-            bool back = key == Icons.Backspace;
-            var b = MakeButton(key, back ? Back : () => Type(key), VrTheme.OptionButton);
-            b.CustomMinimumSize = new Vector2(keyWidth, ControlHeight + 4);
-            if (back)
-                b.TooltipText = b.AccessibilityName = "Delete the last digit";
-            grid.AddChild(b);
-        }
-        var row = DialogButtons(dialog);
-        AddDialogButton(row, "Cancel", null);
-        go = MakeButton(button, Go, VrTheme.AccentButton);
-        go.CustomMinimumSize = new Vector2(148, ControlHeight + 4);
-        row.AddChild(go);
-        Show();
-        _keyPicked = key =>
-        {
-            if (key is >= VirtualKeyCode.VK_0 and <= VirtualKeyCode.VK_9)
-                Type(((int)key - (int)VirtualKeyCode.VK_0).ToString());
-            else if (key is >= VirtualKeyCode.NUMPAD0 and <= VirtualKeyCode.NUMPAD9)
-                Type(((int)key - (int)VirtualKeyCode.NUMPAD0).ToString());
-            else if (key == VirtualKeyCode.BACK)
-                Back();
-            else if (key == VirtualKeyCode.RETURN && typed.Length == length)
-                Go();
-        };
     }
 
     private static GridContainer Grid(int columns, int gapX, int gapY)

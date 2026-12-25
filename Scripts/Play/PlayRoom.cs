@@ -12,7 +12,7 @@ namespace Xrcade.Play;
 /// <summary>What a message between two XRCades is about.</summary>
 public enum Topic : byte
 {
-    /// <summary>Name of a player, then the avatar if the player has chosen one.</summary>
+    /// <summary>Name of a player, whether the microphone is on, then the avatar if the player has chosen one.</summary>
     Hello = 1,
     /// <summary>Addresses of all players, from the one who opened the room.</summary>
     Addresses,
@@ -58,6 +58,10 @@ public sealed class Player
     public IPAddress Address { get; internal set; }
     /// <summary>This player's voice stays silent here.</summary>
     public bool Muted { get; set; }
+    /// <summary>How loud this player's voice is here, 1 as it comes.</summary>
+    public float Volume { get; set; } = 1;
+    /// <summary>The player's microphone is on.</summary>
+    public bool HasMicrophone { get; internal set; }
     /// <summary>The avatar, null when the player has not chosen one.</summary>
     public AvatarLook Look { get; internal set; }
     /// <summary>The player has introduced itself.</summary>
@@ -73,14 +77,14 @@ public sealed class Player
 public partial class PlayRoom : Node, ISettingsPage
 {
     /// <summary>Goes up when messages change. Different ones cannot play together.</summary>
-    public const int Protocol = 3;
+    public const int Protocol = 4;
 
     public static PlayRoom Instance { get; private set; }
 
     public static readonly BoolSetting LocalOn = new()
     {
         Path = "play.local", Label = "Play together on this network", Default = true,
-        Hint = "Joins other XRCades on the same network by itself.",
+        Hint = "Joins other XRCades on the same network by itself, without a password.",
     };
     /// <summary>Introduces PCs that share a room code. Players can run their own, see server/rooms.</summary>
     private const string UsualService = "https://xrcade-rooms.x12.uk";
@@ -98,41 +102,45 @@ public partial class PlayRoom : Node, ISettingsPage
         Path = "play.name", Label = "Your name", Placeholder = "Player",
     };
 
-    public static readonly BoolSetting MicrophoneOn = new()
+    private enum PasswordKind { Random, Own, None }
+    public static readonly ChoiceSetting PasswordOf = new()
     {
-        Path = "play.microphone", Label = "Microphone", Default = false,
+        Path = "play.room_password", Label = "Room password", Options = new[] { "Random", "My own", "None" }, Default = (int)PasswordKind.Random,
+        Hint = "For rooms you open for friends. Random: six new digits for every room. You can change it while the room is open.",
     };
-    public static readonly FloatSetting VoiceVolume = new()
+    public static readonly TextSetting OwnPassword = new()
     {
-        Path = "play.voice_volume", Label = "Voices", Unit = "x", Format = "0.0", Min = 0, Max = 3, Step = 0.1f, Default = 1, MinText = "Off",
+        Path = "play.my_password", Label = "My password", MaxLength = RoomPassword.Longest, Enabled = () => PasswordOf.Value == (int)PasswordKind.Own,
+        Problem = text => text.Length == 0 ? "" : RoomPassword.ProblemOf(RoomPassword.Clean(text)),
     };
+
     public static readonly FloatSetting GameVolume = new()
     {
-        Path = "play.game_volume", Label = "Game on another PC", Unit = "x", Format = "0.0", Min = 0, Max = 2, Step = 0.1f, Default = 1, MinText = "Off",
+        Path = "play.game_volume", Label = "Game volume", Percent = true, Min = 0, Max = 2, Step = 0.1f, Default = 1, MinText = "Off",
         Hint = "Volume of a game that runs on another PC. Turn it off when that PC stands in the same room.",
     };
     public static readonly ChoiceSetting PictureBandwidth = new()
     {
-        Path = "play.picture_bandwidth", Label = "Picture quality for others",
+        Path = "play.picture_bandwidth", Label = "Network speed for the picture",
         Options = new[] { "100 Mbit/s", "200 Mbit/s", "400 Mbit/s" }, Default = 1,
         Hint = "For a game that runs on this PC. Lower it when others play over Wi-Fi. It goes down by itself while the network is too slow.",
     };
 
     public static readonly ChoiceSetting InternetBandwidth = new()
     {
-        Path = "play.internet_bandwidth", Label = "Picture over the internet",
+        Path = "play.internet_bandwidth", Label = "Internet speed for the picture",
         Options = new[] { "5 Mbit/s", "10 Mbit/s", "20 Mbit/s", "40 Mbit/s" }, Default = 1,
         Hint = "Upload for each friend who watches a game that runs on this PC. It goes down by itself while the connection is too slow.",
     };
 
     public static readonly ChoiceSetting InternetSize = new()
     {
-        Path = "play.internet_size", Label = "Picture size over the internet", Options = new[] { "720", "1080", "1440", "1920" }, Default = 2,
+        Path = "play.internet_size", Label = "Internet picture size", Options = new[] { "720", "1080", "1440", "1920" }, Default = 2,
         Hint = "Longest side in pixels. A smaller picture looks better when the bandwidth is low.",
     };
     public static readonly ChoiceSetting InternetFrames = new()
     {
-        Path = "play.internet_frames", Label = "Frames over the internet", Options = new[] { "30", "60", "120" }, Default = 1,
+        Path = "play.internet_frames", Label = "Internet frames per second", Options = new[] { "30", "60", "120" }, Default = 1,
     };
 
     /// <summary>For a game that others play along with over the internet.</summary>
@@ -221,7 +229,7 @@ public partial class PlayRoom : Node, ISettingsPage
             Restart();
         else if (path == ServiceAddress.Path)
             CheckService();
-        else if (path == PlayerName.Path)
+        else if (path == PlayerName.Path || path == VoiceChat.MicrophoneOn.Path)
             SayHello(0);
         else if (path.StartsWith(AvatarLook.Section, StringComparison.Ordinal))
             // Once the player lets go of a slider, not for every step of it.
@@ -368,6 +376,12 @@ public partial class PlayRoom : Node, ISettingsPage
     {
         Close();
         _withFriends = true;
+        Internet.Password = (PasswordKind)PasswordOf.Value switch
+        {
+            PasswordKind.None => "",
+            PasswordKind.Own when RoomPassword.Clean(OwnPassword.Value) is var own && RoomPassword.ProblemOf(own).Length == 0 => own,
+            _ => RoomPassword.Random(),
+        };
         Use(new RoutePeer(Internet.Open()));
         Enter(State.Open);
         Log("room for friends opened");
@@ -378,13 +392,15 @@ public partial class PlayRoom : Node, ISettingsPage
 
     public void ShowToEveryone(bool on)
     {
+        if (on)
+            Internet.Password = "";
         Internet.Listing = on && _withFriends && IsOpener ? Listing() : null;
         Log(IsForEveryone ? "the room shows in the list of open rooms" : "the room is only for friends");
         OnFriends();
     }
 
     private OpenRoom Listing() => new("", MyName, 1 + _players.Values.Count(p => p.Known),
-        (Api.XRCadeApi.Instance?.GetCabinetIds() ?? Array.Empty<string>()).Select(id => Cabinets.CabinetRegistry.Find(id)?.DisplayName ?? id).ToArray());
+        (Api.XRCadeApi.Instance?.GetCabinetIds() ?? Array.Empty<string>()).Select(id => Cabinets.CabinetRegistry.Find(id)?.DisplayName ?? id).ToArray(), Internet.Password.Length > 0);
 
     /// <summary>Sends a player out of the own room.</summary>
     public void SendOut(Player player)
@@ -396,29 +412,57 @@ public partial class PlayRoom : Node, ISettingsPage
         _peer.DisconnectPeer(player.Id);
     }
 
+    /// <summary>The password of the open room, "" for none. Players who are in stay in.</summary>
+    public string Password
+    {
+        get => Internet.Password;
+        set
+        {
+            Internet.Password = RoomPassword.Clean(value);
+            OnFriends();
+        }
+    }
+
     /// <summary>Tells whether a newly entered room service works.</summary>
     private async void CheckService()
     {
         string address = RoomService, name = RoomAddress.Short(address);
+        ShowService($"Looking for {name}\u2026");
         bool works = await Internet.FindRooms() != null;
         if (!IsInstanceValid(this) || address != RoomService)
             return;
-        _notice = works ? $"The room service {name} works" : $"No room service answers at {name}";
-        Log(_notice, !works);
-        ShowStatus();
+        string found = works ? $"The room service {name} works" : $"No room service answers at {name}";
+        Log(found, !works);
+        ShowService(found);
     }
 
-    /// <summary>What a friend needs to join the own room. It names the room service when that is not the usual one.</summary>
-    public string SharedCode => RoomAddress.Share(Internet.Code, Internet.Address == UsualService ? null : Internet.Address);
+    private void ShowService(string text)
+    {
+        _serviceFound = text;
+        if (_serviceStatus == null || !IsInstanceValid(_serviceStatus))
+            return;
+        _serviceStatus.Text = text;
+        _serviceStatus.Visible = text.Length > 0;
+    }
+
+    private Control BuildServiceStatus()
+    {
+        _serviceStatus = StatusLabel();
+        ShowService(_serviceFound);
+        return _serviceStatus;
+    }
+
+    /// <summary>What a friend needs to join the own room. With the password, and the room service when that is not the usual one.</summary>
+    public string SharedCode => RoomAddress.Share(Internet.Code, Internet.Password, Internet.Address == UsualService ? null : Internet.Address);
 
     /// <summary>Joins the room with this code of eight digits.</summary>
-    public void JoinCode(string code) => JoinCodeAt(code, null);
+    public void JoinCode(string code) => JoinCodeAt(code, "", null);
 
-    /// <summary>Joins a room of another room service than the player's own choice.</summary>
-    public void JoinCodeAt(string code, string address)
+    /// <summary>Joins with a password, or "", at a certain room service, or null for the player's own choice.</summary>
+    public void JoinCodeAt(string code, string password, string address)
     {
         Close();
-        JoinOverInternet(Internet.JoinCode(code, address), $"room {InternetRooms.Pretty(code)}", InternetRooms.CodeSeconds);
+        JoinOverInternet(Internet.JoinCode(code, password, string.IsNullOrEmpty(address) ? null : address), $"room {InternetRooms.Pretty(code)}", InternetRooms.CodeSeconds);
     }
 
     /// <summary>Joins with the text a friend sent. False when it is none.</summary>
@@ -550,7 +594,7 @@ public partial class PlayRoom : Node, ISettingsPage
     private void SayHello(int to) => Send(Topic.Hello, to, true, w =>
     {
         w.Write(MyName);
-        // Versions without avatars read only the name.
+        w.Write(VoiceChat.MicrophoneOn.Value);
         if (AvatarLook.IsChosen)
             AvatarLook.Mine.Write(w);
     });
@@ -559,6 +603,7 @@ public partial class PlayRoom : Node, ISettingsPage
     {
         string name = from.ReadString();
         player.Name = name.Length > 24 ? name[..24] : name;
+        player.HasMicrophone = from.ReadBoolean();
         player.Look = AvatarLook.Read(from);
         bool isNew = !player.Known;
         player.Known = true;
@@ -653,7 +698,8 @@ public partial class PlayRoom : Node, ISettingsPage
 
     // ---- settings page --------------------------------------------------------------
 
-    private Label _status;
+    private Label _status, _serviceStatus;
+    private string _serviceFound = "";
 
     public string SettingsTitle => "Play together";
     public string SettingsShortTitle => "Together";
@@ -670,24 +716,30 @@ public partial class PlayRoom : Node, ISettingsPage
         SettingsPanel.RequestRebuild();
     }
 
+    public bool SettingsResetByTab => true;
+
     public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
         {
-            new TabBreak("Players"), new CustomSetting { Build = BuildStatus },
-            new CustomSetting { Build = () => new FriendsBlock(this) }, MicrophoneOn, VoiceVolume, PlayerName, LocalOn, ServiceAddress,
+            new TabBreak("Friends"), new CustomSetting { Build = BuildStatus }, new CustomSetting { Build = () => new FriendsBlock(this) },
+            new TabBreak("Connection"), PasswordOf, OwnPassword, LocalOn,
         }
         .Concat(_moreSettings.SelectMany(rows => rows()))
         .Concat(new SettingDef[]
         {
-            new TabBreak("Screens"), GameViews.ShowOthers, GameViews.ShowMine, GameViews.Size, GameViews.Frames, GameViews.Compression,
-            new TabBreak("Shared game"), GameVolume, PictureBandwidth, InternetBandwidth, InternetSize, InternetFrames,
+            ServiceAddress, new CustomSetting { Build = BuildServiceStatus },
+            new TabBreak("Shared games"), GameViews.ShowOthers, GameViews.ShowMine, GameVolume,
+            new HeaderSetting("Playing on one cabinet"), PictureBandwidth, InternetBandwidth, InternetSize, InternetFrames,
+            new HeaderSetting("Screens beside each other"), GameViews.Size, GameViews.Frames, GameViews.Compression,
         });
 
     private Control BuildStatus()
     {
-        _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0, 56), VerticalAlignment = VerticalAlignment.Center };
+        _status = StatusLabel();
         ShowStatus();
         return _status;
     }
+
+    private static Label StatusLabel() => new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0, 56), VerticalAlignment = VerticalAlignment.Center };
 
     private void ShowStatus()
     {

@@ -13,7 +13,7 @@ public sealed class PictureLook
     {
         _brightness = new FloatSetting
         {
-            Path = section + ".picture_brightness", Label = "Picture brightness", Unit = "x", Format = "0.00",
+            Path = section + ".picture_brightness", Label = "Picture brightness", Percent = true,
             Min = 0.2f, Max = 2f, Step = 0.05f, Default = 1f,
         };
         _warmth = new FloatSetting

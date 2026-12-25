@@ -65,6 +65,13 @@ func _shows(text: String) -> bool:
 	return _find(func(n: Control) -> bool: return n is Label and text in n.text) != null
 
 
+func _open(tab: String) -> void:
+	var at: int = _panel.TabTitles.find(tab)
+	_check(at >= 0, "tab '%s'" % tab)
+	_panel.SelectTab(at)
+	await create_timer(0.2).timeout
+
+
 func _type(address: String) -> void:
 	await _press("Room service")
 	var edit: LineEdit = _find(func(n: Control) -> bool: return n is LineEdit)
@@ -82,10 +89,7 @@ func _run() -> void:
 	_panel = _menu.get_node("Viewport/SettingsPanel")
 	_room = root.get_node("PlayRoom")
 	await create_timer(1.5).timeout
-	for i: int in _panel.TabTitles.size():
-		if "Players" in _panel.TabTitles[i]:
-			_panel.SelectTab(i)
-	await create_timer(0.2).timeout
+	await _open("Play together / Friends")
 	var file := _argument("files").path_join("copied")
 	if _argument("role") == "host":
 		await _host(file)
@@ -100,6 +104,7 @@ func _run() -> void:
 
 func _host(file: String) -> void:
 	var service := _argument("service")
+	await _open("Play together / Connection")
 	await _type("http://rooms.example.com")
 	_check(_shows("Use https://"), "an address on the internet without https is refused")
 	var done: Button = _find(func(n: Control) -> bool: return n is Button and n.text == "Done")
@@ -113,11 +118,12 @@ func _host(file: String) -> void:
 	await _press("Done")
 	_check(await _until(func() -> bool: return _shows("The room service %s works" % service)), "the own service works")
 	await _shoot("works")
+	await _open("Play together / Friends")
 	await _press("Open")
 	_check(await _until(func() -> bool: return _shows("Room code ")), "the room has a code")
 	await _shoot("code")
 	var copied: String = _room.SharedCode
-	_check(copied.ends_with(" " + service), "the copied code names the service")
+	_check(copied.ends_with(" " + service) and " password " in copied, "the copied code names password and service")
 	var out := FileAccess.open(file + ".new", FileAccess.WRITE)
 	out.store_string(copied)
 	out.close()
@@ -126,8 +132,10 @@ func _host(file: String) -> void:
 
 func _guest(file: String) -> void:
 	_check(await _until(func() -> bool: return FileAccess.file_exists(file), 40), "a copied code arrives")
-	var block := _find(func(n: Control) -> bool: return n.has_method("JoinShared"))
-	block.JoinShared(FileAccess.get_file_as_string(file))
+	load("res://tests/Play.Api/FriendsTest.cs").new().SetClipboard(FileAccess.get_file_as_string(file))
+	await _press("Enter code\u2026")
+	await _shoot("enter code")
+	await _press("Paste")
 	await create_timer(0.3).timeout
 	_check(_shows("Join through " + _argument("service")) and not _room.IsWithFriends, "it asks before it uses another service")
 	await _shoot("ask")

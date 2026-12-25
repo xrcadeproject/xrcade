@@ -4,13 +4,14 @@ using System.IO;
 using System.Linq;
 using Godot;
 using Xrcade.Packages;
+using Xrcade.Play;
 using Xrcade.Settings;
 using Xrcade.UI;
 
 namespace Xrcade.Avatars;
 
-/// <summary>"Avatar" settings page: built-in figures and VRM avatars, their looks, and how they follow the player.</summary>
-public partial class AvatarPage : Node, ISettingsPage
+/// <summary>The avatar tabs of the "Player" settings page: built-in figures and VRM avatars, their looks, and how they follow the player.</summary>
+public partial class AvatarPage : Node
 {
     private const int PictureHeight = 200, CardHeight = PictureHeight + 108, Columns = 3, CalibrateSeconds = 5;
 
@@ -30,21 +31,21 @@ public partial class AvatarPage : Node, ISettingsPage
     public AvatarPage() { }
     public AvatarPage(PlayerAvatar player) => _player = player;
 
-    public string SettingsTitle => "Avatar";
-    public string SettingsIcon => Icons.Shirt;
-    public int SettingsOrder => -4;
-    public string SettingsSection => AvatarSettings.Section;
+    /// <summary>The one in the scene, null without a player.</summary>
+    public static AvatarPage Instance { get; private set; }
 
-    public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
+    /// <summary>Who the player is: name and avatar.</summary>
+    public IEnumerable<SettingDef> Profile => new SettingDef[] { PlayRoom.PlayerName, new CustomSetting { Build = BuildChooser }, AvatarSettings.Others };
+    public IEnumerable<SettingDef> Colours => new SettingDef[]
     {
-        new TabBreak("Avatars"), new CustomSetting { Build = BuildChooser }, AvatarSettings.Others,
-        new TabBreak("Colours"), AvatarLook.BodySetting, AvatarLook.HeadSetting, AvatarLook.VisorSetting, AvatarLook.HandsSetting, AvatarLook.SizeSetting,
-        new TabBreak("Body"), AvatarSettings.Height, AvatarSettings.OwnBody, new CustomSetting { Build = BuildTrackers },
+        AvatarLook.BodySetting, AvatarLook.HeadSetting, AvatarLook.VisorSetting, AvatarLook.HandsSetting, AvatarLook.SizeSetting,
     };
+    public IEnumerable<SettingDef> Body => new SettingDef[] { AvatarSettings.Height, AvatarSettings.OwnBody, new CustomSetting { Build = BuildTrackers } };
 
     public override void _EnterTree()
     {
-        AddToGroup(ISettingsPage.Group);
+        Instance = this;
+        SettingsPanel.RequestRebuild();
         Config.Changed += OnConfigChanged;
         AvatarStore.Changed += Fill;
         GetWindow().FilesDropped += OnFilesDropped;
@@ -54,6 +55,11 @@ public partial class AvatarPage : Node, ISettingsPage
 
     public override void _ExitTree()
     {
+        if (Instance == this)
+        {
+            Instance = null;
+            SettingsPanel.RequestRebuild();
+        }
         Config.Changed -= OnConfigChanged;
         AvatarStore.Changed -= Fill;
         GetWindow().FilesDropped -= OnFilesDropped;

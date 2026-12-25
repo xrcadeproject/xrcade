@@ -12,7 +12,7 @@ namespace Xrcade.UI;
 /// </summary>
 public partial class LockButton : Node3D, IPointerTarget
 {
-    public const float Width = 0.24f;
+    public const float Width = 0.21f;
     private const float Height = 0.05f, Depth = 0.02f, BarHeight = 0.005f, BarInset = 0.01f;
     private const double HoldSeconds = 0.6;
 
@@ -20,7 +20,7 @@ public partial class LockButton : Node3D, IPointerTarget
     public event Action Activated;
 
     private RoundedPlate _plate;
-    private Label3D _label;
+    private PlateLabel _label;
     private MeshInstance3D _bar;
     private StaticBody3D _body;
     private PokeSensor _poke;
@@ -57,11 +57,7 @@ public partial class LockButton : Node3D, IPointerTarget
         {
             Name = "Plate", Position = new Vector3(0, 0, Depth / 2),
         });
-        AddChild(_label = new Label3D
-        {
-            Name = "Label", Font = VrTheme.BodyFont, FontSize = 78, PixelSize = 0.00025f, OutlineSize = 0,
-            Position = new Vector3(0, 0, Depth / 2 + 0.001f),
-        });
+        AddChild(_label = new PlateLabel { Name = "Label", Position = new Vector3(0, 0, Depth / 2 + 0.001f) });
         AddChild(_bar = new MeshInstance3D
         {
             Name = "HoldBar",
@@ -136,8 +132,8 @@ public partial class LockButton : Node3D, IPointerTarget
         bool lit = _hover || _near || _held;
         _plate.FaceColor = lit ? VrTheme.SurfaceHover : VrTheme.Raised;
         _plate.OutlineColor = _locked ? VrTheme.Accent : lit ? VrTheme.Outline : VrTheme.Border;
-        _label.Text = _locked ? Icons.Lock + "  Hold to unlock" : Icons.LockOpen + "  Lock";
-        _label.Modulate = VrTheme.Text;
+        _label.Show(_locked ? Icons.Lock : Icons.LockOpen, _locked ? "Hold to unlock" : "Lock");
+        _label.Colour = VrTheme.Text;
         ShowProgress();
     }
 

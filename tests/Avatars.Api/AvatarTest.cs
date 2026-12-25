@@ -170,7 +170,7 @@ public partial class AvatarTest : Node3D
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         for (int i = 0; i < 10; i++)
             await Frame();
-        panel.SelectTab(Array.FindIndex(panel.TabTitles, t => t.StartsWith("Avatar", StringComparison.Ordinal)));
+        panel.SelectTab(Array.FindIndex(panel.TabTitles, t => t.EndsWith("/ Avatar", StringComparison.Ordinal)));
         await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
         await ToSignal(RenderingServer.Singleton, RenderingServerInstance.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(folder.PathJoin("page.png"));
@@ -424,13 +424,14 @@ public partial class AvatarTest : Node3D
             {
                 room.OpenForFriends();
                 Check(await Until(() => room.Internet.Code.Length > 0), "the room has a code");
-                File.WriteAllText(code + ".new", room.Internet.Code);
+                File.WriteAllText(code + ".new", room.SharedCode);
                 File.Move(code + ".new", code);
             }
             else
             {
                 Check(await Until(() => File.Exists(code)), "the code is passed on");
-                room.JoinCode(File.ReadAllText(code));
+                Check(RoomAddress.ReadShared(File.ReadAllText(code), out string digits, out string password, out _) && password.Length == 6, "code and password arrive");
+                room.JoinCodeAt(digits, password, null);
             }
         }
         Check(await Until(() => room.IsShared), "the two find each other");

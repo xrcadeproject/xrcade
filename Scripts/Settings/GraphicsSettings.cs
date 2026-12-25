@@ -132,7 +132,7 @@ public partial class GraphicsSettings : Node, ISettingsPage
     private static FloatSetting Times(string name, string label, float min, float max, float value,
         Func<bool> enabled = null, float step = 0.05f) => new()
     {
-        Path = $"{Section}.{name}", Label = label, Unit = "x", Format = "0.00",
+        Path = $"{Section}.{name}", Label = label, Percent = true,
         Min = min, Max = max, Step = step, Default = value, Enabled = enabled,
     };
 

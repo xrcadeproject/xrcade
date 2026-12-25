@@ -3,6 +3,8 @@
   "name": "xrcade-rooms",
   "main": "src/cloudflare.js",
   "compatibility_date": "2026-12-01",
+  // The service rests for the rest of the day after this many requests. The free plan of Cloudflare allows 100,000.
+  "vars": { "REQUESTS_PER_DAY": "80000" },
   "assets": { "directory": "public" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
   "exports": { "Rooms": { "type": "durable-object", "storage": "sqlite" } }

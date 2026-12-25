@@ -67,6 +67,8 @@ location / {
 }
 ```
 
+**A limit for the day** is off on an own server. Set the environment variable `REQUESTS_PER_DAY` to have one.
+
 ## Without a domain
 
 For players in one home network, or in a VPN such as WireGuard or Tailscale. Run in the folder `server/rooms`, on Windows as well:

@@ -15,7 +15,7 @@ namespace Xrcade.UI;
 public partial class PanelHandle : Node3D, IPointerTarget
 {
     public const float Height = 0.05f;
-    private const float Width = 0.24f;
+    private const float Width = 0.21f;
     private const float Depth = 0.02f;
 
     public string MoveText = "Move";
@@ -29,7 +29,7 @@ public partial class PanelHandle : Node3D, IPointerTarget
     public event Action OpenRequested;
 
     private RoundedPlate _plate;
-    private Label3D _label;
+    private PlateLabel _label;
     private StaticBody3D _body;
     private PokeSensor _poke;
     private bool _collapsed;
@@ -74,16 +74,7 @@ public partial class PanelHandle : Node3D, IPointerTarget
             Position = new Vector3(0, 0, Depth / 2),
         };
         AddChild(_plate);
-        // Same text size as the panel: 26 px at 0.75 mm per pixel.
-        _label = new Label3D
-        {
-            Name = "Label",
-            Font = VrTheme.BodyFont,
-            FontSize = 78,
-            PixelSize = 0.00025f,
-            OutlineSize = 0,
-            Position = new Vector3(0, 0, Depth / 2 + 0.001f),
-        };
+        _label = new PlateLabel { Name = "Label", Position = new Vector3(0, 0, Depth / 2 + 0.001f) };
         AddChild(_label);
 
         _body = new StaticBody3D { Name = "PointerBody", CollisionLayer = UiPointer.PointableLayer, CollisionMask = 0 };
@@ -127,8 +118,8 @@ public partial class PanelHandle : Node3D, IPointerTarget
         bool lit = _hover || _nearHand || IsGrabbed;
         _plate.FaceColor = IsGrabbed || _pressed ? VrTheme.Accent : lit ? VrTheme.SurfaceHover : VrTheme.Raised;
         _plate.OutlineColor = IsGrabbed || _pressed ? VrTheme.Accent : lit ? VrTheme.Outline : VrTheme.Border;
-        _label.Text = _collapsed ? Icons.Cog + "  " + OpenText : Icons.Move + "  " + MoveText;
-        _label.Modulate = IsGrabbed || _pressed ? VrTheme.OnAccent : lit || _collapsed ? VrTheme.Text : VrTheme.TextDim;
+        _label.Show(_collapsed ? Icons.Cog : Icons.Move, _collapsed ? OpenText : MoveText);
+        _label.Colour = IsGrabbed || _pressed ? VrTheme.OnAccent : lit || _collapsed ? VrTheme.Text : VrTheme.TextDim;
     }
 
     private void Drop()

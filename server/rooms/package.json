@@ -10,7 +10,7 @@
     "start": "node src/node.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test/rooms.test.mjs"
+    "test": "node --test test/rooms.test.mjs test/limits.test.mjs"
   },
   "devDependencies": { "wrangler": "^4.177.0" }
 }

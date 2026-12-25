@@ -2,6 +2,7 @@
 //   PORT         the port to listen on, 8080
 //   HOST         the address to listen on, all of them
 //   TRUST_PROXY  1 behind a reverse proxy, which then names the sender in X-Forwarded-For
+//   REQUESTS_PER_DAY  the service rests until midnight UTC after this many, no limit
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import * as sqlite from "node:sqlite";
@@ -48,7 +49,7 @@ async function read(request) {
   return Buffer.concat(parts);
 }
 
-async function answer(from, to, store, trustProxy) {
+async function answer(from, to, store, { trustProxy, perDay }) {
   const path = from.url.split("?")[0];
   if (!path.startsWith("/api/")) {
     const found = path === "/" && (from.method === "GET" || from.method === "HEAD");
@@ -62,17 +63,17 @@ async function answer(from, to, store, trustProxy) {
     return;
   }
   const request = new Request(`http://rooms${path}`, { method: from.method, body: from.method === "POST" ? body : undefined });
-  const reply = await handle(request, store, senderOf(from, trustProxy));
+  const reply = await handle(request, store, senderOf(from, trustProxy), perDay);
   to.writeHead(reply.status, Object.fromEntries(reply.headers));
   to.end(await reply.text());
 }
 
 const log = (text) => console.log(`${new Date().toLocaleString("sv")} ${text}`);
 
-export function start({ port = 0, host, trustProxy = false } = {}) {
+export function start({ port = 0, host, trustProxy = false, perDay = 0 } = {}) {
   const store = memory();
   const server = createServer({ requestTimeout: 15_000 }, (from, to) =>
-    answer(from, to, store, trustProxy).catch((error) => {
+    answer(from, to, store, { trustProxy, perDay }).catch((error) => {
       // Somebody who hangs up in the middle is nothing to report.
       if (from.complete) log(error.stack);
       if (!to.headersSent) to.writeHead(500);
@@ -85,8 +86,8 @@ export function start({ port = 0, host, trustProxy = false } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { PORT = "8080", HOST, TRUST_PROXY } = process.env;
-  const { server, port } = await start({ port: Number(PORT), host: HOST || undefined, trustProxy: TRUST_PROXY === "1" });
+  const { PORT = "8080", HOST, TRUST_PROXY, REQUESTS_PER_DAY = "0" } = process.env;
+  const { server, port } = await start({ port: Number(PORT), host: HOST || undefined, trustProxy: TRUST_PROXY === "1", perDay: Number(REQUESTS_PER_DAY) });
   log(`XRCade rooms on port ${port}${TRUST_PROXY === "1" ? ", behind a proxy" : ""}`);
   for (const signal of ["SIGINT", "SIGTERM"])
     process.on(signal, () => {

@@ -34,7 +34,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Hand ball size and position | `PlayerSettings` (Player tab) | done |
 | Player height | `XRPlayerBody.HeightOffset`, Player tab "View height" | done |
 | Play lock | Own area below the navigation of the menu, and `Scripts/UI/LockButton.cs` beside the closed menu (hold to unlock). State saved as `player.locked`; closes the menu, disables `XRPlayerBody` stick movement/turning and the Controls buttons | done |
-| Avatar | `Scripts/Avatars/`: Avatar page, saved in section `avatar`. `AvatarBody` shows it to game cameras and other players | done |
+| Avatar | `Scripts/Avatars/`: Player page, saved in section `avatar`. `AvatarBody` shows it to game cameras and other players | done |
 | Size and distance of the menu | Player > Menu, applied by `SettingsPanel3D` | done |
 | Snap / smooth turn, move speed | `XRPlayerBody` exports, Player tab | done |
 | Lights on / off | Cabinet page > Visuals, "Cabinet lights" | done |
@@ -50,7 +50,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Capture settings: target, frame rate | Cabinet page > Game: program (`GameProgram`) and capture frame limit (`target_fps_limit`). Capture mode / desktop capture do not apply to GPU Capture | done |
 | 1P-only / 2P window split | `WasherDisplayManager` "Screen layout": same image on both, or left half P1 / right half P2 | done |
 | Idle picture when the game shows nothing | `WasherDisplayManager`: idle picture (`Images/CanvasBG.png`) until the first frame and after N s without frames (setting) | done |
-| Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; separate desktop window while in VR, main window without headset | done |
+| Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; separate desktop window while in VR, main window without headset. `DesktopMenu` shows the settings there for the mouse (F8) | done |
 | Non-VR FOV and frame-rate limit | Spectator tab: field of view, desktop frame limit (only without headset, `Engine.MaxFps` would throttle VR) | done |
 | Third-person camera placed by grabbing a cube | "Place camera at my head" button stores the head pose | done (different interaction) |
 | First/third person culling layers (hide own avatar) | The own body has no head for the player | done |

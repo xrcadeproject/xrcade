@@ -129,7 +129,7 @@ The worlds' textures and the decoration cabinet's mesh are original and generate
 
 ## Avatars
 
-XRCade shows you as a built-in figure, or as a VRM avatar (0.x and 1.0). On the **Avatar** page of the settings, press **Browse…** for the official list, or **Import…** and pick a `.vrm` file, or drop one on the desktop window. The avatar is put on at once. Change it on the same page whenever you like, also during a game.
+XRCade shows you as a built-in figure, or as a VRM avatar (0.x and 1.0). On the **Player** page of the settings, tab **Avatar**, press **Browse…** for the official list, or **Import…** and pick a `.vrm` file, or drop one on the desktop window. The avatar is put on at once. Change it on the same page whenever you like, also during a game.
 
 - Players in your room see your avatar. XRCade sends them the file, so only use avatars whose terms allow that. Point at an avatar's card to see its author and licence. See [docs/playing-together.md](docs/playing-together.md#avatars).
 - **Your height** sets the size, so that the avatar's eyes are where yours are.
@@ -152,15 +152,18 @@ There is one settings panel. It stands beside a cabinet, on its left where there
 | Scroll | Drag the page, or push the stick up or down while pointing at it |
 | Move it | Hold the bar below it: laser and trigger (stick pushes it away or pulls it closer), or hand and grip |
 
+On the PC screen, click the cog in the corner or press **F8** to open the same settings for the mouse, also while somebody plays in the headset. The × beside the cog hides it, and **F8** brings it back. With a headset and the spectator off, F8 opens a window of its own.
+
 Without a headset, click it with the mouse and scroll with the wheel. A **?** beside a setting shows help. It has these pages:
 
 - **Cabinets:** which cabinet stands in which place of the room, and import of new ones.
 - **Room:** the room around the cabinets and import of new ones (Rooms); its brightness, ambient light, and whether it reacts to the game, and the settings of an imported room (Room settings). See [Worlds](#worlds).
 - **Cards:** your player cards (see [Player cards](#player-cards)).
-- **Avatar:** what other players and the game's camera see of you: a built-in figure with its colours and size, or a VRM avatar; your height, own body, body trackers, avatars of other players (see [Avatars](#avatars)).
-- **Player:** view height, walking speed and stick, stick dead zone, turning (Movement); hand ball size and offset, hands stop at cabinets, touch checks per second (Hands); controller vibration (Vibration); size and distance of the menu, hold B / Y to open it (Menu).
+- **Player:** your name, a built-in figure or VRM avatar, avatars of other players (Avatar); its colours and size (Colours); your height, own body, body trackers, view height (Body), see [Avatars](#avatars); walking speed and stick, stick dead zone, turning (Movement); hand ball size and offset, hands stop at cabinets, touch checks per second, controller vibration (Hands); size and distance of the menu, hold B / Y to open it (Menu).
+- **Together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games). See [docs/playing-together.md](docs/playing-together.md).
+- **Voice:** microphone, device, volume, noise suppression, activation level, talk always or while held (Microphone); volume and hearing distance of the others (Other players).
 - **Graphics:** presets, edge smoothing, resolution, headset refresh rate, detail of distant models, foveated rendering, V-Sync (Quality); glow, contact shadows (Effects); look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](docs/performance.md) lists what each one costs.
-- **Spectator:** smoothed first- or third-person desktop camera (its own window while in VR), field of view, desktop frame limit.
+- **Spectator:** smoothed first- or third-person desktop camera (its own window while in VR), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): Button 1 to 4, Enter, player 1 and player 2 select (Controls); game program, capture frame limit, camera, card file and key, experimental baud rate override (Game); touch height, side button keys (Touch and buttons); brightness and warmth of the picture, one or two player picture, fit to the opening, idle screen, lights, reflections (Visuals).
 - **WACVR** (when loaded): Test, Service, Coin (Controls); game program, capture frame limit, card file and key, experimental baud rate override (Game); touch cell size and height, show touch cells, Test/Service/Coin keys (Touch and buttons); brightness and warmth of the picture, fit to the opening, idle screen, statistics banner, ring LEDs on/off and brightness, LED colours from the game, cabinet light, headphone panel light, reflections (Visuals).
 
@@ -174,7 +177,7 @@ Press a text field to open the **on-screen keyboard**; a field for numbers opens
 
 **Two players on MaiDXR:** set up the game itself for two players and open its window twice as wide as for one player (for example 1080 x 960 instead of 540 x 960). XRCade splits a wide picture between both sides by itself; in a tall window the two pictures are cut off.
 
-Everything is saved to `%APPDATA%\Godot\app_userdata\xrcade\settings.json` (sections `player`, `cards`, `avatar`, `graphics`, `spectator`, `world`, `cabinets`, `washer`, `ring`). Only changed values are written; delete the file, or press **Reset** and confirm, to get the defaults back. Edit it by hand only while XRCade is closed.
+Everything is saved to `%APPDATA%\Godot\app_userdata\xrcade\settings.json` (sections `player`, `cards`, `avatar`, `play`, `voice`, `graphics`, `spectator`, `world`, `cabinets`, `washer`, `ring`). Only changed values are written; delete the file, or press **Reset** and confirm, to get the defaults back. Edit it by hand only while XRCade is closed.
 
 The cabinets' test, service, coin and side box buttons are in the menu, on the **Controls** tab of the cabinet's page. A key stays down for as long as you hold its button, for service menus that need a long press.
 

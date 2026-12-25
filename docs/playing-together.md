@@ -22,20 +22,31 @@ Windows firewall when it asks (UDP 47630 to 47640, and the port of the picture).
 
 **Over the internet.** Press "Open" at "Room for friends" on the "Together" page. There are three ways in:
 
-- **Room code.** Eight digits. The others press "Enter…" at "Join with a code" and type them, or copy the text you sent and press "Paste".
+- **Room code.** Eight digits, and a password. The others press "Enter code…" at "Join a room" and type them, or copy the text
+  you sent and press "Paste". A copied text brings the password with it.
 - **Open to all.** The room shows in the list behind "Browse…" at "Open rooms", with your name and the names of your cabinets.
-  Strangers can come in and hear you. You can mute players, and as the host send them out.
-- **Invitation.** A text for one friend, who sends a reply back. It works without any server of XRCade.
+  This takes the password away. Strangers can come in and hear you. You can mute players, and as the host send them out.
+- **Invitation.** A text for one friend, who sends a reply back. It works without any server of XRCade, and without a password. "Paste" takes it as well.
+
+**Password.** Every new room gets six random digits. On the "Connection" tab you can choose your own password (4 to 32
+characters) or none. "Change…" beside the password changes it for the open room, and players who are in stay in. The password goes neither to the
+room service nor over the line: the guest's PC proves that it knows it. Rooms in the local network have none.
 
 The PCs talk to each other directly. For that they learn each other's internet address, so only join people you trust with it.
 XRCade's room service introduces them and forgets the room minutes after it closes. Voice, pictures and games never go through it.
-You can [run your own](../server/rooms/README.md), free on Cloudflare or on a server of yours, and enter its address at "Room service" on the "Together" page.
+You can [run your own](../server/rooms/README.md), free on Cloudflare or on a server of yours, and enter its address at "Room service" on the "Connection" tab.
 Public STUN servers tell each PC its address. No port has to be opened. Some routers, mostly in companies and mobile networks,
 change the port for every connection. Two players who both sit behind one of those cannot meet, because XRCade has no server that passes everything on.
 
 All PCs need the same version of XRCade.
 
-**Voice.** The microphone is off until you switch it on. Voices come from the place where the player stands.
+**Voice.** The microphone is off until you switch it on: on the "Voice" page, with the microphone beside "Lock" in the menu,
+with X on the left controller (A on an Index), or with V on the PC keyboard. The "Voice" page also has the device, volume, noise suppression, talking only while the button is
+held, and "Hear yourself". "Activation level" is how loud you have to be: the bar above it has to pass the mark.
+
+A small microphone at the lower left of your view shows whether others can hear you: red when it is off, green while you speak.
+The same sign above a player's head says it about them. Voices come from the place where the player stands and end at the
+"Hearing distance". The "Friends" tab makes a single player louder, quieter or mute, only for you.
 
 ## Avatars
 
@@ -46,7 +57,7 @@ plain body, or the avatar you wore before.
 - Files take what the game leaves over. In the local network that is up to 8 MB per second, and 1 MB while a song plays.
   Over the internet it is 500 KB, and 60 KB while a song plays. An avatar of 10 MB takes about 20 seconds there between songs.
 - XRCade checks a file before it uses it. An avatar that does not pass is not shown, the plain body stays.
-- "Avatars of other players" on the "Avatar" page switches them off. Then nothing is fetched either.
+- "Avatars of other players" on the "Player" page switches them off. Then nothing is fetched either.
 - An older XRCade shows the plain body.
 
 ## Screens of the others
@@ -54,7 +65,7 @@ plain body, or the avatar you wore before.
 Everybody in the room can play their own game on their own PC. XRCade puts the cabinet of the other player into your room:
 in a free spot, or beside yours. You see the player there and a small picture of their game.
 
-- The "Screens" tab of the "Together" page sets the size (240 to 1080 lines), the pictures per second (5 to 60) and the quality of the picture
+- The "Shared games" tab of the "Together" page sets the size (240 to 1080 lines), the pictures per second (5 to 60) and the quality of the picture
   you send. It starts with 480 lines, 15 pictures and medium quality. The picture goes to every viewer separately, so a high setting needs a lot of upload.
 - Pictures are only sent to players who can see the cabinet. "Show my screen to others" switches yours off, "Cabinets of other players" theirs.
 - The graphics card compresses them (H.264 through Windows, on cards of NVIDIA, AMD and Intel). Without such a card the processor does it.

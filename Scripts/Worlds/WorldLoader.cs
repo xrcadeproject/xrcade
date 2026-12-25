@@ -24,14 +24,14 @@ public partial class WorldLoader : Node3D, ISettingsPage
 
     public static readonly FloatSetting Brightness = new()
     {
-        Path = BrightnessPath, Label = "Room brightness", Unit = "x", Format = "0.0",
+        Path = BrightnessPath, Label = "Room brightness", Percent = true,
         Min = 0.2f, Max = 2f, Step = 0.1f, Default = 1f,
         Hint = "Changes the room lights. Neon, cabinet lights and game screens keep their brightness.",
     };
 
     public static readonly FloatSetting AmbientLight = new()
     {
-        Path = "world.ambient_light", Label = "Ambient light", Unit = "x", Format = "0.0",
+        Path = "world.ambient_light", Label = "Ambient light", Percent = true,
         Min = 0f, Max = 3f, Step = 0.1f, Default = 1f, MinText = "Off",
     };
 

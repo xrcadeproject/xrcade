@@ -2,6 +2,8 @@ extends SceneTree
 ## The settings menu, used through its own controls: play lock, avatar, room and the look of the cabinets.
 ## Run from the project folder, with an empty settings folder as APPDATA. Needs a window, so not --headless:
 ##   godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring
+## --part=look only opens every tab, --part=use does the rest, so that both can run at the same time. --part=windows
+## tests the windows on the PC while a headset has the main one. It needs no headset.
 ## With SHOT_OUT set to a folder it also writes a picture of every tab there.
 
 const HANDS := ["LeftHand/LHandBall", "RightHand/RHandBall"]
@@ -81,7 +83,7 @@ func _shoot_room(name: String, distance := 0.9) -> void:
 
 
 func _run() -> void:
-	create_timer(100).timeout.connect(func() -> void: print("FAIL  timed out"); quit(1))
+	create_timer(110).timeout.connect(func() -> void: print("FAIL  timed out"); quit(1))
 	var main: Node = load("res://Scenes/Main/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main
@@ -92,18 +94,28 @@ func _run() -> void:
 
 	var tabs: PackedStringArray = _panel.TabTitles
 	print("     ", ", ".join(tabs))
-	for tab in ["Cabinets", "Room / Rooms", "Room / Room settings", "Avatar / Avatars", "Avatar / Colours", "Avatar / Body", "MaiDXR / Visuals", "WACVR / Visuals", "Player / Menu"]:
+	for tab in ["Cabinets", "Room / Rooms", "Room / Room settings", "Player / Avatar", "Player / Colours", "Player / Body", "Play together / Friends", "Voice / Microphone", "MaiDXR / Visuals", "WACVR / Visuals", "Player / Menu"]:
 		_check(tab in tabs, "there is a tab '%s'" % tab)
-	for i in tabs.size():
-		_panel.SelectTab(i)
-		_check(_control("Turn play lock on") != null, "play lock is in reach on '%s'" % tabs[i])
-		await _shoot("%02d %s" % [i, tabs[i].replace(" / ", "-")])
-
-	await _lock()
-	await _avatar()
-	await _room(main)
-	await _cabinets(main)
-	await _size()
+	var part := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--part="):
+			part = arg.trim_prefix("--part=")
+	if part == "windows":
+		await _windows()
+	if part in ["", "look"]:
+		for i in tabs.size():
+			_panel.SelectTab(i)
+			_check(_control("Turn play lock on") != null, "play lock is in reach on '%s'" % tabs[i])
+			await _shoot("%02d %s" % [i, tabs[i].replace(" / ", "-")])
+	if part in ["", "use"]:
+		await _lock()
+		await _avatar()
+		await _room(main)
+		await _cabinets(main)
+		await _size()
+		await _join()
+		await _voice()
+		await _desktop()
 	print("PASS" if _failed == 0 else "FAILED: %d" % _failed)
 	quit(_failed)
 
@@ -147,12 +159,12 @@ func _lock() -> void:
 
 
 func _avatar() -> void:
-	await _open("Avatar / Avatars")
+	await _open("Player / Avatar")
 	var body: Node = _origin.get_parent().get_node("PlayerAvatar/AvatarBody")
 	var parts: int = body.get_node("Head").get_child_count()
 	await _press("Robot")
 	_check(body.get_node("Head").get_child_count() > parts, "another avatar has another head")
-	await _open("Avatar / Colours")
+	await _open("Player / Colours")
 	await _press("Teal")
 	var colour: Color = body.get_node("Body").get_child(0).material_override.albedo_color
 	_check(colour.is_equal_approx(Color(0.13, 0.62, 0.58)), "the body has the picked colour")
@@ -206,3 +218,145 @@ func _size() -> void:
 	_check(_menu.position.distance_to(at) > 0.05, "it stays clear of the cabinet")
 	_check(_menu.get_node("Content") != null and _menu.find_children("Content*", "Node3D", false, false).size() == 1, "one panel")
 	await _shoot_room("large", 1.6)
+
+
+func _clipboard(text: String) -> void:
+	load("res://tests/Play.Api/FriendsTest.cs").new().SetClipboard(text)
+
+
+func _join() -> void:
+	await _open("Play together / Friends")
+	await _press("Enter code\u2026")
+	_check((_control("Join") as Button).disabled, "nothing to join without a code")
+	_clipboard("12 34")
+	await _press("Paste")
+	await _press("5")
+	var edit: LineEdit = _panel.find_children("*", "LineEdit", true, false).back()
+	_check(edit.text.replace(" ", "") == "12345", "pasted and typed digits: " + edit.text)
+	await _shoot("room code")
+	await _press("Cancel")
+	await _open("Player / Avatar")
+	await _press("Your name")
+	_clipboard("Bob ")
+	await _press("Clear")
+	await _press("Paste")
+	await _shoot("keyboard")
+	await _press("Done")
+	_check(_panel.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Bob"), "a pasted name")
+
+
+func _voice() -> void:
+	await _open("Voice / Microphone")
+	await _press("Turn microphone on")
+	_check(_control("Turn microphone off") != null, "the button in the menu turns the microphone on")
+	await _press("Hear yourself")
+	_check(_control("Stop") != null, "the player hears the microphone")
+	await _shoot("voice test")
+	await _open("Voice / Other players")
+	_check(not root.get_node("PlayRoom").Voice.IsTesting, "another tab ends the test")
+	await _press("Turn microphone off")
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		Input.parse_input_event(event)
+	await _wait(0.3)
+
+
+func _mouse(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	root.push_input(move, true)
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.pressed = down
+		root.push_input(event, true)
+		await _wait(0.1)
+
+
+func _on_desktop(name: String) -> Control:
+	for node: Control in root.get_node("DesktopMenu").find_children("*", "Control", true, false):
+		if node.accessibility_name == name and node.is_visible_in_tree():
+			return node
+	return null
+
+
+func _shoot_desktop(name: String) -> void:
+	var out := OS.get_environment("SHOT_OUT")
+	await _wait(0.3)
+	await RenderingServer.frame_post_draw
+	if not out.is_empty():
+		root.get_texture().get_image().save_png(out.path_join(name + ".png"))
+
+
+func _desktop() -> void:
+	await _press("Close")
+	_check(not _menu.IsOpen, "the menu in the room is closed")
+	await _shoot_desktop("desktop button")
+	var open := _on_desktop("Settings (F8)")
+	_check(open != null, "there is a settings button on the PC screen")
+	if open == null:
+		return
+	await _mouse(open.get_global_rect().get_center())
+	_check(_menu.IsOnScreen and not _menu.IsOpen, "it opens the settings there, not in the room")
+	await _shoot_desktop("desktop menu")
+	var picture: TextureRect = root.get_node("DesktopMenu").find_children("*", "TextureRect", true, false)[0]
+	var nav := _control("Spectator")
+	_check(nav != null, "the navigation has the spectator")
+	var shown: Vector2 = nav.get_global_rect().get_center() / _panel.size * picture.size + picture.position
+	await _mouse(shown)
+	_check(_control("Settings button on PC") != null, "a mouse click opens a page")
+	await _shoot_desktop("desktop spectator")
+	await _key(KEY_ESCAPE)
+	_check(not _menu.IsOnScreen, "Escape closes it")
+	await _mouse(_on_desktop("Hide this button").get_global_rect().get_center())
+	_check(_on_desktop("Settings (F8)") == null, "the button can be hidden")
+	await _shoot_desktop("desktop hidden")
+	await _key(KEY_F8)
+	_check(_menu.IsOnScreen, "F8 opens the settings without the button")
+	await _key(KEY_F8)
+	_check(not _menu.IsOnScreen and _on_desktop("Settings (F8)") != null, "F8 closes them, and the button is back")
+
+
+func _layer_window() -> Window:
+	var layers := root.find_children("DesktopMenu", "CanvasLayer", true, false)
+	return null if layers.is_empty() else layers[0].get_window()
+
+
+func _shoot_window(name: String) -> void:
+	var out := OS.get_environment("SHOT_OUT")
+	await _wait(0.4)
+	await RenderingServer.frame_post_draw
+	if not out.is_empty() and _layer_window():
+		_layer_window().get_texture().get_image().save_png(out.path_join(name + ".png"))
+
+
+func _windows() -> void:
+	root.use_xr = true
+	await _press("Close")
+	await _wait(0.2)
+	_check(_layer_window() == null, "nothing is drawn into the picture of the headset")
+	await _key(KEY_F8)
+	_check(_menu.IsOnScreen and _layer_window() != null and _layer_window().name == "SettingsWindow", "F8 opens a window for the settings")
+	await _shoot_window("window settings")
+	await _open("Spectator")
+	await _press("First person")
+	await _wait(0.5)
+	_check(_menu.IsOnScreen and _layer_window() != null and _layer_window().name == "SpectatorWindow", "the spectator's window takes them over")
+	await _shoot_window("window spectator menu")
+	await _press("Close")
+	await _key(KEY_F8)
+	await _key(KEY_F8)
+	_check(not _menu.IsOnScreen, "F8 closes them")
+	await _shoot_window("window spectator")
+	await _open("Spectator")
+	await _press("Off")
+	await _wait(0.3)
+	_check(_layer_window() == null, "without a spectator there is no window")
+	root.use_xr = false

@@ -32,6 +32,8 @@ public sealed class FloatSetting : SettingDef
     public float Min, Max, Step = 0.01f, Default;
     /// <summary>Unit appended to the value, e.g. "cm".</summary>
     public string Unit = "";
+    /// <summary>A factor that players see in percent: 1 is "100%".</summary>
+    public bool Percent;
     /// <summary>.NET number format for the value, e.g. "0.0".</summary>
     public string Format = "0.00";
     /// <summary>Optional: shown instead of the number at <see cref="Min"/>, e.g. "Never".</summary>
@@ -43,7 +45,9 @@ public sealed class FloatSetting : SettingDef
         set => Config.Set(Path, Math.Clamp(value, Min, Max));
     }
 
-    public string Display(float v) => MinText.Length > 0 && v <= Min ? MinText : v.ToString(Format, System.Globalization.CultureInfo.InvariantCulture) + (Unit.Length == 0 || Unit is "°" or "%" or "x" ? Unit : " " + Unit);
+    public string Display(float v) => MinText.Length > 0 && v <= Min ? MinText
+        : Percent ? $"{Math.Round(v * 100)}%"
+        : v.ToString(Format, System.Globalization.CultureInfo.InvariantCulture) + (Unit.Length == 0 || Unit is "°" or "%" ? Unit : " " + Unit);
 }
 
 public sealed class BoolSetting : SettingDef
@@ -134,6 +138,19 @@ public sealed class HoldKeySetting : SettingDef
     }
 }
 
+/// <summary>One of a list that is read when it opens, e.g. the devices of the PC. Stored as text, "" for <see cref="EmptyText"/>.</summary>
+public sealed class ListSetting : SettingDef
+{
+    public Func<IReadOnlyList<string>> Options;
+    public string EmptyText = "";
+
+    public string Value
+    {
+        get => Config.GetString(Path, "");
+        set => Config.Set(Path, value ?? "");
+    }
+}
+
 /// <summary>Free text, e.g. an executable name. Typed on the keyboard in the menu or on that of the PC.</summary>
 public sealed class TextSetting : SettingDef
 {
@@ -163,10 +180,24 @@ public sealed class TextSetting : SettingDef
     /// <summary>The value of a typed text.</summary>
     public string Clean(string text) => DigitsOnly ? new string(text.Where(char.IsAsciiDigit).ToArray()) : text.Trim();
 
+    /// <summary>Optional: for a text that is not stored in the settings file.</summary>
+    public Func<string> Read;
+    public Action<string> Write;
+    /// <summary>Optional: takes a pasted text as a whole. True when it did, and nothing is left to type.</summary>
+    public Func<string, bool> Pasted;
+    /// <summary>The button that takes the text.</summary>
+    public string DoneText = "Done";
+
     public string Value
     {
-        get => Config.GetString(Path, Default);
-        set => Config.Set(Path, value ?? "");
+        get => Read != null ? Read() : Config.GetString(Path, Default);
+        set
+        {
+            if (Write != null)
+                Write(value ?? "");
+            else
+                Config.Set(Path, value ?? "");
+        }
     }
 }
 
@@ -208,6 +239,8 @@ public interface ISettingsPage
     string SettingsSection { get; }
     /// <summary>Further config paths the "Reset" button clears, for rows stored outside of <see cref="SettingsSection"/>.</summary>
     string[] SettingsMoreSections => Array.Empty<string>();
+    /// <summary>"Reset" only touches the rows of the open tab, for pages whose tabs have little in common.</summary>
+    bool SettingsResetByTab => false;
     IEnumerable<SettingDef> GetSettings();
 }
 

@@ -39,11 +39,18 @@ domain and deploy again.
 
 ## Limits of the free plan
 
-100,000 requests a day. A host with an open room asks every two seconds in the first ten minutes and every five seconds after
-that, about 720 times an hour. That is enough for about 130 hours of open rooms every day.
+100,000 requests a day, for all Workers of your account together. The service stops by itself at 80,000: change
+`REQUESTS_PER_DAY` in `wrangler.jsonc` and deploy again. A host with an open room asks every two seconds at first, every ten
+seconds after half an hour, and half as often once half of the day's requests are used. That is enough for more than 200 hours
+of open rooms every day.
 
-Over the limit no new players can join until it starts again at 00:00 UTC. Players who are in a room already stay connected.
-Without a paid plan nothing is charged. ([Limits of Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), read on 25 December 2026)
+Over the limit no new players can join until it starts again at 00:00 UTC. Players who are in a room already stay connected,
+and invitations still work. On the free plan nothing is ever charged. ([Limits of Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), read on 25 December 2026)
+
+**On a paid plan** more requests cost money. The service answers "used up" after `REQUESTS_PER_DAY` and lets one address use at
+most 150 requests a minute and a fifth of the day, without touching the database. But Cloudflare also counts requests that are
+refused. Two things in the dashboard stop those: a rate limiting rule for the path `/api/` on your own domain (one is free),
+and a spending limit for Workers.
 
 ## When something is wrong
 
@@ -51,4 +58,5 @@ Without a paid plan nothing is charged. ([Limits of Durable Objects](https://dev
 |---|---|
 | XRCade says that no room service answers | Open the address in a browser. A new one can take a few minutes. |
 | The page opens, but XRCade gets no code | Look at the errors with `npx wrangler tail` while you open a room. |
+| "The room service is used up for today" | The limit of the day is reached. It starts again at 00:00 UTC. An invitation works without the service. |
 | "There is no room … at …" | The friend uses another room service than the host. Send the copied text, not only the digits. |

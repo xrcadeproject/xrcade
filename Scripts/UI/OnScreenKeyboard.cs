@@ -18,11 +18,15 @@ public partial class OnScreenKeyboard : VBoxContainer
     private static readonly string[] Symbols = { "1234567890", "-_.,:;!?'\"", "()[]{}/\\&", "#%+=@~$" };
     private static readonly string[] Digits = { "123", "456", "789" };
 
+    /// <summary>What "Paste" reads. Tests put something else here, so that they leave the clipboard of the PC alone.</summary>
+    public static Func<string> Clipboard = DisplayServer.ClipboardGet;
+
     private enum Shift { Off, Once, Locked }
 
     private readonly LineEdit _field;
     private readonly bool _digitsOnly;
     private readonly int _keyHeight;
+    private readonly Func<string, bool> _pasted;
     private readonly List<(Button Key, char Letter)> _letterKeys = new();
     private Button _shiftKey;
     private Shift _shift;
@@ -30,8 +34,10 @@ public partial class OnScreenKeyboard : VBoxContainer
     private Action _repeating;
     private double _untilRepeat;
 
-    public OnScreenKeyboard(LineEdit field, bool digitsOnly, int keyHeight)
+    /// <param name="pasted">Optional: takes a pasted text as a whole, true when it did.</param>
+    public OnScreenKeyboard(LineEdit field, bool digitsOnly, int keyHeight, Func<string, bool> pasted = null)
     {
+        _pasted = pasted;
         _field = field;
         _digitsOnly = digitsOnly;
         _keyHeight = keyHeight;
@@ -77,6 +83,7 @@ public partial class OnScreenKeyboard : VBoxContainer
         AddEditKey(last, Icons.Backspace, "Backspace", 1, Backspace);
         AddCharacters(last, "0");
         AddKey(last, "Clear", 1, Clear, VrTheme.GhostButton);
+        AddKey(Row(), "Paste", 1, Paste);
     }
 
     private void BuildLetters()
@@ -100,8 +107,9 @@ public partial class OnScreenKeyboard : VBoxContainer
         var bottom = Row();
         AddKey(bottom, _symbols ? "abc" : "#+=", WideKey, () => { _symbols = !_symbols; Callable.From(Build).CallDeferred(); });
         AddEditKey(bottom, Icons.ChevronLeft, "Left", 1, () => _field.CaretColumn--);
-        AddKey(bottom, "Space", 5, () => Type(" "));
+        AddKey(bottom, "Space", 3.5f, () => Type(" "));
         AddEditKey(bottom, Icons.ChevronRight, "Right", 1, () => _field.CaretColumn++);
+        AddKey(bottom, "Paste", WideKey, Paste);
         AddKey(bottom, "Clear", WideKey, Clear, VrTheme.GhostButton);
     }
 
@@ -197,6 +205,14 @@ public partial class OnScreenKeyboard : VBoxContainer
             return;
         _field.DeleteText(at - 1, at);
         _field.EmitSignal(LineEdit.SignalName.TextChanged, _field.Text);
+    }
+
+    private void Paste()
+    {
+        string text = Clipboard() ?? "";
+        if (text.Trim().Length == 0 || _pasted?.Invoke(text) == true)
+            return;
+        Type(text.Trim().ReplaceLineEndings(" "));
     }
 
     private void Clear()

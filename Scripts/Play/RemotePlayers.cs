@@ -47,6 +47,7 @@ public partial class RemotePlayers : Node3D
         }
         _avatar = Settings.NodeFinder.FindFirst<PlayerAvatar>(GetParent());
         _body = Origin?.GetChildren().OfType<XRPlayerBody>().FirstOrDefault();
+        Origin?.GetChildren().OfType<XRCamera3D>().FirstOrDefault()?.AddChild(new MicrophoneIcon { Name = "MicrophoneIcon", Visible = false });
         _room.PlayerLeft += OnLeft;
         _room.Received += OnReceived;
     }

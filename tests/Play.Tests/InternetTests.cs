@@ -95,6 +95,7 @@ static class InternetTests
         {
             string address = service.StandardOutput.ReadLine();
             WithCode(address, check);
+            WithPassword(address, check);
             Refusals(address, check);
         }
         finally
@@ -136,15 +137,16 @@ static class InternetTests
             ("https://me@example.com", null), ("https://example.com/?a=b", null), ("https://", null), ("", null), ("two words", null), (new string('x', 300), null),
         })
             check(RoomAddress.Read(typed, out string problem) == address && problem.Length > 0 == (address == null), $"room service \"{typed[..Math.Min(30, typed.Length)]}\": {address ?? problem}");
-        check(RoomAddress.Share("12345678", null) == "1234 5678" && RoomAddress.Share("12345678", "https://rooms.example.com") == "1234 5678 https://rooms.example.com", "a code to pass on names its service");
-        foreach (var (text, code, address) in new[]
+        check(RoomAddress.Share("12345678", "", null) == "1234 5678" && RoomAddress.Share("12345678", "482913", "https://rooms.example.com") == "1234 5678 password 482913 https://rooms.example.com", "a code to pass on names its service");
+        foreach (var (text, code, word, address) in new[]
         {
-            ("1234 5678", "12345678", null), ("12345678", "12345678", null), ("Come and play: 1234 5678 https://rooms.example.com\r\nBob", "12345678", "https://rooms.example.com"),
-            ("1234 5678 http://192.168.1.20:8080", "12345678", "http://192.168.1.20:8080"),
+            ("1234 5678", "12345678", "", null), ("12345678", "12345678", "", null), ("Come and play: 1234 5678 https://rooms.example.com\r\nBob", "12345678", "", "https://rooms.example.com"),
+            ("1234 5678 password 482913", "12345678", "482913", null), ("Join 1234 5678 password Hündchen! https://rooms.example.com now", "12345678", "Hündchen!", "https://rooms.example.com"),
+            ("1234 5678 http://192.168.1.20:8080", "12345678", "", "http://192.168.1.20:8080"),
         })
-            check(RoomAddress.ReadShared(text, out string found, out string where) && found == code && where == address, $"a copied code: {text.Trim()}");
+            check(RoomAddress.ReadShared(text, out string found, out string password, out string where) && found == code && password == word && where == address, $"a copied code: {text.Trim()}");
         foreach (string text in new[] { null, "", "1234", "123456789", "1234 5678 http://rooms.example.com", "https://example.com/12345678", new Invitation(InvitationKind.Invitation, 2, Guid.NewGuid(), "a", "b").ToText() })
-            check(!RoomAddress.ReadShared(text, out _, out _), $"no code: {text?[..Math.Min(40, text.Length)]}");
+            check(!RoomAddress.ReadShared(text, out _, out _, out _), $"no code: {text?[..Math.Min(40, text.Length)]}");
     }
 
     private static void WithCode(string address, Action<bool, string> check)
@@ -170,6 +172,32 @@ static class InternetTests
         check(Until(() => two.Closed == 1, 10, two), "the friend notices that the room closes");
         Thread.Sleep(300);
         Refused(address, code, Version, "There is no room", check);
+    }
+
+    private static void WithPassword(string address, Action<bool, string> check)
+    {
+        byte[] key = RoomPassword.KeyOf("482913", "12345678");
+        string signed = RoomPassword.Sign("v=0\r\nab", key);
+        check(!signed.Contains("482913") && RoomPassword.Read(signed, key, out string plain) && plain == "v=0\r\nab", "a proof opens the room and does not show the password");
+        check(!RoomPassword.Read("v=0\r\nab", key, out _) && !RoomPassword.Read(signed.Replace("ab", "ac"), key, out _) && !RoomPassword.Read(signed, RoomPassword.KeyOf("482913", "12345679"), out _), "no proof, one for another offer or for another room does not");
+        check(RoomPassword.Read(signed, null, out plain) && plain == "v=0\r\nab", "an open room takes guests who bring a password");
+        check(Enumerable.Range(0, 200).Select(_ => RoomPassword.Random()).All(p => p.Length == 6 && p.All(char.IsAsciiDigit)) && RoomPassword.Clean(" 482 913\n") == "482913" && RoomPassword.ProblemOf("abc").Length > 0, "random and typed passwords");
+
+        Side host = new(address, "Host"), without = new(address, "Without"), wrong = new(address, "Wrong"), right = new(address, "Right");
+        host.Rooms.Password = "482913";
+        host.Route = host.Rooms.Open();
+        Until(() => host.Rooms.Code.Length == 8, 5, host);
+        string code = host.Rooms.Code;
+        without.Route = without.Rooms.JoinCode(code);
+        wrong.Route = wrong.Rooms.JoinCode(code, "482914");
+        right.Route = right.Rooms.JoinCode(code, "482913");
+        check(Until(() => without.Closed == 1 && wrong.Closed == 1 && right.Open.Count == 1, 20, host, without, wrong, right), "only the right password gets in");
+        check(without.Rooms.Locked is { Wrong: false } asked && asked.Code == code && wrong.Rooms.Locked is { Wrong: true }, $"the others are asked for it: {without.Rooms.Problem}, {wrong.Rooms.Problem}");
+        host.Rooms.Password = "";
+        without.Route = without.Rooms.JoinCode(code);
+        check(Until(() => without.Open.Count == 1, 20, host, without, right) && right.Open.Count == 1 && without.Rooms.Locked == null, "a password that is taken away lets everybody in, and nobody out");
+        foreach (var side in new[] { host, without, wrong, right })
+            side.Route.Close();
     }
 
     private static void Refused(string address, string code, int version, string why, Action<bool, string> check)
