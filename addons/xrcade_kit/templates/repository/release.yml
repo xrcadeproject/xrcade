@@ -1,0 +1,9 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  package:
+    uses: xrcadeproject/xrcade/.github/workflows/package-release.yml@main

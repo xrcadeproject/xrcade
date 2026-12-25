@@ -266,7 +266,10 @@ void Builder()
     Put("mods/neon/manifest.json", Cabinet);
     Put("mods/neon/cabinet.tscn", "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://Scripts/Api/GameScreen.cs\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"res://mods/neon/a.png\" id=\"2\"]\n[node name=\"Neon\" type=\"Node3D\"]\n");
     Put("mods/neon/a.png", "png");
-    Put("mods/neon/source/a.kra", "x");
+    Put("mods/neon/Source/a.kra", "x");
+    Put("mods/neon/tests/check.gd", "extends SceneTree\nfunc _init(): OS.execute(\"x\", [])\n");
+    Put("mods/neon/README.md", "x");
+    Put("mods/neon/.github/workflows/release.yml", "x");
     var errors = Build(out _);
     Check(errors.Any(e => e.Contains("a.png is not imported yet")) && !File.Exists(target), "builder: picture without import is refused", string.Join(" | ", errors));
 
@@ -274,9 +277,16 @@ void Builder()
     Put(".godot/imported/a.png-1.ctex", "ctex");
     errors = Build(out var left);
     var report = PackageFile.Inspect(target, rules);
-    Check(errors.Count == 0 && report.Ok && report.Files.Count == 4 && report.Files.Contains(".godot/imported/a.png-1.ctex") && !report.Files.Contains("mods/neon/a.png"),
+    Check(errors.Count == 0 && report.Ok && report.Files.Count == 5 && report.Files.Contains(".godot/imported/a.png-1.ctex") && !report.Files.Contains("mods/neon/a.png"),
         "builder: writes a package that passes the import", string.Join(" | ", errors.Concat(report.Errors)));
-    Check(left.Count == 1 && left[0].Contains("a.kra"), "builder: names what it left out");
+    Check(left.Count == 2 && left.Any(l => l.Contains("Source/")) && left.Any(l => l.Contains("tests/")), "builder: names what it left out", string.Join(" | ", left));
+
+    string release = Path.Combine(folder, "release");
+    errors = PackageBuilder.BuildRelease(project, "neon", release, rules, out _);
+    var about = errors.Count == 0 ? PackageRelease.Parse(File.ReadAllText(Path.Combine(release, PackageRelease.FileName))) : null;
+    string made = Path.Combine(release, "neon.xrcade");
+    Check(about != null && about.Mismatch(report.Manifest) == null && about.Size == new FileInfo(made).Length
+        && about.Sha256 == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(made))), "builder: writes a release that XRCade can read", string.Join(" | ", errors));
 
     void Bad(string name, string text, string expected)
     {
@@ -289,6 +299,7 @@ void Builder()
     Bad("mods/neon/a.gd", "@tool\nclass_name Blinker\nextends Node", "class_name Blinker is unknown");
     Bad("mods/neon/b.gd", "var a = preload(\"res://mods/other/x.tscn\")", "is not part of XRCade");
     Bad("mods/neon/b.gd", "var a = preload(\"res://mods/neon/x.tscn\")", "which does not exist");
+    Bad("mods/neon/b.gd", "var a = preload(\"res://mods/neon/tests/check.gd\")", "is left out of packages");
     Check(PackageBuilder.Build(project, "..", target, rules, out _)[0].Contains("not an id"), "builder: checks the id");
     Check(!Directory.EnumerateFiles(Path.GetDirectoryName(target), "*.tmp").Any(), "builder: leaves no draft behind");
 }

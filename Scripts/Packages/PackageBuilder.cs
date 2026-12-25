@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace Xrcade.Packages;
@@ -23,6 +24,9 @@ public static partial class PackageBuilder
     };
 
     private static readonly HashSet<string> Refused = new(StringComparer.Ordinal) { "cs", "dll", "exe", "gdextension", "so", "bat", "cmd", "ps1", "vbs", "js", "lnk" };
+
+    /// <summary>Folders of a repository that players do not need.</summary>
+    private static readonly HashSet<string> LeftOut = new(StringComparer.OrdinalIgnoreCase) { "source", "tests", "tools" };
 
     [GeneratedRegex("\"(?:res://)([^\"\\n]*)\"")]
     private static partial Regex ResourcePath();
@@ -50,6 +54,8 @@ public static partial class PackageBuilder
             errors.Add($"mods/{id}/{PackageManifest.FileName} does not exist");
             return errors;
         }
+        foreach (string folder in Directory.EnumerateDirectories(source).Select(Path.GetFileName).Where(LeftOut.Contains))
+            notes.Add($"mods/{id}/{folder}/ was left out");
         var files = Collect(projectFolder, source, errors, notes);
         CheckReferences(projectFolder, id, files, errors);
         if (errors.Count > 0)
@@ -79,10 +85,32 @@ public static partial class PackageBuilder
         return errors;
     }
 
+    /// <summary>Writes the package and the <see cref="PackageRelease.FileName"/> that describes it into a folder.</summary>
+    public static List<string> BuildRelease(string projectFolder, string id, string outFolder, PackageRules rules, out List<string> notes)
+    {
+        string file = Path.Combine(outFolder, id + PackageFile.Extension);
+        var errors = Build(projectFolder, id, file, rules, out notes);
+        if (errors.Count > 0)
+            return errors;
+        try
+        {
+            var manifest = PackageFile.Inspect(file, rules).Manifest;
+            using var stream = File.OpenRead(file);
+            var release = new PackageRelease(manifest.Kind, id, manifest.Name, manifest.Author, manifest.Version, manifest.MinApi, manifest.Description,
+                Path.GetFileName(file), Convert.ToHexString(SHA256.HashData(stream)), stream.Length);
+            File.WriteAllText(Path.Combine(outFolder, PackageRelease.FileName), release.ToJson());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"{PackageRelease.FileName} cannot be written: {e.Message}");
+        }
+        return errors;
+    }
+
     private static SortedSet<string> Collect(string projectFolder, string source, List<string> errors, List<string> notes)
     {
         var files = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (string path in Walk(source))
+        foreach (string path in Walk(source).Where(p => !LeftOut.Contains(Path.GetRelativePath(source, p).Split('/', '\\') is { Length: > 1 } parts ? parts[0] : "")))
         {
             string name = Path.GetRelativePath(projectFolder, path).Replace('\\', '/');
             string type = PackageFile.ExtensionOf(name);
@@ -160,7 +188,7 @@ public static partial class PackageBuilder
                 if (path.StartsWith(own, StringComparison.Ordinal))
                 {
                     if (!files.Contains(path) && !files.Contains(path + ".import"))
-                        errors.Add($"{file} uses {path}, which does not exist");
+                        errors.Add($"{file} uses {path}, which {(path.Split('/') is { Length: > 3 } parts && LeftOut.Contains(parts[2]) ? "is left out of packages" : "does not exist")}");
                 }
                 else if (!SharedFolders.Contains(path.Split('/')[0]) || !File.Exists(Path.Combine(projectFolder, path)))
                 {

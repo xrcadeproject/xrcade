@@ -5,7 +5,12 @@ extends RefCounted
 
 const TEMPLATES := "res://addons/xrcade_kit/templates/"
 const TYPES: Array[String] = ["cabinet", "room"]
-const TEXT_FILES: Array[String] = ["json", "tscn", "gd"]
+const TEXT_FILES: Array[String] = ["json", "tscn", "gd", "md"]
+## What makes the folder a repository of its own. Named without a dot here, or git would obey them in XRCade.
+const REPOSITORY := {
+	"README.md": "README.md", "gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes",
+	"release.yml": ".github/workflows/release.yml",
+}
 
 var _tool: RefCounted = preload("res://Scripts/Packages/PackageTool.cs").new()
 
@@ -32,22 +37,30 @@ func create(type: String, id: String, package_name: String, author: String) -> S
 	var error := DirAccess.make_dir_recursive_absolute(target)
 	if error != OK:
 		return "%s cannot be made: %s" % [target, error_string(error)]
+	var files := {}
 	for file in DirAccess.get_files_at(TEMPLATES + type):
-		error = _copy(TEMPLATES + type + "/" + file, target + file, {
-			"__ID__": id, "__API__": str(_tool.ApiVersion),
-			"__NAME__": package_name.strip_edges().json_escape(), "__AUTHOR__": author.strip_edges().json_escape(),
-		})
+		files[TEMPLATES + type + "/" + file] = file
+	for file: String in REPOSITORY:
+		files[TEMPLATES + "repository/" + file] = REPOSITORY[file]
+	var words := {
+		"__ID__": id, "__API__": str(_tool.ApiVersion), "__NAME__": package_name.strip_edges(), "__AUTHOR__": author.strip_edges(),
+		"__TYPE__": type, "__PAGE__": "World" if type == "room" else "Cabinets",
+	}
+	for from: String in files:
+		var file: String = files[from]
+		error = _copy(from, target + file, words)
 		if error != OK:
 			return "%s cannot be written: %s" % [target + file, error_string(error)]
 	return ""
 
 
 func _copy(from: String, to: String, words: Dictionary) -> Error:
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
 	if from.get_extension() not in TEXT_FILES:
 		return DirAccess.copy_absolute(from, to)
 	var text := FileAccess.get_file_as_string(from)
 	for word: String in words:
-		text = text.replace(word, words[word])
+		text = text.replace(word, words[word] if from.get_extension() == "md" else (words[word] as String).json_escape())
 	var file := FileAccess.open(to, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
@@ -67,7 +80,20 @@ func ids() -> PackedStringArray:
 
 ## Returns what is wrong, empty when the file was written.
 func export_package(id: String, file: String) -> PackedStringArray:
-	return _tool.Build(id, file)
+	return _run(file, func() -> Variant: return _tool.Build(id, file))
+
+
+## Writes <id>.xrcade and xrcade.json, the two files of a release on GitHub, into a folder.
+func export_release(id: String, folder: String) -> PackedStringArray:
+	return _run(folder.path_join("xrcade.json"), func() -> Variant: return _tool.BuildRelease(id, folder))
+
+
+# An exception in the C# part ends here as null, which must not look like success.
+func _run(result: String, build: Callable) -> PackedStringArray:
+	var errors: Variant = build.call()
+	if errors is PackedStringArray:
+		return errors
+	return PackedStringArray(["%s was not written, see the messages above" % result])
 
 
 ## Files the last export left out.

@@ -33,6 +33,14 @@ public partial class PackageTool : RefCounted
         return errors.ToArray();
     }
 
+    /// <summary>Writes the package and its xrcade.json into a folder, for a release on GitHub.</summary>
+    public string[] BuildRelease(string id, string outFolder)
+    {
+        var errors = PackageBuilder.BuildRelease(ProjectSettings.GlobalizePath("res://"), id, ProjectSettings.GlobalizePath(outFolder), Rules(), out List<string> notes);
+        Notes = notes.ToArray();
+        return errors.ToArray();
+    }
+
     private static PackageRules Rules() => new()
     {
         ApiVersion = XRCadeApi.CurrentVersion, IsKey = KeyCodes.IsKey, IdProblem = PackageStore.BuiltInProblem, Guard = () => PackageApi.Rules,
