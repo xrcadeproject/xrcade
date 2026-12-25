@@ -52,6 +52,7 @@ func _releases(out: String) -> void:
 	for file: String in good:
 		ring[file.replace("sample_cabinet", "ring")] = good[file] if file.ends_with(".png") or file.contains(".godot") else good[file].get_string_from_utf8().replace("sample_cabinet", "ring").to_utf8_buffer()
 	_release(out, "someone/ring", ring, {"id": "ring"})
+	_release(out, "maker/room", _unzip(out.path_join("second_room.xrcade")), {"id": "second_room"})
 	var washer := {}
 	for file: String in good:
 		washer[file.replace("sample_cabinet", "washer")] = good[file] if file.ends_with(".png") or file.contains(".godot") else good[file].get_string_from_utf8().replace("sample_cabinet", "washer").to_utf8_buffer()
@@ -91,6 +92,8 @@ func _unzip(path: String) -> Dictionary:
 	var zip := ZIPReader.new()
 	zip.open(path)
 	for file in zip.get_files():
+		if file.ends_with("/"):
+			continue
 		files[file] = zip.read_file(file)
 	return files
 

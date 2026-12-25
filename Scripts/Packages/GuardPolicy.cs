@@ -114,7 +114,7 @@ internal static class GuardPolicy
     private static readonly Dictionary<string, PackageAbilities> Abilities = new(StringComparer.Ordinal)
     {
         ["GameKeys"] = PackageAbilities.Keys, ["PressArea"] = PackageAbilities.Keys, ["Area3DToKeyPress"] = PackageAbilities.Keys | PackageAbilities.IoBoard,
-         ["GameSerialPort"] = PackageAbilities.Serial,
+        ["GameSerialPort"] = PackageAbilities.Serial,
         ["SerialEndpoint"] = PackageAbilities.Serial, ["GameIoBoard"] = PackageAbilities.IoBoard, ["GameTouch"] = PackageAbilities.Touch,
         ["TouchScreenArea"] = PackageAbilities.Touch, ["FunctionWatch"] = PackageAbilities.Watch, ["GameLeds"] = PackageAbilities.Watch,
         ["GameCamera"] = PackageAbilities.Camera, ["CardReader"] = PackageAbilities.CardFile,

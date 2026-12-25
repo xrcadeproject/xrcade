@@ -560,9 +560,6 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         var actions = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
         actions.AddThemeConstantOverride("separation", 16);
         _chooser.AddChild(actions);
-        actions.AddChild(PackageDialogs.BrowseButton("cabinet"));
-        actions.AddChild(PackageDialogs.ImportButton());
-        actions.AddChild(PackageSourceDialogs.AddButton());
         _empty = null;
         if (spots)
         {
@@ -591,6 +588,15 @@ public partial class CabinetLoader : Node3D, ISettingsPage
                 Load((_pending ?? new HashSet<string>(LoadedIds)).ToArray());
         };
         actions.AddChild(_apply);
+        var more = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        more.AddThemeConstantOverride("separation", 16);
+        more.AddChild(PackageDialogs.BrowseButton("cabinet"));
+        more.AddChild(PackageDialogs.ImportButton());
+        more.AddChild(PackageSourceDialogs.AddButton());
+        var inset = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        inset.AddThemeConstantOverride("margin_bottom", 12);
+        inset.AddChild(more);
+        _chooser.AddChild(inset);
         UpdateChooser();
     }
 

@@ -136,7 +136,7 @@ public static class PackageSourceDialogs
             lines.Add(PackageDialogs.CanDo(package.Manifest.Kind, report));
         content.AddChild(PackageDialogs.Text(string.Join("\n", lines.Where(l => l.Length > 0))));
 
-        var buttons = new List<DialogButton> { new("Remove", () => PackageDialogs.AskRemove(host, package), VrTheme.DangerButton, Left: true) };
+        var buttons = new List<DialogButton> { new("Remove", () => PackageDialogs.AskRemove(host, package), Left: true) };
         Label running = null;
         if (package.Source != null)
         {

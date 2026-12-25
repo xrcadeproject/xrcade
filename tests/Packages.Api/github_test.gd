@@ -7,7 +7,7 @@ const ADDRESS := "https://github.com/maker/sample-cabinet"
 
 func _steps() -> Dictionary:
 	return {
-		"add": _add, "found": _found, "updated": _updated, "broken": _broken, "back": _back, "automatic": _automatic,
+		"add": _add, "panel": _panel_page, "found": _found, "updated": _updated, "broken": _broken, "back": _back, "automatic": _automatic,
 		"automatic_used": _automatic_used, "scripts": _scripts, "offline": _offline,
 	}
 
@@ -52,6 +52,49 @@ func _add() -> void:
 		_card("MaiDXR").button_pressed = false
 	await _enter_room()
 	_check(root.get_node("XRCade").GetCabinet("sample_cabinet") != null, "it stands in the room")
+
+
+## The same on the settings panel, for a room.
+func _panel_page() -> void:
+	change_scene_to_file("res://Scenes/Main/main.tscn")
+	await _wait(2.0)
+	var viewport: SubViewport = current_scene.get_node("SceneRoot/SettingsPanel/Viewport")
+	_menu = viewport.get_node("SettingsPanel")
+	await _tab("Cabinets")
+	var end := _menu.get_global_rect().end.x
+	for button: Button in _menu.find_children("*", "Button", true, false):
+		_check(not button.is_visible_in_tree() or button.get_global_rect().end.x <= end, "'%s' is inside of the panel" % button.text)
+	await _picture("cabinets", viewport)
+	_menu.find_children("*", "ScrollContainer", true, false).filter(func(s: Node) -> bool: return s.is_visible_in_tree()).map(func(s: ScrollContainer) -> void: s.scroll_vertical = 9999)
+	await _picture("cabinets_end", viewport)
+	await _details("Sample cabinet")
+	_check(_find("github.com/maker/sample-cabinet") != null, "the source is shown on the panel")
+	await _picture("details", viewport)
+	await _press("Close")
+	await _tab("Room / Rooms")
+	await _press("Add from GitHub\u2026")
+	_check(_find("Continue", "Button", true) != null and _find("Paste") != null, "an address can be typed and pasted")
+	await _picture("address", viewport)
+	var field: LineEdit = _menu.find_children("*", "LineEdit", true, false).filter(func(f: Node) -> bool: return f.is_visible_in_tree()).back()
+	field.text = "maker/room"
+	field.text_changed.emit(field.text)
+	await _press("Continue")
+	await _until(func() -> bool: return _find("Install Second room?") != null)
+	_check(_find("This room has no scripts") != null and _find("a check cannot find everything") == null, "no warning without scripts")
+	await _picture("install", viewport)
+	await _press("Install")
+	await _until(func() -> bool: return _card("Second room") != null)
+	await _picture("rooms", viewport)
+	await _details("Second room")
+	await _press("Remove")
+	await _picture("remove", viewport)
+	await _press("Remove")
+	_check(_card("Second room") == null, "and removed there")
+
+
+func _tab(title: String) -> void:
+	_menu.SelectTab(Array(_menu.TabTitles).find(title))
+	await _wait(0.2)
 
 
 ## Version 2.0.0 is out. The check after the start finds it.
@@ -147,10 +190,10 @@ func _ask(address: String) -> void:
 
 
 ## SHOT_OUT: a folder for pictures. It needs a window.
-func _picture(name: String) -> void:
+func _picture(name: String, from: Viewport = root) -> void:
 	var folder := OS.get_environment("SHOT_OUT")
 	if folder == "" or DisplayServer.get_name() == "headless":
 		return
 	await _wait(0.6)
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(folder.path_join("menu_%s.png" % name))
+	from.get_texture().get_image().save_png(folder.path_join("%s_%s.png" % ["menu" if from == root else "panel", name]))

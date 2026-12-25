@@ -198,7 +198,7 @@ public static class PackageDialogs
     internal static string CanDo(PackageKind kind, PackageReport report)
     {
         string able = GuardPolicy.Describe(report.Abilities), name = KindName(kind).ToLowerInvariant();
-        return able.Length > 0 ? $"This {name} can {able}{(report.HasScripts ? ". It has scripts" : "")}" : report.HasScripts ? $"This {name} has scripts" : $"This {name} has no scripts";
+        return able.Length > 0 ? $"This {name} can {able}{(report.HasScripts ? ". It has scripts" : "")}." : report.HasScripts ? $"This {name} has scripts." : $"This {name} has no scripts.";
     }
 
     internal static void AskRemove(IQuestionHost host, InstalledPackage package) =>
@@ -254,8 +254,8 @@ public static class PackageDialogs
             manifest.Description, $"{KindName(manifest.Kind)} by {manifest.Author}, version {manifest.Version}, {Size(new FileInfo(offer.Draft).Length)}",
             offer.Source != null ? $"github.com/{offer.Source}" : "",
             old == null ? "" : $"Replaces {old.Name}{(old.Manifest == null ? "" : $" by {old.Manifest.Author}, version {old.Manifest.Version}")}",
-            offer.DropsSource ? $"This is a file. {old.Name} will get no more updates from {old.Source}" : "",
-            CanDo(manifest.Kind, offer.Report),
+            offer.DropsSource ? $"This is a file. {old.Name} will get no more updates from {old.Source}." : "",
+            "\n" + CanDo(manifest.Kind, offer.Report),
             PackageOrigins.IsOfficial(offer.Source) || !offer.Report.HasScripts && offer.Report.Abilities == PackageAbilities.None ? "" : TrustText,
         };
         string text = string.Join("\n", lines.Where(l => l.Length > 0));

@@ -92,13 +92,13 @@ node "$here/tests/Packages.Api/github_server.mjs" "$work/hub" & server=$!
 trap 'kill $server 2>/dev/null; [ -z "$EXE" ] || rm -f "$(dirname "$EXE")/override.cfg"' EXIT
 while [ ! -s "$work/hub/port" ]; do sleep 0.2; done
 settings="$work/appdata/Godot/app_userdata/xrcade/settings.json"
-for step in add found updated broken back automatic automatic_used scripts offline none bundled official removed; do
+for step in add panel found updated broken back automatic automatic_used scripts offline none bundled official removed; do
 	bundled=""
 	case $step in none|bundled) rm -rf "$work/appdata/Godot"; no_games ;; esac
 	case $step in bundled|official|removed) bundled="$work/cabinets" ;; esac
-	case $step in add) latest=1.0.0 ;; found) latest=2.0.0 ;; updated|broken|back) latest=3.0.0 ;; automatic) latest=4.0.0 ;; *) latest=5.0.0 ;; esac
+	case $step in add|panel) latest=1.0.0 ;; found) latest=2.0.0 ;; updated|broken|back) latest=3.0.0 ;; automatic) latest=4.0.0 ;; *) latest=5.0.0 ;; esac
 	cat > "$work/hub/hub.json" <<HUB
-{ "maker/sample-cabinet": { "latest": "$latest" }, "maker/empty": {}, "maker/other": { "latest": "1.0.0" }, "maker/old-name": { "moved": "maker/sample-cabinet" },
+{ "maker/sample-cabinet": { "latest": "$latest" }, "maker/room": { "latest": "1.0.0" }, "maker/empty": {}, "maker/other": { "latest": "1.0.0" }, "maker/old-name": { "moved": "maker/sample-cabinet" },
   "maker/changed": { "latest": "1.0.0" }, "maker/future": { "latest": "1.0.0" }, "maker/evil": { "latest": "1.0.0" }, "someone/ring": { "latest": "1.0.0" },
   "someone/washer": { "latest": "1.0.0" }, "xrcadeproject/maidxr-cabinet": { "latest": "1.1.0" } }
 HUB
