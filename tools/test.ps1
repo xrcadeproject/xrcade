@@ -34,6 +34,10 @@ function Test-Step([string]$Name, [scriptblock]$Run) {
         Write-Host "--- $Name, exit code $code"
         Get-Content -LiteralPath $log -Tail 60 | Write-Host
         Write-Host '---'
+        if ($env:GITHUB_ACTIONS) {
+            $lines = @($wrong | Select-Object -First 15 -ExpandProperty Line) + @(Get-Content -LiteralPath $log -Tail 15)
+            Write-Host "::error title=$Name, exit code $code::$($lines -join '%0A')"
+        }
     }
 }
 
