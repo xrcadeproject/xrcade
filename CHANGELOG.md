@@ -4,6 +4,8 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 
 - Cabinets and rooms can be installed from a GitHub link and update themselves.
