@@ -221,10 +221,6 @@ try {
         Assert-Throws { & $set -Version '1.0' }
     }
 
-    Check 'release-notes keeps -Tag behaviour' {
-        $out = & $notes -Tag v0.1.0
-        Assert-Equal 'First version on Godot 4.8 and OpenXR. It was not offered as a download.' ($out -join "`n") 'notes'
-    }
     Check 'release-notes -Tag still refuses a mismatch' {
         Assert-Throws { & $notes -Tag v9.9.9 } 'project.godot says version'
     }
@@ -232,6 +228,12 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $rn 'tools') | Out-Null
     Copy-Item -LiteralPath $notes -Destination (Join-Path $rn 'tools/release-notes.ps1')
     $noteScript = Join-Path $rn 'tools/release-notes.ps1'
+    Check 'release-notes -Tag prints the part of that version' {
+        Write-All (Join-Path $rn 'project.godot') "config/version=`"1.2.0`"`n"
+        Write-All (Join-Path $rn 'CHANGELOG.md') "# Changelog`n`n## [Unreleased]`n`n- new`n`n## [1.2.0] - 2026-12-25`n`n- this`n`n## [1.1.0] - 2026-12-24`n`n- old`n"
+        $out = & $noteScript -Tag v1.2.0
+        Assert-Equal '- this' ($out -join "`n") 'notes'
+    }
     Check 'release-notes -Unreleased prints the part without the link line' {
         Write-All (Join-Path $rn 'CHANGELOG.md') "# Changelog`n`n## [Unreleased]`n`n- a`n`n[Unreleased]: https://example.invalid/x`n"
         $out = & $noteScript -Unreleased
