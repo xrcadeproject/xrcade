@@ -44,6 +44,8 @@ sed -i 's/"4.0.0"/"5.0.0"/' mods/sample_cabinet/manifest.json
 printf '\n[node name="Port" type="Node" parent="."]\nscript = ExtResource("9_port")\n' >> mods/sample_cabinet/cabinet.tscn
 sed -i '0,/^\[ext_resource/s//[ext_resource type="Script" path="res:\/\/Scripts\/Api\/GameSerialPort.cs" id="9_port"]\n&/' mods/sample_cabinet/cabinet.tscn
 godot --path . --script $kit/export_package.gd -- --id=sample_cabinet --release "--out=$hub/v5.0.0"
+sed -i 's/"5.0.0"/"6.0.0-preview.1"/' mods/sample_cabinet/manifest.json
+godot --path . --script $kit/export_package.gd -- --id=sample_cabinet --release "--out=$hub/v6.0.0-preview.1"
 godot --path . --script res://tests/Packages.Api/make_files.gd -- "--out=$work"
 
 # XRCade as players have it: without the cabinets in mods/ and what Godot imported from them.
@@ -93,6 +95,11 @@ for step in import update remove; do
 	! grep -q '^SCRIPT ERROR' "$work/$step.log" || failed=1
 done
 
+for version in 9.0.0 9.1.0-preview.1; do
+	mkdir -p "$work/hub/xrcadeproject/xrcade/v$version"
+	echo "{ \"format\": 1, \"version\": \"$version\" }" > "$work/hub/xrcadeproject/xrcade/v$version/xrcade-app.json"
+done
+
 # The same with releases on GitHub, which a program on this PC stands in for.
 rm -rf "$work/appdata/Godot"
 no_games
@@ -100,13 +107,14 @@ node "$here/tests/Packages.Api/github_server.mjs" "$work/hub" & server=$!
 trap 'kill $server 2>/dev/null; [ -z "$EXE" ] || rm -f "$(dirname "$EXE")/override.cfg"' EXIT
 while [ ! -s "$work/hub/port" ]; do sleep 0.2; done
 settings="$work/appdata/Godot/app_userdata/xrcade/settings.json"
-for step in add panel found updated broken back automatic automatic_used scripts offline none bundled official removed; do
+for step in add panel found updated broken back automatic automatic_used scripts channel offline none bundled official removed; do
 	bundled=""
 	case $step in none|bundled) rm -rf "$work/appdata/Godot"; no_games ;; esac
 	case $step in bundled|official|removed) bundled="$work/cabinets" ;; esac
 	case $step in add|panel) latest=1.0.0 ;; found) latest=2.0.0 ;; updated|broken|back) latest=3.0.0 ;; automatic) latest=4.0.0 ;; *) latest=5.0.0 ;; esac
+	itself='{}'; [ $step != channel ] || itself='{ "latest": "9.0.0", "preview": "9.1.0-preview.1" }'
 	cat > "$work/hub/hub.json" <<HUB
-{ "maker/sample-cabinet": { "latest": "$latest" }, "maker/room": { "latest": "1.0.0" }, "maker/empty": {}, "maker/other": { "latest": "1.0.0" }, "maker/old-name": { "moved": "maker/sample-cabinet" },
+{ "maker/sample-cabinet": { "latest": "$latest", "preview": "6.0.0-preview.1" }, "xrcadeproject/xrcade": $itself, "maker/room": { "latest": "1.0.0" }, "maker/empty": {}, "maker/other": { "latest": "1.0.0" }, "maker/old-name": { "moved": "maker/sample-cabinet" },
   "maker/changed": { "latest": "1.0.0" }, "maker/future": { "latest": "1.0.0" }, "maker/evil": { "latest": "1.0.0" }, "someone/ring": { "latest": "1.0.0" },
   "someone/washer": { "latest": "1.0.0" }, "xrcadeproject/maidxr-cabinet": { "latest": "1.1.0" } }
 HUB

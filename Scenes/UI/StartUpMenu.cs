@@ -24,6 +24,8 @@ public partial class StartUpMenu : Control, IQuestionHost
 	private HBoxContainer _columns;
 	private Label _message;
 	private Control _question;
+	private HBoxContainer _footer;
+	private Button _appUpdate;
 
 	public override void _Ready()
 	{
@@ -45,6 +47,7 @@ public partial class StartUpMenu : Control, IQuestionHost
 
 		var footer = Box(new HBoxContainer(), 16);
 		page.AddChild(footer);
+		_footer = footer;
 		string version = ProjectSettings.GetSetting("application/config/version", "").AsString();
 		var versionLabel = new Label { Text = version.Length > 0 ? "v" + version : "", ThemeTypeVariation = VrTheme.Hint };
 		versionLabel.AddThemeColorOverride("font_color", VrTheme.TextDisabled);
@@ -67,8 +70,10 @@ public partial class StartUpMenu : Control, IQuestionHost
 		enter.GrabFocus();
 
 		PackageStore.Changed += BuildChoices;
+		UpdateChecker.Changed += ShowAppUpdate;
 		UpdateChecker.News += ShowNews;
 		GetWindow().FilesDropped += OnFilesDropped;
+		ShowAppUpdate();
 		ShowNews();
 	}
 
@@ -78,9 +83,36 @@ public partial class StartUpMenu : Control, IQuestionHost
 			Tell(news);
 	}
 
+	private void ShowAppUpdate()
+	{
+		string version = UpdateChecker.AppUpdate;
+		if (version == null)
+		{
+			if (_appUpdate != null)
+			{
+				_appUpdate.QueueFree();
+				_appUpdate = null;
+			}
+			return;
+		}
+		if (_appUpdate == null)
+		{
+			_appUpdate = new Button { CustomMinimumSize = new Vector2(160, 60) }.Smooth();
+			_appUpdate.Pressed += () =>
+			{
+				if (UpdateChecker.AppUpdate is { } checkedVersion)
+					OS.ShellOpen($"https://github.com/xrcadeproject/xrcade/releases/tag/v{checkedVersion}");
+			};
+			_footer.AddChild(_appUpdate);
+			_footer.MoveChild(_appUpdate, 2);
+		}
+		_appUpdate.Text = $"Get {version}";
+	}
+
 	public override void _ExitTree()
 	{
 		PackageStore.Changed -= BuildChoices;
+		UpdateChecker.Changed -= ShowAppUpdate;
 		UpdateChecker.News -= ShowNews;
 		GetWindow().FilesDropped -= OnFilesDropped;
 	}

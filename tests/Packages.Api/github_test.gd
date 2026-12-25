@@ -8,7 +8,7 @@ const ADDRESS := "https://github.com/maker/sample-cabinet"
 func _steps() -> Dictionary:
 	return {
 		"add": _add, "panel": _panel_page, "found": _found, "updated": _updated, "broken": _broken, "back": _back, "automatic": _automatic,
-		"automatic_used": _automatic_used, "scripts": _scripts, "offline": _offline,
+		"automatic_used": _automatic_used, "scripts": _scripts, "channel": _channel, "offline": _offline,
 	}
 
 
@@ -171,6 +171,38 @@ func _scripts() -> void:
 	await _until(func() -> bool: return _find("Update Sample cabinet v2?") != null)
 	_check(_find("use the game's serial ports") != null, "asks, and says what is new")
 	await _press("Cancel")
+
+
+## Version 6.0.0-preview.1 is on the preview channel. XRCade has 9.0.0, and 9.1.0-preview.1 there.
+func _channel() -> void:
+	await _open_menu()
+	await _until(func() -> bool: return _find("Get 9.0.0", "Button", true) != null)
+	await _details("Sample cabinet v2")
+	await _until(func() -> bool: return _find("Update to 5.0.0", "Button", true) != null)
+	await _picture("channel")
+	await _press("Preview")
+	await _until(func() -> bool: return _find("Update to 6.0.0-preview.1", "Button", true) != null)
+	_check(_find("Get 9.0.0", "Button", true) != null, "the channel of a package is not the one of XRCade")
+	await _picture("channel_preview")
+	await _press("Release")
+	await _until(func() -> bool: return _find("Update to 5.0.0", "Button", true) != null)
+	_check(_find("6.0.0-preview.1") == null, "back on the release channel the preview is not offered")
+	await _press("Close")
+
+	await _enter_room()
+	var viewport: SubViewport = current_scene.get_node("SceneRoot/SettingsPanel/Viewport")
+	_menu = viewport.get_node("SettingsPanel")
+	await _tab("Cabinets")
+	_check(_find("Update channel") != null, "the channel is on the page")
+	_menu.find_children("*", "ScrollContainer", true, false).filter(func(s: Node) -> bool: return s.is_visible_in_tree()).map(func(s: ScrollContainer) -> void: s.scroll_vertical = 9999)
+	await _picture("channel", viewport)
+	await _press("Preview")
+	await _open_menu()
+	await _until(func() -> bool: return _find("Get 9.1.0-preview.1", "Button", true) != null)
+	await _details("Sample cabinet v2")
+	_check(_find("Update to 5.0.0", "Button", true) != null, "a package with a channel of its own keeps it")
+	await _press("Close")
+	await _picture("app_update")
 
 
 func _offline() -> void:

@@ -35,14 +35,22 @@ A release has the tag `v<version>`, for example `v1.2.0`, and two files:
 
 The exporter writes both files with `--release`. `type` is `cabinet` or `room`. `file` is always `<id>.xrcade`, `size` is in bytes. `description` can be empty. `type`, `id`, `name`, `author`, `version` and `min_api` are the same as in the manifest of the package, or XRCade refuses it. `xrcade.json` is at most 64 KB.
 
-XRCade reads `https://github.com/<owner>/<repository>/releases/latest/download/xrcade.json` and then `releases/download/v<version>/<file>`. It needs no account and does not use the GitHub API. GitHub does not count a pre-release as the latest release, so players do not get those.
+XRCade reads `https://github.com/<owner>/<repository>/releases/latest/download/xrcade.json` and then `releases/download/v<version>/<file>`. It needs no account and does not use the GitHub API. GitHub does not count a pre-release as the latest release, so only players on the preview channel get those.
+
+### Previews
+
+A preview is a pre-release with a version such as `1.3.0-preview.2` and the same two files. For players on the preview channel XRCade also reads `releases/download/preview/xrcade.json`: a pre-release with the fixed tag `preview` that holds a copy of the `xrcade.json` of the newest preview. XRCade takes the higher version of the two channels. `1.3.0` is newer than all of its previews. The [workflow](releasing.md#a-cabinet) makes all of this.
 
 ## Updates
 
 XRCade remembers the repository a package was installed from, and takes updates only from there. To change it, remove the package first. The ids `ring` and `washer` belong to `xrcadeproject/wacvr-cabinet` and `xrcadeproject/maidxr-cabinet`. No other repository and no other file can use them.
 
+- **Update channel** on the **Cabinets** page is **Release** or **Preview**. It counts for XRCade itself and for every package. The details of a package can choose another channel for that package.
+- Back on **Release**, an installed preview stays until a newer release is out. To go back at once, remove the package and add it again.
 - XRCade asks for new versions at most once a day, a few seconds after the start. When it runs from the project in Godot it does not. **Check for updates** on the **Cabinets** page turns this off for all packages. **Check now** in the details of a package asks at once.
-- Only the repositories of installed packages are asked. Without a package from GitHub nothing is contacted. GitHub sees the address of your PC, as with every visit.
+- Only the repositories of XRCade and of the installed packages are asked. With **Check for updates** off nothing is contacted by itself.
+- XRCade does not replace itself. When a newer version is out, the start-up menu has a button that opens its page on GitHub.
+- GitHub sees the address of your PC, as with every visit.
 - **Update automatically** is on for official packages and off for all others. Without it, the card says that there is an update.
 - An update that can do more than the installed version always asks, also with **Update automatically**. So does one that adds scripts to a package without any.
 - An older version than the installed one is refused.

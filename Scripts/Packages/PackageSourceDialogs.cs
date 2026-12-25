@@ -41,7 +41,7 @@ public static class PackageSourceDialogs
         try
         {
             var hub = PackageOrigins.GitHub();
-            release = await Task.Run(() => hub.Latest(source));
+            release = await Task.Run(() => hub.Latest(source, UpdateChecker.Channel));
             if (release.MinApi > Api.XRCadeApi.CurrentVersion)
                 problem = $"{release.Name} {release.Version} needs a newer XRCade";
             else if (PackageStore.VersionOf(release.Id) == release.Version && source.IsSame(PackageStore.Find(release.Id)?.Source) && PackageStore.Find(release.Id).Problem.Length == 0)
@@ -140,8 +140,9 @@ public static class PackageSourceDialogs
         Label running = null;
         if (package.Source != null)
         {
-            content.AddChild(AutomaticRow(id));
             var state = new Label { Text = Known(id), AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            content.AddChild(ChannelRow(host, id));
+            content.AddChild(AutomaticRow(id));
             content.AddChild(state);
             running = UpdateChecker.IsChecking(id) ? state : null;
             if (UpdateChecker.UpdateOf(id) is { } update)
@@ -186,6 +187,25 @@ public static class PackageSourceDialogs
         Show();
         row.AddChild(state);
         row.AddChild(toggle);
+        return row;
+    }
+
+    private static Control ChannelRow(IQuestionHost host, string id)
+    {
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        const string text = "Update channel";
+        row.AddChild(new Label { Text = text, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+        var options = new Segmented { AccessibilityName = text };
+        options.Add("Release", 60);
+        options.Add("Preview", 60);
+        options.Select(UpdateChecker.ChannelOf(id) == UpdateChannel.Preview ? 1 : 0);
+        options.Selected += index =>
+        {
+            UpdateChecker.SetChannel(id, index == 1 ? UpdateChannel.Preview : UpdateChannel.Release);
+            // Without the button for an update from the other channel.
+            Callable.From(() => ShowDetails(host, id)).CallDeferred();
+        };
+        row.AddChild(options);
         return row;
     }
 }

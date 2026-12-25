@@ -1,5 +1,5 @@
 // Stands in for GitHub in github_test.gd, only on this PC: node github_server.mjs <folder>
-// <folder>/hub.json is read for every request: { "owner/repo": { "latest": "1.0.0" } or { "moved": "other/repo" } or {} }
+// <folder>/hub.json is read for every request: { "owner/repo": { "latest": "1.0.0" } with "preview": "1.1.0-preview.1", or { "moved": "other/repo" } or {} }
 // The files of a release are in <folder>/<owner>/<repo>/v<version>/. The port is written to <folder>/port.
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
@@ -26,7 +26,10 @@ const server = createServer((request, response) => {
   if (tail.startsWith('releases/latest/download/')) {
     return known.latest ? go(`/${owner}/${repo}/releases/download/v${known.latest}/${rest.at(-1)}`) : nothing()
   }
-  const asset = /^releases\/download\/(v[\w.]+)\/([\w.]+)$/.exec(tail)
+  if (tail.startsWith('releases/download/preview/')) {
+    return known.preview ? go(`/files/${owner}/${repo}/v${known.preview}/${rest.at(-1)}`) : nothing()
+  }
+  const asset = /^releases\/download\/(v[\w.-]+)\/([\w.-]+)$/.exec(tail)
   if (!asset || !existsSync(join(folder, owner, repo, asset[1], asset[2]))) return nothing()
   go(`/files/${owner}/${repo}/${asset[1]}/${asset[2]}`)
 })

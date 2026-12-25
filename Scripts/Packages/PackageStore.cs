@@ -529,7 +529,7 @@ public static class PackageStore
             return;
         Packages.Remove(package);
         Waiting.Remove(id);
-        foreach (string path in new[] { InstalledPath, DisabledPath, CheckedPath, TrialPath, PreviousPath, FailedPath, BackPath, UpdateChecker.AutoPath })
+        foreach (string path in new[] { InstalledPath, DisabledPath, CheckedPath, TrialPath, PreviousPath, FailedPath, BackPath, UpdateChecker.AutoPath, UpdateChecker.ChannelPath })
             Config.Remove(path + id);
         PackageOrigins.SetSource(id, null);
         if (PackageOrigins.OfficialOf(id) != null)

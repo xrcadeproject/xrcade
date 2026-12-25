@@ -94,6 +94,48 @@ internal static class SourceTests
         Told(Latest(), "busy");
         answers[latest] = (500, null, null);
         Told(Latest(), "cannot be reached");
+
+        // Channels: the higher of the stable release and the pre-release tagged "preview".
+        var pv = new GitHubRepository("someone", "pv");
+        string pvStable = "/someone/pv/releases/latest/download/xrcade.json", pvPreview = "/someone/pv/releases/download/preview/xrcade.json";
+        PackageRelease Made(string version) => new(PackageKind.Cabinet, "pv", "Pv", "Someone", version, 1, "", "pv.xrcade", new string('A', 64), 100);
+        var pvRelease = Made("1.0.1");
+        var pvNewer = Made("1.1.0-preview.2");
+        string PvPreview() => Problem(() => hub.Latest(pv, UpdateChannel.Preview));
+        Page(pvStable, pvRelease.ToJson());
+        Page(pvPreview, pvNewer.ToJson());
+        check(hub.Latest(pv, UpdateChannel.Preview).GetAwaiter().GetResult() == pvNewer, "preview channel takes the newer preview", null);
+        check(hub.Latest(pv).GetAwaiter().GetResult() == pvRelease, "release channel stays on the stable release", null);
+        answers.Remove(pvPreview);
+        check(PvPreview() == "" && hub.Latest(pv, UpdateChannel.Preview).GetAwaiter().GetResult() == pvRelease, "without a preview release the stable one is used", null);
+        answers.Remove(pvStable);
+        Page(pvPreview, pvNewer.ToJson());
+        check(hub.Latest(pv, UpdateChannel.Preview).GetAwaiter().GetResult() == pvNewer, "without a stable release the preview is used", null);
+        Moved(pvStable, "/files/pv-nothing");
+        check(hub.Latest(pv, UpdateChannel.Preview).GetAwaiter().GetResult() == pvNewer, "a release without xrcade.json lets the preview through", null);
+        Page(pvStable, pvRelease.ToJson());
+        Page(pvPreview, "{ broken");
+        Told(PvPreview(), "damaged");
+        Page(pvPreview, pvNewer.ToJson());
+        Moved(pvPreview, "/other/pv/releases/download/preview/xrcade.json");
+        Told(PvPreview(), "moved to other/pv");
+        Page(pvPreview, pvNewer.ToJson());
+        answers[pvPreview] = (500, null, null);
+        Told(PvPreview(), "cannot be reached");
+        Page(pvPreview, pvNewer.ToJson());
+        Moved(pvPreview, "/files/pv-nothing");
+        Told(PvPreview(), "has no xrcade.json");
+
+        // XRCade itself on the same channels.
+        const string appStable = "/xrcadeproject/xrcade/releases/latest/download/xrcade-app.json", appPreview = "/xrcadeproject/xrcade/releases/download/preview/xrcade-app.json";
+        string App(string version) => $"{{\"format\": 1, \"version\": \"{version}\"}}";
+        Page(appStable, App("0.1.0"));
+        Page(appPreview, App("0.2.0"));
+        check(hub.LatestApp(UpdateChannel.Preview).GetAwaiter().GetResult().Version == "0.2.0" && hub.LatestApp(UpdateChannel.Release).GetAwaiter().GetResult().Version == "0.1.0",
+            "the app is found on both channels", null);
+        foreach (var (text, expected) in new[] { (App("0.2.0-beta.1"), "version"), ("{ \"format\": 1 }", "version"), ("{ \"format\": 2, \"version\": \"0.2.0\" }", "format") })
+            check(AppProblem(text).Contains(expected), $"xrcade-app.json is refused: {expected}", AppProblem(text));
+
         server.Stop();
         Told(Latest(), "cannot be reached");
         Told(Problem(() => hub.Download(neon, release, path, null)), "cannot be downloaded");
@@ -104,6 +146,19 @@ internal static class SourceTests
         try
         {
             what().GetAwaiter().GetResult();
+            return "";
+        }
+        catch (IOException e)
+        {
+            return e.Message;
+        }
+    }
+
+    private static string AppProblem(string json)
+    {
+        try
+        {
+            AppRelease.Parse(json);
             return "";
         }
         catch (IOException e)

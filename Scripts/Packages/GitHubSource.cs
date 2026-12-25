@@ -28,6 +28,9 @@ public sealed partial record GitHubRepository(string Owner, string Name)
     public override string ToString() => $"{Owner}/{Name}";
 }
 
+/// <summary>Release versions only, or preview versions with the tag "preview" too.</summary>
+public enum UpdateChannel { Release, Preview }
+
 /// <summary>
 /// Finds and loads the newest release of a repository. Only github.com and *.githubusercontent.com are contacted, and the
 /// address of every redirect is checked too. Free of Godot types, see tests/Packages.Tests.
@@ -49,28 +52,64 @@ public sealed class GitHubSource
             (_base, _test) = (address, true);
     }
 
+    private const string AppRepository = "xrcadeproject/xrcade";
+
     /// <summary>What the newest release offers.</summary>
     /// <exception cref="IOException">There is nothing to use. The message is for the player.</exception>
-    public async Task<PackageRelease> Latest(GitHubRepository from, CancellationToken end = default)
+    public Task<PackageRelease> Latest(GitHubRepository from, CancellationToken end = default) => Latest(from, UpdateChannel.Release, end);
+
+    /// <summary>What the newest release of a channel offers. Preview takes the higher of the stable release and the pre-release tagged "preview".</summary>
+    /// <exception cref="IOException">There is nothing to use. The message is for the player.</exception>
+    public Task<PackageRelease> Latest(GitHubRepository from, UpdateChannel channel, CancellationToken end = default) =>
+        Newest(from, channel, PackageRelease.FileName, PackageRelease.MaxBytes, PackageRelease.Parse, release => release.Version, end);
+
+    /// <summary>What XRCade itself offers on a channel.</summary>
+    /// <exception cref="IOException">There is nothing to use. The message is for the player.</exception>
+    public Task<AppRelease> LatestApp(UpdateChannel channel, CancellationToken end = default) =>
+        Newest(GitHubRepository.Parse(AppRepository), channel, AppRelease.FileName, AppRelease.MaxBytes, AppRelease.Parse, release => release.Version, end);
+
+    private async Task<T> Newest<T>(GitHubRepository from, UpdateChannel channel, string file, int maxBytes, Func<string, T> parse, Func<T, string> versionOf,
+        CancellationToken end)
     {
         using var late = CancellationTokenSource.CreateLinkedTokenSource(end);
         late.CancelAfter(TimeSpan.FromSeconds(InfoSeconds));
         try
         {
-            var (answer, hops) = await Get(from, $"/{from}/releases/latest/download/{PackageRelease.FileName}", late.Token);
-            using (answer)
+            var (stable, stableHops, stableMissing) = await Load(from, "latest/download", file, maxBytes, parse, late.Token);
+            if (channel == UpdateChannel.Release)
             {
-                if (answer.StatusCode == HttpStatusCode.NotFound)
-                    throw new IOException(hops > 0 ? $"The newest release of {from} has no {PackageRelease.FileName}, so it is not made for XRCade" : await WhyNothing(from, late.Token));
-                Check(answer);
-                using var text = new MemoryStream();
-                await PackageDownload.Copy(answer, text, PackageRelease.MaxBytes, $"The {PackageRelease.FileName} of this release is too large", null, late.Token);
-                return PackageRelease.Parse(Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length));
+                if (!stableMissing)
+                    return stable;
+                throw new IOException(stableHops > 0 ? $"The newest release of {from} has no {file}, so it is not made for XRCade" : await WhyNothing(from, late.Token));
             }
+            var (preview, previewHops, previewMissing) = await Load(from, "download/preview", file, maxBytes, parse, late.Token);
+            if (previewMissing)
+            {
+                if (previewHops > 0)
+                    throw new IOException($"The preview release of {from} has no {file}, so it is not made for XRCade");
+                if (!stableMissing)
+                    return stable;
+                throw new IOException(stableHops > 0 ? $"The newest release of {from} has no {file}, so it is not made for XRCade" : await WhyNothing(from, late.Token));
+            }
+            return stableMissing || PackageCatalog.IsNewer(versionOf(preview), versionOf(stable)) ? preview : stable;
         }
         catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException && !end.IsCancellationRequested)
         {
             throw new IOException("GitHub cannot be reached", e);
+        }
+    }
+
+    private async Task<(T Release, int Hops, bool Missing)> Load<T>(GitHubRepository from, string folder, string file, int maxBytes, Func<string, T> parse, CancellationToken end)
+    {
+        var (answer, hops) = await Get(from, $"/{from}/releases/{folder}/{file}", end);
+        using (answer)
+        {
+            if (answer.StatusCode == HttpStatusCode.NotFound)
+                return (default, hops, true);
+            Check(answer);
+            using var text = new MemoryStream();
+            await PackageDownload.Copy(answer, text, maxBytes, $"The {file} of this release is too large", null, end);
+            return (parse(Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length)), hops, false);
         }
     }
 

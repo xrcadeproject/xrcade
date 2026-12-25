@@ -21,6 +21,7 @@
     <Compile Include="../../Scripts/Packages/GuardBinary.cs" Link="Linked/GuardBinary.cs" />
     <Compile Include="../../Scripts/Packages/ScriptGuard.cs" Link="Linked/ScriptGuard.cs" />
     <Compile Include="../../Scripts/Packages/PackageRelease.cs" Link="Linked/PackageRelease.cs" />
+    <Compile Include="../../Scripts/Packages/AppRelease.cs" Link="Linked/AppRelease.cs" />
     <Compile Include="../../Scripts/Packages/PackageDownload.cs" Link="Linked/PackageDownload.cs" />
     <Compile Include="../../Scripts/Packages/GitHubSource.cs" Link="Linked/GitHubSource.cs" />
     <Compile Include="../../Scripts/Packages/PackageBuilder.cs" Link="Linked/PackageBuilder.cs" />

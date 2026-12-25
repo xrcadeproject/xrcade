@@ -17,6 +17,10 @@ The choice is saved as `cabinets.selected` in the settings file (see [Settings](
 
 Each cabinet captures and talks to its own game, so both games can run at once. A cabinet whose game is not running stays idle.
 
+### Updates
+
+**Update channel** on the **Cabinets** page decides which versions you are offered. **Release** has the finished ones. **Preview** has every change as soon as it is built, and can have mistakes. It counts for XRCade and for all cabinets and rooms from GitHub. To choose another channel for one of them, open its details there. More in [package-sources.md](package-sources.md#updates).
+
 ### Player cards
 
 1. Open the **Cards** page of the settings panel and press **New card**. Give it a name, a number with 20 digits and a colour. **Random** makes up a number.

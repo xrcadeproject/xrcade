@@ -108,11 +108,32 @@ public static class PackageCatalog
     private static string OneLine(string text) => new string(text.Take(LongestText).Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
 
     /// <summary>Whether the list has something newer than the version that is installed.</summary>
-    public static bool IsNewer(string offered, string installed)
+    public static bool IsNewer(string offered, string installed) => Compare(offered, installed) > 0;
+
+    // A preview of a version comes before the version itself, previews order by their number.
+    private static int Compare(string offered, string installed)
     {
-        static Version Parse(string text) => System.Version.TryParse(text.Contains('.') ? text : text + ".0", out var v)
+        var (a, b) = (Parts(offered), Parts(installed));
+        int numbers = a.Number.CompareTo(b.Number);
+        if (numbers != 0)
+            return numbers;
+        return a.Preview == b.Preview ? a.PreviewNumber.CompareTo(b.PreviewNumber) : a.Preview ? -1 : 1;
+    }
+
+    private static (Version Number, bool Preview, int PreviewNumber) Parts(string text)
+    {
+        bool preview = false;
+        int previewNumber = 0;
+        int suffix = text.IndexOf("-preview.", StringComparison.Ordinal);
+        if (suffix >= 0)
+        {
+            preview = true;
+            int.TryParse(text[(suffix + "-preview.".Length)..], out previewNumber);
+            text = text[..suffix];
+        }
+        Version number = System.Version.TryParse(text.Contains('.') ? text : text + ".0", out var v)
             ? new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)) : new Version(0, 0, 0, 0);
-        return Parse(offered) > Parse(installed);
+        return (number, preview, previewNumber);
     }
 
     /// <summary>Loads the file of an entry. It is there only when it is exactly the one in the list.</summary>

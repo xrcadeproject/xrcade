@@ -488,7 +488,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     public int SettingsOrder => -10;
     public string SettingsSection => "";
 
-    public IEnumerable<SettingDef> GetSettings() => new SettingDef[] { new CustomSetting { Build = BuildChooser }, UpdateChecker.Setting };
+    public IEnumerable<SettingDef> GetSettings() => new SettingDef[] { new CustomSetting { Build = BuildChooser }, UpdateChecker.Setting, UpdateChecker.ChannelSetting };
 
     // Ticked in the chooser but not loaded yet; null: same as the room.
     private HashSet<string> _pending;

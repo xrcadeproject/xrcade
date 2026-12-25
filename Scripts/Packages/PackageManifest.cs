@@ -55,7 +55,7 @@ public sealed partial class PackageManifest
     [GeneratedRegex(@"\A[a-z][a-z0-9_-]{0,39}\z")]
     private static partial Regex IdPattern();
 
-    [GeneratedRegex(@"\A[0-9]+(\.[0-9]+){0,3}\z")]
+    [GeneratedRegex(@"\A[0-9]+(\.[0-9]+){0,3}(-preview\.[0-9]{1,9})?\z")]
     private static partial Regex VersionPattern();
 
     public static bool IsVersion(string version) => VersionPattern().IsMatch(version);
@@ -119,7 +119,7 @@ public sealed partial class PackageManifest
         Author = fields.Text("author", MaxName, true);
         Version = fields.Text("version", 30, true);
         if (Version.Length > 0 && !VersionPattern().IsMatch(Version))
-            errors.Add("version must be numbers with dots, for example \"1.0.0\"");
+            errors.Add("version must be numbers with dots, optionally ending in \"-preview.N\", for example \"1.0.0\" or \"1.1.0-preview.3\"");
         MinApi = fields.Int("min_api", 1, true);
         if (MinApi < 1)
             errors.Add("min_api must be 1 or more");

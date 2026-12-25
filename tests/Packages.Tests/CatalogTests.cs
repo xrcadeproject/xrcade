@@ -55,6 +55,10 @@ static class CatalogTests
         var found = PackageCatalog.Parse(List(good, good, "null"), out var left);
         check(found.Count == 1 && left.Count == 2 && found[0].Description == "two lines", "catalog keeps the good entry");
         check(PackageCatalog.IsNewer("1.10", "1.9.3") && !PackageCatalog.IsNewer("2", "2") && PackageCatalog.IsNewer("3", "2.9") && !PackageCatalog.IsNewer("1.0.0", "1.0"), "versions are compared as numbers");
+        check(PackageManifest.IsVersion("1.1.0-preview.3") && PackageManifest.IsVersion("1.0.0") && !PackageManifest.IsVersion("1.1.0-beta.1")
+            && !PackageManifest.IsVersion("1.1.0-preview") && !PackageManifest.IsVersion("1.1.0-preview.1234567890"), "versions accept only -preview.N");
+        check(PackageCatalog.IsNewer("1.0.1-preview.2", "1.0.0") && PackageCatalog.IsNewer("1.0.1-preview.10", "1.0.1-preview.2")
+            && PackageCatalog.IsNewer("1.0.1", "1.0.1-preview.10") && PackageCatalog.IsNewer("1.1.0-preview.1", "1.0.1"), "preview versions are ordered");
 
         const string own = """{ "type": "cabinet", "id": "neon", "name": "Neon", "author": "Someone", "min_api": 3, "github": "someone/neon" }""";
         check(PackageCatalog.Parse(List(own), out _).Single().Source?.ToString() == "someone/neon", "catalog takes a repository");
