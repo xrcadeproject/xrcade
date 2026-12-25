@@ -17,6 +17,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not FileAccess.file_exists("res://mods/ring/manifest.json"):
+		print("SKIPPED: needs WACVR in mods/ring")
+		quit()
+		return
 	# A script error would otherwise leave the program running.
 	create_timer(50).timeout.connect(func() -> void: print("FAIL  timed out"); quit(1))
 	_tracker.name = &"right_hand"

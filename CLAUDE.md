@@ -16,7 +16,8 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 |---|---|
 | `Scenes/Main/main.tscn` | Entry scene: XR origin, player body, world and cabinet roots (`WorldRoot` and `CabinetRoot` instance the chosen world and cabinets at runtime) |
 | `Scenes/UI/` | Desktop start-up menu (cabinet and world choice before entering the room) |
-| `Scenes/<Cabinet>/` | One folder per cabinet: scene, materials, models, cabinet scripts. `WashingMachine/` (id `washer`) and `Ring/` (id `ring`) |
+| `Scenes/<Cabinet>/` | One folder per cabinet: scene, materials, models, cabinet scripts. `WashingMachine/` (id `washer`) |
+| `mods/<id>/` | Cabinets and rooms, each in a repository of its own and ignored by this one. WACVR (id `ring`) is one: clone it to `mods/ring` |
 | `Scenes/Worlds/` | Worlds (rooms) the player can stand in, their textures and models. PNGs and the cabinet mesh come from `tools/generate-room-assets.gd`: change the generator, not the output |
 | `Scripts/` | Shared scripts: XR player/startup, haptics, keyboard emulation |
 | `Scripts/Worlds/` | World registry (`WorldRegistry`: id, name, scene, walk area), saved selection (`WorldSelection`, `world.selected`, `--world=<id>`) and `WorldLoader` (swaps worlds, "Room" settings page, brightness). Register new worlds here |
@@ -77,7 +78,7 @@ dotnet run --project tests/GameState.Tests    # game profiles and phases
 dotnet run --project tests/Cards.Tests        # card numbers and the loader's card file
 ./native/state_hook/tests/run-tests.ps1        # rebuild state hook DLL + end-to-end test (no game needed)
 dotnet run --project tests/Avatars.Tests       # checks of avatar files, sending in pieces
-dotnet run --project tests/RingTouch.Tests    # ring touch protocol tests
+godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd   # touch protocol of WACVR, when it is in mods/ring
 dotnet run --project tests/CircleDetector.Tests   # play field detection
 ./native/serial_hook/tests/run-tests.ps1       # rebuild serial hook DLL + end-to-end test (no game needed)
 ./native/io_hook/tests/run-tests.ps1           # rebuild I/O board hook DLL + end-to-end test (no game needed)

@@ -45,6 +45,7 @@ public abstract partial class PackageSettings : Node
         {
             case BoolSetting b: return b.Value;
             case FloatSetting f: return f.Value;
+            case ChoiceSetting { Values: null } n: return n.Value;
             case ChoiceSetting c: return c.Options[c.Value];
             case KeySetting k: return KeyNames.Name(k.Value);
         }
@@ -63,6 +64,9 @@ public abstract partial class PackageSettings : Node
                 return true;
             case FloatSetting f when value.VariantType is Variant.Type.Float or Variant.Type.Int:
                 f.Value = value.AsSingle();
+                return true;
+            case ChoiceSetting { Values: null } n when value.VariantType is Variant.Type.Int or Variant.Type.Float:
+                n.Value = value.AsInt32();
                 return true;
             case ChoiceSetting c when Array.IndexOf(c.Options, value.AsString()) is >= 0 and var index:
                 c.Value = index;
@@ -90,17 +94,9 @@ public abstract partial class PackageSettings : Node
 
     public override void _ExitTree() => Config.Changed -= OnConfigChanged;
 
-    private protected void Add(SettingSpec spec)
+    /// <summary>Null when it cannot be added. The log says why.</summary>
+    private protected SettingDef Add(SettingSpec spec)
     {
-        string problem = Section.Length == 0 ? $"add '{spec.Name}' in _ready or later" : spec.Problem(KeyCodes.IsKey);
-        if (problem == null && Own.Exists(o => o.Spec.Name == spec.Name))
-            problem = $"there is already a setting '{spec.Name}'";
-        if (problem != null)
-        {
-            XRCadeApi.Write(this, $"{Name}: {problem}", true);
-            return;
-        }
-        string path = Section + "." + spec.Name;
         SettingDef row = spec.Kind switch
         {
             SettingKind.Bool => new BoolSetting { Default = spec.DefaultBool },
@@ -112,11 +108,31 @@ public abstract partial class PackageSettings : Node
             SettingKind.Choice => new ChoiceSetting { Options = spec.Options, Values = spec.Options, Default = Array.IndexOf(spec.Options, spec.DefaultText) },
             _ => new KeySetting { Default = KeyCodes.Parse(spec.DefaultText) },
         };
-        row.Path = path;
+        return AddRow(spec, row);
+    }
+
+    private protected SettingDef AddRow(SettingSpec spec, SettingDef row)
+    {
+        string problem = Section.Length == 0 ? $"add '{spec.Name}' in _ready or later" : spec.Problem(KeyCodes.IsKey);
+        if (problem == null && Own.Exists(o => o.Spec.Name == spec.Name))
+            problem = $"there is already a setting '{spec.Name}'";
+        if (problem != null)
+        {
+            XRCadeApi.Write(this, $"{Name}: {problem}", true);
+            return null;
+        }
+        row.Path = Section + "." + spec.Name;
         row.Label = spec.Label;
         Own.Add((spec, row));
+        OnAdded(row, spec.Name);
         SettingsPanel.RequestRebuild();
+        return row;
     }
+
+    private protected SettingDef Find(string name) => Own.Find(o => o.Spec.Name == name).Row;
+
+    /// <summary>A setting was added.</summary>
+    private protected virtual void OnAdded(SettingDef row, string name) { }
 
     private void OnConfigChanged(string path)
     {

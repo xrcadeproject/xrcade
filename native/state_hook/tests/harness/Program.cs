@@ -7,7 +7,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Xrcade.Cabinets.Ring;
 using Xrcade.GameState;
 using Xrcade.Serial;
 using Xrcade.WashingMachine;
@@ -141,10 +140,10 @@ watcher.Dispose();
 // --- LED frames ---
 const string Leds = """ "leds": { "module": "led_test_driver.dll", "function": "SetLeds", "argument": 2, "offset": 4, "count": 480, "format": "rgbx" }, "rules": """;
 File.WriteAllText(profile, Profile.Replace("\"rules\":", Leds.Trim()));
-var ledMemory = new RingLedSharedMemory();
-var rgba = new byte[RingLedSharedMemory.LedBytes];
+var ledMemory = new LedReader();
+var rgba = new byte[480 * 4];
 bool FeedReady(GameStateWatcher w) => Until(() => w.Leds != null) && ledMemory.TryOpen(w.Leds.Pid);
-bool FrameIs(GameStateWatcher w, int first) => ledMemory.ReadFrame(w.Leds.Layout, rgba)
+bool FrameIs(GameStateWatcher w, int first) => ledMemory.TryRead(w.Leds.Layout, rgba)
     && Enumerable.Range(0, rgba.Length).All(i => rgba[i] == (i % 4 == 3 ? 255 : (byte)(first + i * 7)));
 string Command(Process p, string line)
 {
@@ -159,7 +158,7 @@ Check(Until(() => Logged("waiting for the game to load")), "LEDs: the hook waits
 Check(watcher.Leds == null, "LEDs: nothing to read yet");
 Command(game, "load");
 Check(FeedReady(watcher), "LEDs: hooked after the driver was loaded");
-Check(!ledMemory.ReadFrame(watcher.Leds.Layout, rgba), "LEDs: no frame before the game sends one");
+Check(!ledMemory.TryRead(watcher.Leds.Layout, rgba), "LEDs: no frame before the game sends one");
 string answer = Command(game, "led 3");
 Check(answer == "7 -5 arrived 0", $"LEDs: the driver gets every call and its result comes back, also a failure ({answer})");
 Check(FrameIs(watcher, 3), "LEDs: all 480 colours exact and in order");
@@ -173,7 +172,7 @@ int whole = 0, torn = 0;
 var flood = Task.Run(() => Command(game, "leds 400000"));
 while (!flood.IsCompleted)
 {
-    if (!ledMemory.ReadFrame(watcher.Leds.Layout, rgba)) continue;
+    if (!ledMemory.TryRead(watcher.Leds.Layout, rgba)) continue;
     if (Enumerable.Range(0, rgba.Length).All(i => i % 4 == 3 || rgba[i] == rgba[0])) whole++; else torn++;
 }
 Check(whole > 100 && torn == 0, $"LEDs: {whole} frames read during a flood, {torn} torn");

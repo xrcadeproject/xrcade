@@ -4,7 +4,7 @@ How XRCade gets the picture of a game and serves its COM ports.
 
 ## Game capture
 
-Cabinets show the running game through the [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture) addon in `addons/gpu_capture`. A `ProcessCapture` node (for example `GameCapture` in `Scenes/WashingMachine/washer_cab.tscn`) waits for the program chosen for the cabinet and hooks it at runtime. The frames go straight into the cabinet's display material through shared GPU textures. Nothing in the game's folder changes; start the game the usual way, before or after XRCade.
+Cabinets show the running game through the [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture) addon in `addons/gpu_capture`. A `ProcessCapture` node waits for the program chosen for the cabinet and hooks it at runtime. The frames go straight into the cabinet's display material through shared GPU textures. Nothing in the game's folder changes; start the game the usual way, before or after XRCade.
 
 The addon is vendored at the version in `tools/gpu-capture.version`. To update it:
 

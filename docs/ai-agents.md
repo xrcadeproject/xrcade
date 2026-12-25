@@ -100,7 +100,6 @@ dotnet run --project tests/SpotPlan.Tests             # which cabinet stands whe
 dotnet run --project tests/Packages.Tests             # manifest, checks of package files
 dotnet run --project tests/GameState.Tests            # profiles and phases
 dotnet run --project tests/Cards.Tests                # card numbers, the loader's card file
-dotnet run --project tests/RingTouch.Tests            # touch protocol of WACVR
 dotnet run --project tests/WasherSerial.Tests         # touch and light protocols of MaiDXR
 dotnet run --project tests/CircleDetector.Tests       # play field in the picture
 dotnet run --project tests/InStore.Tests              # three machines linked, after native/relay_hook/build.ps1
@@ -108,7 +107,7 @@ dotnet run --project tests/Play.Tests                 # plan of the pictures, fl
 dotnet run --project tests/Avatars.Tests              # avatar files, broken ones too; add paths of .vrm files to check them
 ```
 
-In Godot, with an empty folder as settings:
+In Godot, with an empty folder as settings. Lines with `ring` need WACVR, a repository of its own, in `mods/ring`:
 
 ```powershell
 $env:APPDATA = "<empty folder>"
@@ -118,6 +117,7 @@ godot --headless --xr-mode off --path . --script res://tests/GameState.Api/api_t
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/effects_test.gd
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/watch_test.gd
 godot --headless --xr-mode off --path . --script res://tests/Docs.Api/docs_test.gd      # links and GDScript examples in docs/
+godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd      # touch protocol of WACVR
 godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring   # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
 ```
