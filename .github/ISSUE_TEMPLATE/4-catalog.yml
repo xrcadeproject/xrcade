@@ -1,0 +1,33 @@
+name: Add to the official list
+description: Put your cabinet, room or avatar into "Browse"
+labels: [catalog]
+body:
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options: [Cabinet, Room, Avatar]
+    validations: { required: true }
+  - type: input
+    id: link
+    attributes:
+      label: Repository or download
+      placeholder: https://github.com/you/your-cabinet
+    validations: { required: true }
+  - type: textarea
+    id: about
+    attributes:
+      label: What it is
+      description: One or two sentences and a picture.
+    validations: { required: true }
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - label: I made it, or its licence allows me to share it
+          required: true
+        - label: It holds no game files, logos, or names of games
+          required: true
+        - label: I tried it in a headset
+          required: true

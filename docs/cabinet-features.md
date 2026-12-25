@@ -30,7 +30,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | In-game settings panel with pages and tabs | `Scenes/Settings/settings_panel.tscn` (`SettingsPanel3D` + `SettingsPanel`), one instance in `main.tscn`: SubViewport UI on a quad, touch, laser pointer or mouse, "Reset" with confirmation | done |
 | Import cabinets and rooms from one file | `Scripts/Packages/`, Cabinets and Room page, desktop menu. See [creating-cabinets.md](creating-cabinets.md) | done |
 | Text input in VR | `Scripts/UI/OnScreenKeyboard.cs`, opened by every `TextSetting`: letters, signs, or a number pad (`DigitsOnly`) | done |
-| Player cards | `Scripts/Cards/`, Cards page and Game > "Card reader". See [README](../README.md#player-cards) | done |
+| Player cards | `Scripts/Cards/`, Cards page and Game > "Card reader". See [Using XRCade](using-xrcade.md#player-cards) | done |
 | Hand ball size and position | `PlayerSettings` (Player tab) | done |
 | Player height | `XRPlayerBody.HeightOffset`, Player tab "View height" | done |
 | Play lock | Own area below the navigation of the menu, and `Scripts/UI/LockButton.cs` beside the closed menu (hold to unlock). State saved as `player.locked`; closes the menu, disables `XRPlayerBody` stick movement/turning and the Controls buttons | done |
@@ -86,7 +86,7 @@ A settings page is any node that implements `ISettingsPage` and joins the
 `TextSetting`/`ActionSetting` holds its path, label and default; `CustomSetting` lets a page
 build its own control, and `TabBreak` starts a new tab inside the page. `SettingsIcon` and
 `SettingsShortTitle` set its entry in the navigation. The node listens to
-`Config.Changed` and applies values. A package uses `CabinetSettings` or `CabinetPage` for its page
+`Config.Changed` and applies values. A package uses `CabinetSettings` for its page
 (`mods/washer/scripts/settings.gd`).
 
 ## Scene wiring
@@ -100,9 +100,7 @@ Shared pieces live in `Scenes/Main/main.tscn`:
 
 Each cabinet scene brings its own pieces:
 
-- `mods/washer/washer_cab.tscn`: `Settings` (`CabinetPage`), `SettingsRows` (`settings.gd`), `DisplayManager`
-  (`screens.gd`);
-- `Scenes/Ring/ring_cab.tscn`: `Settings` (`RingSettings`).
+- MaiDXR and WACVR, packages: `Settings` (`CabinetSettings`), filled by their `scripts/settings.gd`. MaiDXR also has `DisplayManager` (`screens.gd`).
 
 Cabinet pages join the `xrcade_settings_pages` group; the panel rebuilds its navigation whenever such a
 node enters or leaves the tree, so cabinets loaded at runtime show up on it. The lock state

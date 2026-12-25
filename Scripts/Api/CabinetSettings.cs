@@ -26,11 +26,10 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
 
     /// <summary>Settings section when the scene runs on its own, outside of XRCade's room.</summary>
     private const string TestSection = "cabinet_test";
-    private protected virtual bool EnglishNumbersByDefault => false;
     private const string FrameLimitName = ".capture_fps_limit";
     private static readonly int[] FrameLimits = { 0, 30, 60, 90, 120, 144 };
 
-    private protected GameProgram Game;
+    private GameProgram _game;
 
     /// <summary>The settings node of the cabinet that contains a node, or null.</summary>
     public static CabinetSettings Of(Node node) => NodeFinder.FindFirst<CabinetSettings>(CabinetContext.RootOf(node) ?? node.Owner);
@@ -39,14 +38,19 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
 
     private CabinetInfo Info => CabinetRegistry.Find(Section);
     public string SettingsTitle => Info?.DisplayName ?? "Cabinet";
-    public virtual string SettingsIcon => UI.Icons.Gamepad;
-    public virtual int SettingsOrder => 120;
+    public string SettingsIcon => PageIcons.GetValueOrDefault(PageIcon, UI.Icons.Gamepad);
+    public int SettingsOrder => Math.Max(PageOrder, FirstOrder);
     public string SettingsSection => Section;
 
-    public virtual IEnumerable<SettingDef> GetSettings()
+    public IEnumerable<SettingDef> GetSettings()
     {
-        var list = new List<SettingDef> { new TabBreak("Game") };
-        list.AddRange(Game.Rows());
+        if (LaidOut() is { } laidOut)
+            return laidOut;
+        var list = new List<SettingDef>();
+        if (_buttons.Count > 0)
+            list.AddRange(HoldRows().Concat(ButtonRows()).Prepend(new TabBreak("Controls")));
+        list.Add(new TabBreak("Game"));
+        list.AddRange(_game.Rows());
         list.Add(FrameLimit(Section));
         var options = Own.Where(o => o.Row is not KeySetting).Select(o => o.Row).ToList();
         if (options.Count > 0)
@@ -54,12 +58,14 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         var keys = Own.Select(o => o.Row).OfType<KeySetting>().ToList();
         if (keys.Count > 0)
             list.AddRange(keys.Prepend<SettingDef>(new TabBreak("Button keys")));
+        if (_board != null)
+            list.AddRange(_board.BoardRows());
         if (Endpoints.Length > 0 || NodeFinder.FindFirst<GameSerialPort>(CabinetContext.RootOf(this)) != null)
-            list.AddRange(Game.SerialRows().Prepend(new TabBreak("Ports")));
+            list.AddRange(_game.SerialRows().Prepend(new TabBreak("Ports")));
         return list;
     }
 
-    private protected static ChoiceSetting FrameLimit(string section) => new()
+    private static ChoiceSetting FrameLimit(string section) => new()
     {
         Path = section + FrameLimitName, Label = "Capture frame limit",
         Options = FrameLimits.Select(f => f == 0 ? "Unlimited" : f.ToString()).ToArray(), Default = 0,
@@ -74,7 +80,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         string id = CabinetContext.IdOf(this);
         if (id.Length == 0)
             id = TestSection;
-        Game = new GameProgram(id, EnglishNumbersByDefault);
+        _game = new GameProgram(id, EnglishNumbers);
         Open(id, id);
         AddToGroup(ISettingsPage.Group);
         Apply();
@@ -83,14 +89,16 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
     public override void _ExitTree()
     {
         base._ExitTree();
-        Game.Release();
+        _game.Release();
+        ForgetLayout();
     }
 
     private protected override void OnSectionChanged() => Apply();
 
     private void Apply()
     {
-        Game.Apply(Capture, Endpoints);
+        _game.Apply(Capture, Endpoints);
         Capture?.Set("target_fps_limit", FrameLimitOf(Section));
+        _board?.Apply();
     }
 }

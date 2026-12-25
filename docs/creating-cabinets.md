@@ -81,7 +81,7 @@ Add these nodes with **Ctrl+A** and set them in the inspector.
 | The game's LED colours | `GameLeds` | the signal `frame` |
 | To react to a function that the game calls | `FunctionWatch` | `WatchDefinition`, the signal `called` |
 | Settings for the player | `CabinetSettings` | `Settings`, or `settings` in the manifest |
-| A page with tabs and headers | `CabinetPage` | `SetLayout` |
+| A page with tabs and headers | `CabinetSettings` | `AddTab`, `AddHeader`, `AddRows` in `_ready` |
 | A round play field in a round opening | `GameCircleFit` | `Opening`, `OpeningRadius` |
 | Players on several PCs at one cabinet | `SharedGame` | `Capture`, `SetTouches`, `LightsSource` |
 | To know what the game is doing | `GameStateSource` | `CabinetId` is your id |

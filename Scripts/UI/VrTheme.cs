@@ -280,6 +280,7 @@ public static class Icons
     public const string Account = "\U000F0013";          // account-outline
     public const string Alert = "\U000F05D6";            // alert-circle-outline
     public const string Backspace = "\U000F0B5C";        // backspace-outline
+    public const string Box = "\U000F15DD";              // circle-box-outline
     public const string Cards = "\U000F0DAB";            // card-account-details-outline
     public const string Check = "\U000F012C";            // check
     public const string CheckboxOff = "\U000F0131";      // checkbox-blank-outline

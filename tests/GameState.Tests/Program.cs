@@ -182,6 +182,36 @@ using (var requested = new EventWaitHandle(false, EventResetMode.AutoReset, LedH
     top.Dispose();
 }
 
+// --- LED frames from shared memory (the block of led_block.h, written here by hand) ---
+using (var leds = new LedReader())
+{
+    int self = Environment.ProcessId;
+    Check(!leds.TryOpen(self), "LED frames: no hook in the program, no exception");
+    using var map = MemoryMappedFile.CreateNew(LedHook.MapName(self), LedHook.Size);
+    using var view = map.CreateViewAccessor();
+    Check(!leds.TryOpen(self), "LED frames: a block that is not ready is refused");
+    var layout = new LedLayout("m", "f", 2, 4, 480, "rgbx");
+    var read = new byte[layout.Count * 4];
+    var sent = new byte[layout.Bytes];
+    for (int i = 0; i < sent.Length; i++) sent[i] = i % 4 == 3 ? (byte)0 : (byte)(i * 7);
+    void Put(long sequence, int bytes)
+    {
+        view.WriteArray(LedHook.FrameAt, sent, 0, sent.Length);
+        view.Write(LedHook.FrameBytesAt, bytes);
+        view.Write(LedHook.SequenceAt, sequence);
+    }
+    view.Write(4, LedHook.Version);
+    view.Write(0, LedHook.Magic);
+    Check(leds.TryOpen(self) && !leds.TryRead(layout, read), "LED frames: none before the game sends one");
+    Put(9, sent.Length);
+    Check(!leds.TryRead(layout, read), "LED frames: one that is being written is skipped");
+    Put(10, sent.Length);
+    Check(leds.TryRead(layout, read) && read.Where((_, i) => i % 4 != 3).SequenceEqual(sent.Where((_, i) => i % 4 != 3)), "LED frames: a whole one is read exactly");
+    Check(!leds.TryRead(layout, read), "LED frames: the same one is not new again");
+    Put(12, 0);
+    Check(!leds.TryRead(layout, read), "LED frames: one the hook marks as unusable is refused");
+}
+
 // --- Watched functions ---
 GameProfile Watching(string watches) => GameProfile.Parse($$"""{ "version": 1, "watches": [ {{watches}} ], "rules": [ { "match": "*", "phase": "Menu" } ] }""");
 const string Lamp = """

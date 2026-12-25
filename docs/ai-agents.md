@@ -92,7 +92,7 @@ Before `--`, `--xr-mode off` starts without a headset, and `--headless` without 
 
 ## Tests
 
-Run what your change touches, and all of it before a pull request.
+Run what your change touches, and all of it before a pull request. `./tools/test.ps1 -Godot <godot>` runs everything below that needs no window, no second player and no hook. The [CI workflow](../.github/workflows/ci.yml) does the same for each pull request, and the tests of the hooks.
 
 ```powershell
 dotnet build                                          # no errors, no new warnings
@@ -100,16 +100,13 @@ dotnet run --project tests/SpotPlan.Tests             # which cabinet stands whe
 dotnet run --project tests/Packages.Tests             # manifest, checks of package files
 dotnet run --project tests/GameState.Tests            # profiles and phases
 dotnet run --project tests/Cards.Tests                # card numbers, the loader's card file
-dotnet run --project tests/RingTouch.Tests            # touch protocol of WACVR
 dotnet run --project tests/CircleDetector.Tests       # play field in the picture
 dotnet run --project tests/InStore.Tests              # three machines linked, after native/relay_hook/build.ps1
 dotnet run --project tests/Play.Tests                 # plan of the pictures, flow over the internet
 dotnet run --project tests/Avatars.Tests              # avatar files, broken ones too; add paths of .vrm files to check them
 ```
 
-The tests with both cabinets (Spots.Api, Cards.Api, Menu.Api, Play.Api) need the [MaiDXR repository](https://github.com/xrcadeproject/maidxr-cabinet) in `mods/washer`.
-
-In Godot, with an empty folder as settings:
+In Godot, with an empty folder as settings. The cabinets are repositories of their own in `mods/`: `./tools/get-cabinets.ps1 -Source` gets them. Lines with `ring` or `washer` need them:
 
 ```powershell
 $env:APPDATA = "<empty folder>"
@@ -120,6 +117,7 @@ godot --headless --xr-mode off --path . --script res://mods/washer/tests/serial_
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/effects_test.gd
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/watch_test.gd
 godot --headless --xr-mode off --path . --script res://tests/Docs.Api/docs_test.gd      # links and GDScript examples in docs/
+godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd      # touch protocol of WACVR
 godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring   # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
 ```
@@ -136,9 +134,9 @@ What no test covers: comfort and reach in a headset, real games, how something l
 
 | You changed | Update |
 |---|---|
-| Something players see | [README.md](../README.md) |
+| Something players see | [using-xrcade.md](using-xrcade.md), **Unreleased** in [CHANGELOG.md](../CHANGELOG.md) |
 | Something creators use | [api.md](api.md), [creating-cabinets.md](creating-cabinets.md) or [creating-rooms.md](creating-rooms.md), the templates in `addons/xrcade_kit/templates/` |
-| A folder, a build or test command, a rule | [CLAUDE.md](../CLAUDE.md) |
+| A folder, a build or test command, a rule | [CLAUDE.md](../CLAUDE.md), `tools/test.ps1`, the workflows in `.github/` |
 | A decision, a limit, something open, or you lost an hour to a trap | [memory-bank.md](memory-bank.md) |
 
 Write short, plain sentences. Describe how it is, not how it came to be; that belongs into the commit and the memory bank. Run `tests/Docs.Api/docs_test.gd` afterwards.

@@ -10,9 +10,6 @@ namespace Xrcade.Cabinets;
 /// </summary>
 public sealed class CabinetModel
 {
-    /// <summary>What the own cabinet writes into materials that a copy would share with it.</summary>
-    private static readonly StringName[] LiveParameters = { "ring_picture", "ring_cells" };
-
     private sealed record Part(string Path, Mesh Mesh, Transform3D Place, Material Override, Material[] Surfaces, List<int> Screens);
 
     private static readonly Dictionary<string, CabinetModel> Known = new();
@@ -69,15 +66,20 @@ public sealed class CabinetModel
 
     private Material Still(Material material)
     {
-        if (material is not ShaderMaterial shader || !LiveParameters.Any(p => shader.GetShaderParameter(p).Obj != null))
+        if (material is not ShaderMaterial shader || LivePictures(shader) is not { Count: > 0 } live)
             return material;
         if (_still.TryGetValue(material, out var still))
             return still;
         var copy = (ShaderMaterial)shader.Duplicate();
-        foreach (var name in LiveParameters)
+        foreach (var name in live)
             copy.SetShaderParameter(name, default);
         return _still[material] = copy;
     }
+
+    /// <summary>Pictures that the own cabinet makes while it runs, such as its lit LEDs: they come from no file.</summary>
+    private static List<StringName> LivePictures(ShaderMaterial material) => material.Shader == null ? new() : material.Shader.GetShaderUniformList()
+        .Select(uniform => uniform.AsGodotDictionary()["name"].AsStringName())
+        .Where(name => material.GetShaderParameter(name).Obj is Texture2D { ResourcePath: "" }).ToList();
 
     /// <summary>Adds the meshes to a node. Returns the screens with their nodes.</summary>
     public List<(string Path, int Surface, MeshInstance3D Mesh)> Build(Node3D parent)

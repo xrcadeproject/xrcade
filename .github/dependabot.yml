@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/*]
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ['*'] } }
+    commit-message: { prefix: ci }
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: monthly }
+    # Godot.NET.Sdk has to match the Godot version.
+    ignore: [{ dependency-name: Godot.* }]
+    commit-message: { prefix: build }
+  - package-ecosystem: npm
+    directory: /server/rooms
+    schedule: { interval: monthly }
+    groups: { rooms: { patterns: ['*'] } }
+    commit-message: { prefix: build }

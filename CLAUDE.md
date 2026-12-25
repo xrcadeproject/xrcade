@@ -16,7 +16,7 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 |---|---|
 | `Scenes/Main/main.tscn` | Entry scene: XR origin, player body, world and cabinet roots (`WorldRoot` and `CabinetRoot` instance the chosen world and cabinets at runtime) |
 | `Scenes/UI/` | Desktop start-up menu (cabinet and world choice before entering the room) |
-| `Scenes/<Cabinet>/` | One folder per cabinet: scene, materials, models, cabinet scripts. `Ring/` (id `ring`). MaiDXR (id `washer`) is the repository `xrcadeproject/maidxr-cabinet`, cloned to `mods/washer` |
+| `mods/<id>/` | Cabinets and rooms, each in a repository of its own and ignored by this one. MaiDXR (id `washer`) and WACVR (id `ring`) come with `./tools/get-cabinets.ps1 -Source` |
 | `Scenes/Worlds/` | Worlds (rooms) the player can stand in, their textures and models. PNGs and the cabinet mesh come from `tools/generate-room-assets.gd`: change the generator, not the output |
 | `Scripts/` | Shared scripts: XR player/startup, haptics, keyboard emulation |
 | `Scripts/Worlds/` | World registry (`WorldRegistry`: id, name, scene, walk area), saved selection (`WorldSelection`, `world.selected`, `--world=<id>`) and `WorldLoader` (swaps worlds, "Room" settings page, brightness). Register new worlds here |
@@ -70,13 +70,14 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 ## Build and check
 
 ```powershell
+./tools/test.ps1 -Godot <godot>                # everything that needs no window and no hook, same as in CI
 dotnet build                                   # C# compile check
 dotnet run --project tests/SpotPlan.Tests      # which cabinet stands in which spot
 dotnet run --project tests/GameState.Tests    # game profiles and phases
 dotnet run --project tests/Cards.Tests        # card numbers and the loader's card file
 ./native/state_hook/tests/run-tests.ps1        # rebuild state hook DLL + end-to-end test (no game needed)
 dotnet run --project tests/Avatars.Tests       # checks of avatar files, sending in pieces
-dotnet run --project tests/RingTouch.Tests    # ring touch protocol tests
+godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd   # touch protocol of WACVR, when it is in mods/ring
 dotnet run --project tests/CircleDetector.Tests   # play field detection
 ./native/serial_hook/tests/run-tests.ps1       # rebuild serial hook DLL + end-to-end test (no game needed)
 ./native/io_hook/tests/run-tests.ps1           # rebuild I/O board hook DLL + end-to-end test (no game needed)
@@ -85,10 +86,8 @@ dotnet run --project tests/CircleDetector.Tests   # play field detection
 & "C:\Godot\Godot_v4.8-stable_mono_win64_console.exe" --headless --path . --import   # re-import, prints script errors
 ```
 
-Known pre-existing noise: `addons/material-design-icons/plugin.gd:30` errors on headless import.
-
 The tests that run in Godot (`tests/*.Api`) and their command lines are in [docs/ai-agents.md](docs/ai-agents.md#tests).
 
 ## Git
 
-Follow [docs/COMMITTING.md](docs/COMMITTING.md). In short: one logical change per commit, imperative subject ≤ 72 chars, body says why, never commit `.godot/`, build output or secrets, and push only when asked.
+Follow [docs/COMMITTING.md](docs/COMMITTING.md). In short: one logical change per commit, Conventional Commits subject (`feat(play): ...`) ≤ 72 chars, body says why, never commit `.godot/`, build output or secrets, and push only when asked.

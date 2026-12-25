@@ -1,0 +1,25 @@
+name: Making a cabinet or room
+description: A node, method or signal is missing, unclear, or refused by the check
+labels: [api]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What your cabinet or room should do
+    validations: { required: true }
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: Script, scene part, or the message of the export.
+      render: gdscript
+  - type: input
+    id: link
+    attributes:
+      label: Repository
+      placeholder: https://github.com/you/your-cabinet
+  - type: input
+    id: version
+    attributes:
+      label: XRCade version
+    validations: { required: true }

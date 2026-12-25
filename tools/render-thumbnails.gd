@@ -13,7 +13,6 @@ const WORLD_SIZE := Vector2i(420, 270)
 const SUPERSAMPLE := 2
 
 const CABINETS := {
-	"ring": "res://Scenes/Ring/ring_cab.tscn",
 }
 # Scene, eye and look-at point.
 const WORLDS := {

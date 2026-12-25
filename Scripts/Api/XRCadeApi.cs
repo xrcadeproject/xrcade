@@ -23,8 +23,6 @@ public partial class XRCadeApi : Node
     [Signal] public delegate void cabinet_addedEventHandler(string cabinet_id);
     /// <summary>A cabinet was taken out of the room.</summary>
     [Signal] public delegate void cabinet_removedEventHandler(string cabinet_id);
-    /// <summary>Another room was loaded around the cabinets, also at the start.</summary>
-    [Signal] public delegate void room_changedEventHandler(string room_id);
 
     /// <summary>The autoload, null in tools that run without it.</summary>
     public static XRCadeApi Instance { get; private set; }
@@ -36,8 +34,8 @@ public partial class XRCadeApi : Node
         ["screen"] = "GameScreen", ["keys"] = "GameKeys", ["serial"] = "GameSerialPort", ["press_area"] = "PressArea",
         ["settings"] = "CabinetSettings", ["phases"] = "autoload/GameStates", ["phase_effects"] = "PhaseEffects",
         ["io_board"] = "GameIoBoard", ["touch"] = "GameTouch", ["camera"] = "GameCamera", ["function_watch"] = "FunctionWatch",
-        ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings",
-        ["cabinet_page"] = "CabinetPage", ["shared_game"] = "SharedGame", ["circle_fit"] = "GameCircleFit",
+        ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings", ["led_texture"] = "LedTexture",
+        ["shared_game"] = "SharedGame", ["circle_fit"] = "GameCircleFit",
     };
 
     private const double RunningSeconds = 1;
@@ -62,10 +60,12 @@ public partial class XRCadeApi : Node
     {
         Instance = this;
         PackageStore.LoadAll();
+        WatchRoom(true);
     }
 
     public override void _ExitTree()
     {
+        WatchRoom(false);
         if (Instance == this)
             Instance = null;
     }
@@ -154,8 +154,6 @@ public partial class XRCadeApi : Node
         _cabinets[id] = root;
         EmitSignal(SignalName.cabinet_added, id);
     }
-
-    internal void RoomChanged(string id) => EmitSignal(SignalName.room_changed, id);
 
     internal void CabinetLeft(string id)
     {

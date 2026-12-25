@@ -1,0 +1,64 @@
+name: Release
+
+# A tag such as v0.2.0 builds XRCade and prepares a draft on the releases page. See docs/releasing.md.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Check the version and take its part of the changelog
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          ./tools/release-notes.ps1 -Tag $env:GITHUB_REF_NAME | Set-Content release/notes.md
+          "version=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_OUTPUT
+      - uses: ./.github/actions/build
+      - name: Pack
+        shell: pwsh
+        run: |
+          $name = "XRCade-${{ steps.version.outputs.version }}-windows-x64.zip"
+          Compress-Archive -Path build/XRCade -DestinationPath "release/$name"
+          $hash = (Get-FileHash "release/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          retention-days: 5
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/*.zip
+      - name: Prepare the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          extra=()
+          case "$VERSION" in *-*) extra+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" release/*.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "XRCade $VERSION" --notes-file release/notes.md "${extra[@]}"

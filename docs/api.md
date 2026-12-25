@@ -27,9 +27,9 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | `Warn(node: Node, message: String)` | The same as a warning |
 | signal `cabinet_added(cabinet_id: String)` | A cabinet was placed in the room |
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
-| signal `room_changed(room_id: String)` | Another room was loaded around the cabinets, also at the start |
+| signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `cabinet_page`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -41,7 +41,7 @@ if XRCade.Has("camera"):
 | 1 | The first version |
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
-| 4 | `CabinetPage`, `SharedGame`, `GameCircleFit`, `GameLeds.active_changed`, the signal `room_changed`, and of `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint` |
+| 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
 
 ## CabinetSpot (Marker3D)
 
@@ -123,7 +123,7 @@ The other end of a serial port that the game opens. The PC needs no real COM por
 | `Post(value)`, signal `posted(value)` | Hands a value from the responder to the main thread |
 | `SetRepeated(data: PackedByteArray, every_ms: int)` | For devices that report all the time: what to send. Other bytes than before are sent at once |
 | `Repeating: bool` | Sends it over and over. Goes off when the game closes the port |
-| `SessionNote: String` | A text kept for the running game, also when XRCade is restarted. `closed` is the last moment to set it |
+| `SessionNote: String` | A short text that stays with the running game, also when XRCade restarts. For what the game says only once, such as "start sending". `""` for none and while the port is closed. `closed` is the last moment to set it |
 | signal `data_received(data: PackedByteArray)` | The game sent bytes. A message can come in several parts. Not sent with a `Responder` |
 | signal `opened`, `closed` | The game opened or closed the port |
 
@@ -161,36 +161,51 @@ The cabinet's page on the settings panel. The player's values are saved as `<id>
 | `SetValue(name: String, value) -> bool` | Changes it as if the player did. False when it does not fit |
 | signal `setting_changed(name: String, value: Variant)` | The player or `SetValue` changed it |
 | `Capture`, `Endpoints` | For your own ProcessCapture and serial nodes that shall follow the chosen game |
+| `PageIcon: String`, `PageOrder: int` | Icon in the menu, and the place among the cabinets, low first. At least 100 |
+| `EnglishNumbers: bool` | Default of "English number format": on for games that misread their own files where Windows writes a decimal comma |
 
 The method is `GetValue` and not `Get`, because every Godot object already has a `get`.
 
-## CabinetPage (Node)
+### Your own order of the page
 
-A [CabinetSettings](#cabinetsettings-node) that arranges its page itself, with tabs and headers. It has all members of CabinetSettings.
+Without these methods the page has the tabs Game, Options, Button keys and Ports. With them it shows what you add, in the order of the calls in `_ready`. Settings from the manifest and the inspector come last, on a tab Options.
 
 | Member | What it does |
 |---|---|
-| `PageIcon: String` | Icon in the navigation, a name of Material Design Icons such as `"circle-outline"` |
-| `PageOrder: int` | Place in the navigation, low first |
-| `EnglishNumbers: bool` | Default of "English number format" |
-| `SetDetails(name: String, details: Dictionary)` | More about a setting: `hint`, `format`, `min_text` (shown in place of the lowest number), `percent`, `enabled_by` (name of a switch), `saved_as_number` (a list is saved as the number of the option) |
-| `SetLayout(entries: Array)` | The page from top to bottom, see below |
-| `ApplyPicture(material: BaseMaterial3D)` | The player's brightness and warmth on a screen's material. Needs the rows `picture` |
-| `GetPictureColor() -> Color` | The same as a colour, for a shader |
-| signal `page_changed` | Anything on the page changed. Sent once, before `setting_changed` |
+| `AddTab(title)` | Starts a tab. What you add next is on it |
+| `AddHeader(title)` | A heading |
+| `AddRows(group)` | Rows that XRCade has already, see below |
+| `AddButton(name, label, default_key, board_button)` | A button that the player presses in the menu. One for the operator, such as Test, has a [name](io-board.md) on the I/O board and is sent as a key or, if the player chose so, by the board. With `""` it is always the key |
+| `AddNumberedChoice(name, label, options, default)` | A list whose value is the number of the option, from 0. You can rename options later |
+| `SetHint(name, text)` | Help behind the **?** of a setting |
+| `SetMinText(name, text)` | Text in place of the lowest value of a number, such as `"Off"` |
+| `SetNeeds(name, switch_name)` | The setting is greyed out while the switch is off |
+| `ApplyPicture(material: BaseMaterial3D)` | Gives a material that shows the picture as its emission the chosen brightness and warmth |
+| `GetPictureColor() -> Color` | The same look as one colour, for a picture without lighting |
 
-An entry is the name of a setting, or a dictionary: `{"tab": "Game"}`, `{"header": "Lights"}`, `{"hold_key": "<name of a key setting>"}` for a button that holds the key, `{"operator_button": "<name of a key setting>", "board": "Test"}` for one that can go over the I/O board, or `{"rows": "<name>"}` for ready rows: `program`, `frame_limit`, `picture`, `card_reader`, `serial`, `operator_input`, `io_board`.
+| Group | Rows |
+|---|---|
+| `program` | The game's program, English number format |
+| `frame_limit` | Capture frame limit |
+| `card_reader` | Card file and card key |
+| `serial_ports` | Baud rate override |
+| `picture` | `picture_brightness`, `picture_warmth`. `GetValue` and `setting_changed` know them |
+| `hold_keys` | The buttons of `AddButton` without a name on the I/O board |
+| `buttons` | Those with one, and how they are sent |
+| `button_keys` | The keys of all of them |
+| `io_board` | Settings of the I/O board |
 
 ```gdscript
-extends Node
-
-@onready var _page: CabinetPage = $CabinetPage
-
 func _ready() -> void:
-	_page.AddKey("key_start", "Start", "Enter")
-	_page.AddNumber("glow", "Glow", 1, 0, 4, 0.1, "x")
-	_page.SetDetails("glow", {"min_text": "Off"})
-	_page.SetLayout([{"tab": "Controls"}, {"hold_key": "key_start"}, {"tab": "Game"}, {"rows": "program"}, {"rows": "picture"}, "glow"])
+	var page: CabinetSettings = $CabinetSettings
+	page.AddTab("Controls")
+	page.AddButton("key_test", "Test", "F1", "Test")
+	page.AddRows("buttons")
+	page.AddTab("Game")
+	page.AddRows("program")
+	page.AddTab("Visuals")
+	page.AddNumber("glow", "Glow", 1, 0, 2, 0.1, "x")
+	page.SetMinText("glow", "Off")
 ```
 
 ## RoomSettings (Node)
@@ -304,3 +319,25 @@ Tells a script when the game calls a function of one of its DLLs, with the argum
 | `GameLeds`: `IsActive`, signal `active_changed(active: bool)` | The LED function is hooked in the running game. Sent again when the game or its profile changes |
 
 Format and an example: [game-state.md](game-state.md#watch-a-function).
+
+## LedTexture (RefCounted)
+
+A small texture whose pixels are LEDs. A shader lights a whole strip, ring or panel with it in one draw call. The texture goes to the graphics card at most once per frame, and only when a colour changed.
+
+| Member | What it does |
+|---|---|
+| `Setup(width, height, leds: PackedInt32Array) -> Texture2D` | One LED number per pixel, row by row. -1 stays black. All LEDs are off |
+| `SetColors(colors: PackedColorArray)` | All LEDs. Those without a colour go off |
+| `SetColor(led: int, color: Color)` | One LED |
+| `Clear()` | All LEDs off |
+| `GetTexture() -> Texture2D` | The texture of `Setup` |
+
+```gdscript
+var strip := LedTexture.new()
+
+func _ready() -> void:
+	# Four LEDs that the game counts from right to left.
+	var material: ShaderMaterial = $Strip.material_override
+	material.set_shader_parameter("led_colors", strip.Setup(4, 1, [3, 2, 1, 0]))
+	$GameLeds.frame.connect(strip.SetColors)
+```
