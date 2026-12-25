@@ -192,7 +192,7 @@ godot --headless --xr-mode off --path . --script res://addons/xrcade_kit/export_
 
 The export uses the same checks as the import. When something is wrong, it says what, and writes no file.
 
-The folders `Source`, `tests` and `tools` in your folder stay out of the package, and so do files whose name starts with a dot.
+The folders `Source`, `tests` and `tools` in your folder stay out of the package, and so do files whose name starts with a dot. A file `LICENSE` in your folder goes into it.
 
 ## 9. Import
 

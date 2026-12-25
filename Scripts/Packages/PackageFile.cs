@@ -88,7 +88,10 @@ public static partial class PackageFile
         return dot < 0 ? "" : name[(dot + 1)..].ToLowerInvariant();
     }
 
-    public static bool IsAllowedType(string path) => Allowed.Contains(ExtensionOf(path));
+    public static bool IsAllowedType(string path) => Allowed.Contains(ExtensionOf(path)) || IsLicense(path);
+
+    /// <summary>mods/&lt;id&gt;/LICENSE. Many licences have to come with the files they are about.</summary>
+    private static bool IsLicense(string path) => path.Split('/') is [_, _, "LICENSE"];
 
     /// <summary>Checks the file. Never throws for a bad file: the report says what is wrong.</summary>
     /// <param name="contents">False: only the list of files and the manifest, for a file that was checked before.</param>

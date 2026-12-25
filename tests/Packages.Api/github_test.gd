@@ -125,8 +125,12 @@ func _updated() -> void:
 
 
 func _broken() -> void:
-	await _open_menu()
+	# A finished XRCade has a menu at the start already, and the line is shown only once.
+	_menu = current_scene
+	if _menu == null:
+		await _open_menu()
 	_check(_find("3.0.0 did not work, 2.0.0 is used again") != null, "says that it went back")
+	await _open_menu()
 	_check(_card("Sample cabinet v2") != null and _card("Sample cabinet v2").button_pressed, "the old one is still chosen")
 	await _enter_room()
 	_check(root.get_node("XRCade").GetCabinet("sample_cabinet") != null, "and works")

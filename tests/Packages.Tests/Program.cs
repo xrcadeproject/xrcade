@@ -269,6 +269,8 @@ void Builder()
     Put("mods/neon/Source/a.kra", "x");
     Put("mods/neon/tests/check.gd", "extends SceneTree\nfunc _init(): OS.execute(\"x\", [])\n");
     Put("mods/neon/README.md", "x");
+    Put("mods/neon/LICENSE", "x");
+    Put("mods/neon/parts/LICENSE", "x");
     Put("mods/neon/.github/workflows/release.yml", "x");
     var errors = Build(out _);
     Check(errors.Any(e => e.Contains("a.png is not imported yet")) && !File.Exists(target), "builder: picture without import is refused", string.Join(" | ", errors));
@@ -277,9 +279,9 @@ void Builder()
     Put(".godot/imported/a.png-1.ctex", "ctex");
     errors = Build(out var left);
     var report = PackageFile.Inspect(target, rules);
-    Check(errors.Count == 0 && report.Ok && report.Files.Count == 5 && report.Files.Contains(".godot/imported/a.png-1.ctex") && !report.Files.Contains("mods/neon/a.png"),
+    Check(errors.Count == 0 && report.Ok && report.Files.Count == 6 && report.Files.Contains("mods/neon/LICENSE") && report.Files.Contains(".godot/imported/a.png-1.ctex") && !report.Files.Contains("mods/neon/a.png"),
         "builder: writes a package that passes the import", string.Join(" | ", errors.Concat(report.Errors)));
-    Check(left.Count == 2 && left.Any(l => l.Contains("Source/")) && left.Any(l => l.Contains("tests/")), "builder: names what it left out", string.Join(" | ", left));
+    Check(left.Count == 3 && left.Any(l => l.Contains("parts/LICENSE")) && left.Any(l => l.Contains("Source/")) && left.Any(l => l.Contains("tests/")), "builder: names what it left out", string.Join(" | ", left));
 
     string release = Path.Combine(folder, "release");
     errors = PackageBuilder.BuildRelease(project, "neon", release, rules, out _);

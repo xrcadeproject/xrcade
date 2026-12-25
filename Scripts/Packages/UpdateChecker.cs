@@ -62,8 +62,8 @@ public static class UpdateChecker
     public static async void Start()
     {
         bool test = PackageOrigins.TestAddress.Length > 0;
-        // Tests run without a window. They must not contact GitHub.
-        if (!Setting.Value || !test && DisplayServer.GetName() == "headless")
+        // Tests run in the project or without a window. They must not contact GitHub.
+        if (!Setting.Value || !test && (OS.HasFeature("editor") || DisplayServer.GetName() == "headless"))
             return;
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         long last = long.TryParse(Config.GetString(LastPath, ""), out long saved) ? saved : 0;

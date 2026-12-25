@@ -2,7 +2,7 @@
 # Makes the sample cabinet and room in a copy of the project, exports them, and imports them here.
 # Run from the project folder after a build and an import:
 #   GODOT=<Godot console executable> sh tests/Packages.Api/run.sh <empty work folder>
-# With EXE=<XRCade.exe of a copy of the release build> the import runs in that program.
+# With EXE=<XRCade.exe of a copy of the release build> the import runs in that program. Its folder "cabinets" is emptied.
 set -e
 here=$(pwd -W 2>/dev/null || pwd)
 work=$1
@@ -76,6 +76,7 @@ run_test() {
 		timeout 50 "$EXE" --xr-mode off --audio-driver Dummy "$@"
 	else godot --path "$here" --script "$here/tests/Packages.Api/$script" "$@"; fi
 }
+[ -z "$EXE" ] || rm -rf "$(dirname "$EXE")/cabinets"
 for step in import update remove; do
 	# Values of the wrong type, as after editing the file by hand.
 	if [ $step = remove ]; then sed -i 's/"sample_room": {/"sample_room": { "sign": "much", "tint": 7,/' "$work/appdata/Godot/app_userdata/xrcade/settings.json"; fi
@@ -102,6 +103,10 @@ for step in add panel found updated broken back automatic automatic_used scripts
   "maker/changed": { "latest": "1.0.0" }, "maker/future": { "latest": "1.0.0" }, "maker/evil": { "latest": "1.0.0" }, "someone/ring": { "latest": "1.0.0" },
   "someone/washer": { "latest": "1.0.0" }, "xrcadeproject/maidxr-cabinet": { "latest": "1.1.0" } }
 HUB
+	if [ -n "$EXE" ]; then
+		rm -rf "$(dirname "$EXE")/cabinets"
+		[ -z "$bundled" ] || cp -r "$bundled" "$(dirname "$EXE")/cabinets"
+	fi
 	# A new day for the check, and no answer in the last step.
 	port=$(cat "$work/hub/port"); [ $step != offline ] || port=9
 	node -e 'const fs = require("fs"), [file, port, bundled] = process.argv.slice(1), all = JSON.parse(fs.readFileSync(file)); all.packages = { ...all.packages, github: "http://127.0.0.1:" + port, last_check: "0", bundled }; fs.writeFileSync(file, JSON.stringify(all))' "$settings" $port "$bundled"

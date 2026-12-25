@@ -41,7 +41,7 @@ XRCade reads `https://github.com/<owner>/<repository>/releases/latest/download/x
 
 XRCade remembers the repository a package was installed from, and takes updates only from there. To change it, remove the package first. The ids `ring` and `washer` belong to `xrcadeproject/wacvr-cabinet` and `xrcadeproject/maidxr-cabinet`. No other repository and no other file can use them.
 
-- XRCade asks for new versions at most once a day, a few seconds after the start. **Check for updates** on the **Cabinets** page turns this off for all packages. **Check now** in the details of a package asks at once.
+- XRCade asks for new versions at most once a day, a few seconds after the start. When it runs from the project in Godot it does not. **Check for updates** on the **Cabinets** page turns this off for all packages. **Check now** in the details of a package asks at once.
 - Only the repositories of installed packages are asked. Without a package from GitHub nothing is contacted. GitHub sees the address of your PC, as with every visit.
 - **Update automatically** is on for official packages and off for all others. Without it, the card says that there is an update.
 - An update that can do more than the installed version always asks, also with **Update automatically**. So does one that adds scripts to a package without any.
