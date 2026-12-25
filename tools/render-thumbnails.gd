@@ -1,5 +1,6 @@
 # Renders the pictures the menus show for each cabinet and world (Images/Thumbnails/*.png) from the
-# real scenes. Run it again after changing a cabinet or world model.
+# real scenes. WACVR has its picture in its own repository, when that is in mods/ring. Run it again after
+# changing a cabinet or world model.
 #
 # Usage (from the project folder; needs a window, so not --headless):
 #   Godot_v4.8-stable_mono_win64_console.exe --xr-mode off --path . --script tools/render-thumbnails.gd
@@ -32,6 +33,8 @@ func run() -> void:
 	await process_frame # nodes are in the tree from the first frame on
 	for id in CABINETS:
 		await cabinet(id, CABINETS[id])
+	if ResourceLoader.exists("res://mods/ring/ring_cab.tscn"):
+		await cabinet("ring", "res://mods/ring/ring_cab.tscn", "res://mods/ring/thumbnail.png")
 	for id in WORLDS:
 		await world(id, WORLDS[id][0], WORLDS[id][1], WORLDS[id][2])
 	print("Thumbnails written to ", ProjectSettings.globalize_path(OUT))
@@ -83,7 +86,7 @@ func light(parent: Node, degrees: Vector3, energy: float) -> void:
 	parent.add_child(sun)
 
 
-func cabinet(id: String, path: String) -> void:
+func cabinet(id: String, path: String, file := "") -> void:
 	var view := new_view(CABINET_SIZE, true)
 	var node := instance(path)
 	view.add_child(node)
@@ -107,7 +110,7 @@ func cabinet(id: String, path: String) -> void:
 	camera.look_at_from_position(box.get_center() + direction * 10, box.get_center())
 	camera.current = true
 	fit(camera, box, float(CABINET_SIZE.x) / CABINET_SIZE.y)
-	await save(view, "cabinet_" + id)
+	await save(view, "cabinet_" + id, file)
 
 
 # Moves the camera so the box just fills the picture.
@@ -132,7 +135,7 @@ func world(id: String, path: String, eye: Vector3, target: Vector3) -> void:
 	await save(view, "world_" + id)
 
 
-func save(view: SubViewport, name: String) -> void:
+func save(view: SubViewport, name: String, file := "") -> void:
 	for i in 12:
 		await process_frame
 	await RenderingServer.frame_post_draw
@@ -141,7 +144,7 @@ func save(view: SubViewport, name: String) -> void:
 	image.resize(image.get_width() / SUPERSAMPLE, image.get_height() / SUPERSAMPLE, Image.INTERPOLATE_LANCZOS)
 	if not view.transparent_bg:
 		image.convert(Image.FORMAT_RGB8)
-	var error := image.save_png(OUT + name + ".png")
+	var error := image.save_png(OUT + name + ".png" if file == "" else file)
 	if error != OK:
 		push_error("Cannot write %s: %s" % [name, error_string(error)])
 	view.queue_free()

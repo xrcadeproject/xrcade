@@ -73,6 +73,9 @@ try {
         Test-Step 'build' { dotnet build --nologo }
         Test-Step 'import' { & $Godot --headless --xr-mode off --path . --import }
         Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left'
+        if (Test-Path mods/ring/tests/touch_test.gd) {
+            Test-Step 'WACVR touch' { & $Godot --headless --xr-mode off --audio-driver Dummy --path . --script res://mods/ring/tests/touch_test.gd }
+        }
         Test-Script 'game state' 'GameState.Api/api_test.gd' '--game-phase=washer:Result'
         Test-Script 'phase effects' 'GameState.Api/effects_test.gd'
         Test-Script 'function watch' 'GameState.Api/watch_test.gd'
