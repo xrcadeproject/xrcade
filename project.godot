@@ -79,13 +79,6 @@ common/max_physics_steps_per_frame=4
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 
-[shader_globals]
-
-reflection_strength={
-"type": "float",
-"value": 1.0
-}
-
 [xr]
 
 openxr/enabled=true

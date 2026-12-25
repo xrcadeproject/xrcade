@@ -2,7 +2,9 @@
 
 | I want to | Read |
 |---|---|
-| Install, set up and play | [README.md](../README.md) |
+| Install XRCade | [README.md](../README.md) |
+| Use it: cabinets, cards, rooms, avatars, settings | [using-xrcade.md](using-xrcade.md) |
+| Know how the picture and the COM ports of a game are connected | [game-connection.md](game-connection.md) |
 | **Make a cabinet** | [creating-cabinets.md](creating-cabinets.md) |
 | **Make a room and choose where cabinets stand** | [creating-rooms.md](creating-rooms.md) |
 | **Play with others**, or write an add-on | [playing-together.md](playing-together.md) |
@@ -16,6 +18,7 @@
 | See the features of MaiDXR and of the settings | [cabinet-features.md](cabinet-features.md) |
 | **Work on XRCade itself, as a person or an AI agent** | [ai-agents.md](ai-agents.md) |
 | **Know why things are as they are, what is done and what is open** | [memory-bank.md](memory-bank.md) |
-| Commit and open a pull request | [COMMITTING.md](COMMITTING.md) |
+| Commit and open a pull request | [CONTRIBUTING.md](../CONTRIBUTING.md), [COMMITTING.md](COMMITTING.md) |
+| Publish a version | [releasing.md](releasing.md) |
 
 Formats: [package-manifest.schema.json](package-manifest.schema.json), [game-profile.schema.json](game-profile.schema.json), [examples/](examples/).

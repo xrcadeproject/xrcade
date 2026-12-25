@@ -17,7 +17,7 @@ namespace Xrcade.Api;
 public partial class XRCadeApi : Node
 {
     /// <summary>Goes up by one when nodes or methods for creators are added. min_api of a package refers to it.</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>A cabinet was placed in the room.</summary>
     [Signal] public delegate void cabinet_addedEventHandler(string cabinet_id);
@@ -34,7 +34,7 @@ public partial class XRCadeApi : Node
         ["screen"] = "GameScreen", ["keys"] = "GameKeys", ["serial"] = "GameSerialPort", ["press_area"] = "PressArea",
         ["settings"] = "CabinetSettings", ["phases"] = "autoload/GameStates", ["phase_effects"] = "PhaseEffects",
         ["io_board"] = "GameIoBoard", ["touch"] = "GameTouch", ["camera"] = "GameCamera", ["function_watch"] = "FunctionWatch",
-        ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings",
+        ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings", ["led_texture"] = "LedTexture",
     };
 
     private const double RunningSeconds = 1;
@@ -60,10 +60,12 @@ public partial class XRCadeApi : Node
         Instance = this;
         PackageStore.LoadAll();
         UpdateChecker.Start();
+        WatchRoom(true);
     }
 
     public override void _ExitTree()
     {
+        WatchRoom(false);
         if (Instance == this)
             Instance = null;
     }

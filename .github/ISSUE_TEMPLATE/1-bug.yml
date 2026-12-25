@@ -1,0 +1,61 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not post game files, keys, card numbers, or the names of games and their loaders. "The game on WACVR" is enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Start XRCade
+        2. ...
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: XRCade version
+      description: Shown in the settings panel, or the commit if you built it yourself.
+      placeholder: 0.1.0
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Not sure
+        - Cabinets and rooms
+        - Picture of the game
+        - Touch, buttons, lights, cards
+        - Playing together, voice
+        - Avatars and body trackers
+        - Settings and menus
+        - Installing or updating
+        - Performance
+    validations: { required: true }
+  - type: input
+    id: cabinet
+    attributes:
+      label: Cabinet and its version
+      placeholder: WACVR 1.0.0
+  - type: textarea
+    id: pc
+    attributes:
+      label: Headset and PC
+      placeholder: Headset, how it is connected, graphics card, Windows version
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The newest file in `%APPDATA%\Godot\app_userdata\xrcade\logs`. Remove names and paths you do not want to share.
+      render: text

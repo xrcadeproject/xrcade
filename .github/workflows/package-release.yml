@@ -1,0 +1,74 @@
+name: Package release
+
+# For the repositories of cabinets and rooms, see docs/package-sources.md. Every push is checked and exported,
+# a tag that matches the version in manifest.json is published as a release XRCade can install.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      id: ${{ steps.manifest.outputs.id }}
+      name: ${{ steps.manifest.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: xrcadeproject/xrcade
+          ref: main
+          path: xrcade
+      - uses: actions/checkout@v7
+        with:
+          path: package
+      - id: manifest
+        name: Read the manifest
+        shell: pwsh
+        run: |
+          $manifest = Get-Content package/manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.id -cnotmatch '^[a-z0-9_-]+$') { throw 'manifest.json: the id is wrong' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$($manifest.version)") {
+              throw "The tag is $env:GITHUB_REF_NAME, but manifest.json says version $($manifest.version)"
+          }
+          New-Item -ItemType Directory -Force xrcade/mods | Out-Null
+          Move-Item package "xrcade/mods/$($manifest.id)"
+          "id=$($manifest.id)" >> $env:GITHUB_OUTPUT
+          "name=$($manifest.name -replace '[\r\n]', ' ')" >> $env:GITHUB_OUTPUT
+      - id: setup
+        uses: ./xrcade/.github/actions/setup
+        with:
+          project: xrcade
+      - name: Test and export
+        shell: pwsh
+        working-directory: xrcade
+        env:
+          GODOT: ${{ steps.setup.outputs.godot }}
+          ID: ${{ steps.manifest.outputs.id }}
+        run: ./tools/export-package.ps1 -Godot $env:GODOT -Id $env:ID -Output "$env:GITHUB_WORKSPACE/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: release
+          retention-days: 14
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.package.outputs.name }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$NAME ${GITHUB_REF_NAME#v}" --generate-notes

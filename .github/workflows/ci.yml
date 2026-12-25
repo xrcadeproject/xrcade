@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    # ci/... tries a change of the workflows without a pull request.
+    branches: [main, 'ci/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  dotnet:
+    name: .NET tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: ./tools/test.ps1 -Only dotnet
+        shell: pwsh
+
+  rooms:
+    name: Room service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server/rooms
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+
+  godot:
+    name: Godot tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: setup
+        uses: ./.github/actions/setup
+      - run: ./tools/get-cabinets.ps1 -Source
+        shell: pwsh
+      - run: ./tools/test.ps1 -Only godot -Godot '${{ steps.setup.outputs.godot }}'
+        shell: pwsh
+
+  native:
+    name: Native ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [serial_hook, io_hook, camera_hook, state_hook, touch_hook]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: ./native/${{ matrix.part }}/tests/run-tests.ps1
+        shell: pwsh
+
+  build:
+    name: Windows build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build
+        with:
+          bundle: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: XRCade-${{ github.sha }}
+          path: build/XRCade
+          retention-days: 14

@@ -24,8 +24,6 @@ public static class CabinetRegistry
     {
         new CabinetInfo("washer", "MaiDXR", "res://Scenes/WashingMachine/washer_cab.tscn", 1.95f, Vector3.Zero,
             "res://Images/Thumbnails/cabinet_washer.png"),
-        new CabinetInfo("ring", "WACVR", "res://Scenes/Ring/ring_cab.tscn", 1.05f, Vector3.Zero,
-            "res://Images/Thumbnails/cabinet_ring.png"),
     };
 
     /// <summary>Built-in cabinets first, so the order does not change with an import. Can be empty.</summary>

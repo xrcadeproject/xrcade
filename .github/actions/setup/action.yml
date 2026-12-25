@@ -1,0 +1,36 @@
+name: Set up .NET and Godot
+description: Installs the .NET SDK and the Godot version XRCade is built with, both cached
+inputs:
+  project:
+    description: Folder of the XRCade checkout
+    default: .
+  template:
+    description: Also get the export template
+    default: 'false'
+outputs:
+  godot:
+    description: Path of the Godot console executable
+    value: ${{ steps.godot.outputs.godot }}
+  folder:
+    description: Folder of Godot and the export template
+    value: ${{ steps.godot.outputs.folder }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: ${{ inputs.project }}/global.json
+    - uses: actions/cache@v6
+      with:
+        path: ${{ runner.tool_cache }}/xrcade-godot
+        key: godot-${{ inputs.template }}-${{ hashFiles(format('{0}/tools/setup-godot.ps1', inputs.project)) }}
+    - id: godot
+      shell: pwsh
+      env:
+        PROJECT: ${{ inputs.project }}
+        TEMPLATE: ${{ inputs.template }}
+      run: |
+        $folder = "$env:RUNNER_TOOL_CACHE/xrcade-godot"
+        $godot = & "$env:PROJECT/tools/setup-godot.ps1" -Folder $folder -Template:($env:TEMPLATE -eq 'true')
+        "godot=$godot" >> $env:GITHUB_OUTPUT
+        "folder=$folder" >> $env:GITHUB_OUTPUT

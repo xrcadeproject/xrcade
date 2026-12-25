@@ -83,7 +83,7 @@ func _use_cabinet() -> void:
 	if cabinet == null:
 		return
 
-	_check(api.ApiVersion == 3 and api.Has("room_settings") and api.Has("RoomSettings"), "ApiVersion and feature")
+	_check(api.ApiVersion == 4 and api.Has("room_settings") and api.Has("RoomSettings"), "ApiVersion and feature")
 	_check(api.GetSpotIds().size() == 3 and api.GetSpotOf("sample_cabinet") == "middle", "the imported cabinet stands in a spot of the imported room")
 	_check(api.Has("screen") and api.Has("GameKeys") and api.Has("phases"), "Has knows features and classes")
 	_check(not api.Has("teleport") and not api.Has(""), "Has refuses unknown names")

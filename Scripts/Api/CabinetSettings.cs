@@ -38,13 +38,18 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
 
     private CabinetInfo Info => CabinetRegistry.Find(Section);
     public string SettingsTitle => Info?.DisplayName ?? "Cabinet";
-    public string SettingsIcon => UI.Icons.Gamepad;
-    public int SettingsOrder => 120;
+    public string SettingsIcon => PageIcons.GetValueOrDefault(PageIcon, UI.Icons.Gamepad);
+    public int SettingsOrder => Math.Max(PageOrder, FirstOrder);
     public string SettingsSection => Section;
 
     public IEnumerable<SettingDef> GetSettings()
     {
-        var list = new List<SettingDef> { new TabBreak("Game") };
+        if (LaidOut() is { } laidOut)
+            return laidOut;
+        var list = new List<SettingDef>();
+        if (_buttons.Count > 0)
+            list.AddRange(ButtonRows().Prepend(new TabBreak("Controls")));
+        list.Add(new TabBreak("Game"));
         list.AddRange(_game.Rows());
         list.Add(FrameLimit(Section));
         var options = Own.Where(o => o.Row is not KeySetting).Select(o => o.Row).ToList();
@@ -53,6 +58,8 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         var keys = Own.Select(o => o.Row).OfType<KeySetting>().ToList();
         if (keys.Count > 0)
             list.AddRange(keys.Prepend<SettingDef>(new TabBreak("Button keys")));
+        if (_board != null)
+            list.AddRange(_board.BoardRows());
         if (Endpoints.Length > 0 || NodeFinder.FindFirst<GameSerialPort>(CabinetContext.RootOf(this)) != null)
             list.AddRange(_game.SerialRows().Prepend(new TabBreak("Ports")));
         return list;
@@ -83,6 +90,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
     {
         base._ExitTree();
         _game.Release();
+        ForgetLayout();
     }
 
     private protected override void OnSectionChanged() => Apply();
@@ -91,5 +99,6 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
     {
         _game.Apply(Capture, Endpoints);
         Capture?.Set("target_fps_limit", FrameLimitOf(Section));
+        _board?.Apply();
     }
 }

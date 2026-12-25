@@ -30,7 +30,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | In-game settings panel with pages and tabs | `Scenes/Settings/settings_panel.tscn` (`SettingsPanel3D` + `SettingsPanel`), one instance in `main.tscn`: SubViewport UI on a quad, touch, laser pointer or mouse, "Reset" with confirmation | done |
 | Import cabinets and rooms from one file | `Scripts/Packages/`, Cabinets and Room page, desktop menu. See [creating-cabinets.md](creating-cabinets.md) | done |
 | Text input in VR | `Scripts/UI/OnScreenKeyboard.cs`, opened by every `TextSetting`: letters, signs, or a number pad (`DigitsOnly`) | done |
-| Player cards | `Scripts/Cards/`, Cards page and Game > "Card reader". See [README](../README.md#player-cards) | done |
+| Player cards | `Scripts/Cards/`, Cards page and Game > "Card reader". See [Using XRCade](using-xrcade.md#player-cards) | done |
 | Hand ball size and position | `PlayerSettings` (Player tab) | done |
 | Player height | `XRPlayerBody.HeightOffset`, Player tab "View height" | done |
 | Play lock | Own area below the navigation of the menu, and `Scripts/UI/LockButton.cs` beside the closed menu (hold to unlock). State saved as `player.locked`; closes the menu, disables `XRPlayerBody` stick movement/turning and the Controls buttons | done |
@@ -102,7 +102,7 @@ Each cabinet scene brings its own pieces:
 
 - `Scenes/WashingMachine/washer_cab.tscn`: `Settings` (`WasherSettings`), `DisplayManager`
   (`WasherDisplayManager`);
-- `Scenes/Ring/ring_cab.tscn`: `Settings` (`RingSettings`).
+- WACVR, a package: `Settings` (`CabinetSettings`), filled by its `scripts/settings.gd`.
 
 Cabinet pages join the `xrcade_settings_pages` group; the panel rebuilds its navigation whenever such a
 node enters or leaves the tree, so cabinets loaded at runtime show up on it. The lock state
