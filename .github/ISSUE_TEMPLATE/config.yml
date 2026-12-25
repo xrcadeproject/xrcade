@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/xrcadeproject/xrcade/security/advisories/new
+    about: Report it in private, not as an issue.
+  - name: Documentation
+    url: https://github.com/xrcadeproject/xrcade/blob/main/docs/README.md
+    about: Guides for players, cabinet makers and developers.
+  - name: Problem with WACVR
+    url: https://github.com/xrcadeproject/wacvr-cabinet/issues/new/choose
+    about: Something that only happens with this cabinet.
+  - name: Problem with MaiDXR
+    url: https://github.com/xrcadeproject/maidxr-cabinet/issues/new/choose
+    about: Something that only happens with this cabinet.

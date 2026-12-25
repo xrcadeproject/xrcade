@@ -1,0 +1,4 @@
+[
+  { "id": "washer", "repository": "xrcadeproject/maidxr-cabinet", "version": "1.0.0" },
+  { "id": "ring", "repository": "xrcadeproject/wacvr-cabinet", "version": "1.0.0" }
+]

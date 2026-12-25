@@ -18,8 +18,10 @@ A commit does one thing that can be reviewed and reverted on its own: a feature,
 
 ## Message format
 
+The form is [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
+
 ```
-<Subject: imperative, capitalised, no trailing period, at most 72 characters>
+<type>(<area>): <imperative, lower case, no trailing period, at most 72 characters>
 
 <Body: why the change was needed and what it does, wrapped at 72
 characters. Mention user-visible effects, limits and how it was
@@ -28,14 +30,11 @@ tested. Leave it out only for trivial changes.>
 <Trailers, e.g. Fixes #12, Co-Authored-By: ...>
 ```
 
-Subject examples:
+Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`. The area is optional: `play`, `packages`, `cards`, `avatars`, `ui`, `native`, `rooms`. A `!` before the colon marks a change that breaks cabinets, rooms or settings.
 
-- `Add WACVR cabinet with touch and LED serial`
-- `Fix crash when the LED board port is missing`
-- `Hook game serial ports instead of com0com`
+- `feat(packages): install cabinets from a GitHub link`
+- `fix(serial): keep running when the LED board port is missing`
 - Not: `Update main.tscn`, `fix`, `WIP`, `changes`
-
-Name the area when it helps: `MaiDXR: Map test and service buttons to keys`.
 
 No real game, maker, loader or executable names in messages or branch names (see the rules in
 [CLAUDE.md](../CLAUDE.md)): write "WACVR", "MaiDXR" or "the game".
@@ -50,4 +49,4 @@ No real game, maker, loader or executable names in messages or branch names (see
 
 ## Versioned dependencies
 
-- GPU Capture: change the version only with `tools/install-gpu-capture.ps1 -Version <v>` and commit the addon and `tools/gpu-capture.version` together: `Update GPU Capture to <v>`.
+- GPU Capture: change the version only with `tools/install-gpu-capture.ps1 -Version <v>` and commit the addon and `tools/gpu-capture.version` together: `build: update GPU Capture to <v>`.
