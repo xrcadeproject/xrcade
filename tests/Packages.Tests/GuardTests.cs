@@ -161,7 +161,7 @@ internal static class GuardTests
         FineLine("var d: Dictionary = {}\nfor key in [\"a\", \"b\"]:\n\td[key] = 1", "var d := {a = 1, b = 2}\nd.a = 2", "var list: Array[int] = [1]\nlist[list.size() - 1] += 1",
             "var node: Node3D = load(\"res://mods/neon/part.tscn\").instantiate()\nadd_child(node)", "$Screen.set(\"visible\", false)", "%Lamp.visible = true", "$Lamps/Red.hide()",
             "var text: String = \"abc\"\nvar key := \"x\"\nprint(text[1], { key: 1 }[key])", "var tile := preload(\"res://Assets/x.png\")", "thing.set_meta(\"mine\", 1)",
-            "get_parent().visible = true", "var c := Callable(self, \"_ready\")\nc.call()", "var up := get_viewport().get_camera_3d().global_position");
+            "get_parent().visible = true", "await RenderingServer.frame_post_draw", "var c := Callable(self, \"_ready\")\nc.call()", "var up := get_viewport().get_camera_3d().global_position");
         Fine("a script of the package as base", ("base.gd", "extends Node3D\nfunc blink() -> void:\n\tpass\n"), ("a.gd", "extends \"res://mods/neon/base.gd\"\nfunc _ready() -> void:\n\tblink()\n"));
     }
 
@@ -176,7 +176,7 @@ internal static class GuardTests
         BadLine("OS.execute(\"a\", [])", "str_to_var(\"x\")", "bytes_to_var(PackedByteArray())", "bytes_to_var_with_objects(PackedByteArray())", "instance_from_id(1)", "thing.get_script()", "thing.set_script(null)",
             "thing.script = null", "thing.source_code = \"\"", "thing.resource_path = \"\"", "thing.take_over_path(\"res://a\")", "thing.get_image().save_png(\"a.png\")", "Image.load_from_file(\"a\")",
             "Image.new().load(\"a\")", "thing.get_multiplayer()", "thing.rpc(\"a\")", "thing.propagate_call(\"hide\")", "thing.save_to_wav(\"a\")", "thing.advance_expression = \"a\"", "thing.uri = \"calc\"",
-            "thing.unknown_thing()", "thing.InstallNow()", "thing.GameProgramOverride = \"a\"", "thing._ready()", "thing._private");
+            "thing.unknown_thing()", "thing.InstallNow()", "thing.target = \"a.exe\"", "thing.set(\"target\", \"a.exe\")", "thing.hook_log_path = \"a\"", "RenderingServer.free_rid(thing)", "thing.GameProgramOverride = \"a\"", "thing._ready()", "thing._private");
         Bad("@tool", ("a.gd", "@tool\nextends Node\n"));
         Bad("class_name", ("a.gd", "class_name Lamp\nextends Node\n"));
         Bad("extends of a closed class", ("a.gd", "extends HTTPRequest\n"));

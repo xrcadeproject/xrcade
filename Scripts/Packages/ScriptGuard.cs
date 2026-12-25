@@ -239,6 +239,8 @@ public sealed class ScriptGuard
         return halves.Skip(1).Select(name => MemberProblem(name, false)).FirstOrDefault(p => p != null);
     }
 
+    private const string TargetProblem = "'target' of another node could choose the program that is captured. Use another name";
+
     /// <summary>Why something cannot be named in a text, such as in call("...") or an animation. Null when it can.</summary>
     /// <param name="own">The object is one of the package.</param>
     private string MemberProblem(string name, bool own)
@@ -246,6 +248,8 @@ public sealed class ScriptGuard
         string first = name.Split('/')[0];
         if (GuardPolicy.Denied.Contains(first) || name.StartsWith("tracks/", StringComparison.Ordinal) || GuardPolicy.DeniedProperties.Contains(name) || GuardPolicy.Special.Contains(first))
             return $"'{Short(name)}' cannot be used by its name";
+        if (first == GuardPolicy.CaptureTarget && !own)
+            return TargetProblem;
         if (_rules.ApiNames.Contains(first))
             return null;
         if (GuardPolicy.IsPascal(first) || first.StartsWith('_'))
@@ -374,6 +378,8 @@ public sealed class ScriptGuard
         bool own = script.EndsWith(".gd", StringComparison.Ordinal) && script.StartsWith(_own["res://".Length..], StringComparison.Ordinal) || script.EndsWith(')');
         if (GuardPolicy.DeniedProperties.Contains(name) && !(property.Value.Kind == ValueKind.Text && property.Value.Text.Length == 0))
             Refuse(file, property.Line, $"'{name}' cannot be set by a package");
+        else if (name == GuardPolicy.CaptureTarget && !own && script.Length > 0)
+            Refuse(file, property.Line, TargetProblem);
         else if (name.StartsWith("metadata/xrcade", StringComparison.OrdinalIgnoreCase))
             Refuse(file, property.Line, $"'{Short(name)}' belongs to XRCade");
         else if ((GuardPolicy.IsPascal(first) || first.StartsWith('_') && script.EndsWith(".cs", StringComparison.Ordinal)) && !_rules.ApiNames.Contains(first) && !(own && _names.Contains(first)))
@@ -443,7 +449,7 @@ public sealed class ScriptGuard
             if (GuardPolicy.Denied.Contains(name) || GuardPolicy.Special.Contains(name) || GuardPolicy.OtherClasses.Contains(name) || GuardPolicy.Classes.Contains(name)
                 || GuardPolicy.Functions.Contains(name) || GuardPolicy.Types.Contains(name) || _rules.TakenNames.Contains(name) || _rules.ApiClasses.Contains(name))
                 Refuse(script.File, tokens[declared.At].Line, $"the name '{name}' is taken. Choose another one");
-            else if (GuardPolicy.IsPascal(name) && _rules.ApiNames.Contains(name) && declared.What is not ("enum" or "class"))
+            else if (GuardPolicy.IsPascal(name) && _rules.ApiNames.Contains(name) && declared.What is not ("enum" or "class") && !IsOwnPreload(script, declared))
                 Refuse(script.File, tokens[declared.At].Line, $"XRCade has a '{name}'. Write names of your own like_this");
         }
         for (int i = 0; i < tokens.Count; i++)
@@ -576,6 +582,8 @@ public sealed class ScriptGuard
         // { name = value }
         if (script.Tokens[after].Is("=") && IsTableKey(script, at))
             return null;
+        if (script.Tokens[after].Is(".") && GuardPolicy.OpenParts.Contains($"{name}.{script.Tokens[script.After(after)].Text}"))
+            return null;
         if (_names.Contains(name) || _rules.ApiClasses.Contains(name) || GuardPolicy.Classes.Contains(name) || GuardPolicy.Types.Contains(name) || GuardPolicy.Constants.Contains(name)
             || GuardPolicy.Functions.Contains(name) || GuardPolicy.Members.Contains(name) || GuardPolicy.Enums.Contains(name))
             return null;
@@ -590,6 +598,8 @@ public sealed class ScriptGuard
 
     private string MemberNameProblem(GuardScript script, string name, int dot, bool self)
     {
+        if (name == GuardPolicy.CaptureTarget && !self)
+            return TargetProblem;
         if (_rules.ApiNames.Contains(name))
             return null;
         int ownerAt = script.Before(dot);
@@ -601,6 +611,8 @@ public sealed class ScriptGuard
         if (name.StartsWith('_'))
             return self ? null : $"'.{name}': names with _ are only for the script itself";
         if (_names.Contains(name) || GuardPolicy.Members.Contains(name) || GuardPolicy.Constants.Contains(name))
+            return null;
+        if (GuardPolicy.OpenParts.Contains($"{owner}.{name}"))
             return null;
         // A dictionary can be read like that too.
         return script.KindOf(script.StartOfValue(dot), dot).Type == "Dictionary" ? null : $"'.{name}' is unknown";

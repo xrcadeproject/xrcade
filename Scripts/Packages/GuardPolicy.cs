@@ -61,8 +61,8 @@ internal static class GuardPolicy
         advance_expression set_advance_expression root_node set_root_node
         add_sibling replace_by
         add_track track_insert_key track_set_key_value track_set_path
-        execute execute_with_pipe create_process create_instance shell_open shell_show_in_file_manager kill
-        GameProgramOverride GameProcess
+        execute_with_pipe create_process create_instance shell_open shell_show_in_file_manager
+        GameProgramOverride GameProcess target_mode hook_log_path sender_name also_publish_spout
         """);
 
     /// <summary>Allowed only in the form that <see cref="GuardScript"/> can follow.</summary>
@@ -72,6 +72,15 @@ internal static class GuardPolicy
         owner get_owner load preload create Callable Signal
         """);
 
+    /// <summary>
+    /// Decides which program ProcessCapture hooks. The player chooses it, not the package. A script may use the name for
+    /// itself, but not on another object, which could be a capture.
+    /// </summary>
+    public const string CaptureTarget = "target";
+
+    /// <summary>The few harmless things of classes that are closed.</summary>
+    public static readonly HashSet<string> OpenParts = Set("RenderingServer.get_video_adapter_name RenderingServer.frame_post_draw RenderingServer.frame_pre_draw");
+
     /// <summary>After one of these a node may stand higher in the tree than its scene says.</summary>
     public static readonly HashSet<string> Moves = Set("remove_child reparent");
 
@@ -80,7 +89,7 @@ internal static class GuardPolicy
     public static readonly HashSet<string> OfViewport = Set("get_camera_3d get_visible_rect");
 
     public static readonly HashSet<string> DeniedProperties = Set("""
-        source_code script/source resource_path _bundled uri advance_expression GameProgramOverride GameProcess
+        source_code script/source resource_path _bundled uri advance_expression GameProgramOverride GameProcess target_mode hook_log_path sender_name also_publish_spout
         """);
 
     /// <summary>Whole texts that name a way out. Everything that needs a name only takes a text it can check, this is one more net.</summary>
@@ -104,7 +113,8 @@ internal static class GuardPolicy
 
     private static readonly Dictionary<string, PackageAbilities> Abilities = new(StringComparer.Ordinal)
     {
-        ["GameKeys"] = PackageAbilities.Keys, ["PressArea"] = PackageAbilities.Keys, ["GameSerialPort"] = PackageAbilities.Serial,
+        ["GameKeys"] = PackageAbilities.Keys, ["PressArea"] = PackageAbilities.Keys, ["Area3DToKeyPress"] = PackageAbilities.Keys | PackageAbilities.IoBoard,
+         ["GameSerialPort"] = PackageAbilities.Serial,
         ["SerialEndpoint"] = PackageAbilities.Serial, ["GameIoBoard"] = PackageAbilities.IoBoard, ["GameTouch"] = PackageAbilities.Touch,
         ["TouchScreenArea"] = PackageAbilities.Touch, ["FunctionWatch"] = PackageAbilities.Watch, ["GameLeds"] = PackageAbilities.Watch,
         ["GameCamera"] = PackageAbilities.Camera, ["CardReader"] = PackageAbilities.CardFile,
@@ -112,7 +122,7 @@ internal static class GuardPolicy
 
     private static readonly (PackageAbilities Ability, string Text)[] Texts =
     {
-        (PackageAbilities.Keys, "press keys"), (PackageAbilities.Serial, "use the game's serial ports"), (PackageAbilities.IoBoard, "press buttons and insert coins"),
+        (PackageAbilities.Keys, "press keys on this PC"), (PackageAbilities.Serial, "use the game's serial ports"), (PackageAbilities.IoBoard, "press buttons and insert coins"),
         (PackageAbilities.Touch, "touch the game's screen"), (PackageAbilities.Watch, "watch functions inside the game"),
         (PackageAbilities.Camera, "show the room to the game's camera"), (PackageAbilities.CardFile, "write a card number to the game's card file"),
     };

@@ -101,7 +101,8 @@ public partial class Area3DToKeyPress : Area3D
 
 	private void Send(VirtualKeyCode key, bool down)
 	{
-		if (key == VirtualKeyCode.NULL)
+		// Without a game the key would go to whatever window is in front.
+		if (!Xrcade.Api.KeyCodes.IsUsable(key) || (down && Game.Length == 0))
 			return;
 		if (down)
 			EmulateKeyboard.PressKey(key, Game);
