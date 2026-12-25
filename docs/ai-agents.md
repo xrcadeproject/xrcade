@@ -45,6 +45,7 @@ How to change XRCade without breaking it. It is written for AI coding agents and
 | New setting | A page that implements `ISettingsPage`. Look at `GraphicsSettings` | README, section Settings |
 | New effect for game phases | `PhaseEffects`, `PhaseLook` | `tests/GameState.Api/effects_test.gd` |
 | New kind of game input or output | A hook in `native/<name>_hook/` and a node in `Scripts/` | See [Change a hook DLL](#change-a-hook-dll) |
+| New class or method in `Scripts/Api` | Every package can use it. Read [For developers](package-sources.md#for-developers), and `GuardPolicy` | `tests/Packages.Tests` |
 | New field in a package | `PackageManifest`, `docs/package-manifest.schema.json` | `tests/Packages.Tests`, both guides |
 | Capture of the game's picture | Another repository: GPU Capture | Release it there, then `tools/install-gpu-capture.ps1 -Version <v>` |
 
@@ -122,7 +123,7 @@ godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --wor
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
 ```
 
-`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first.
+`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first.
 
 - The program ends with 0 when all checks passed. Read the output as well: a script error does not always change the exit code.
 - No test starts a real game. For a test with one, ask the owner, use a copy of its folder and mute the PC.

@@ -43,7 +43,7 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 | `native/state_hook/` | DLL that reports which files a game opens, copies the LED colours it sends (`leds`) and the arguments of watched functions (`watches`). It only watches and changes nothing in the game. Same build and test layout as `native/serial_hook/` |
 | `native/serial_hook/` | Serial hook DLL injected into games (MinHook). `build.ps1` stages the release DLL into `bin/` (committed); `tests/run-tests.ps1` runs the end-to-end test |
 | `Scripts/IoBoard/` | `GameIoBoard` (node for cabinets and GDScript), `IoBoardInput` (settings rows), `IoBoardLink` (finds the process that reads the board, Godot-free). See [docs/io-board.md](docs/io-board.md) |
-| `Scripts/Packages/` | Check, import and mount `.xrcade` files (cabinets and rooms made by others) |
+| `Scripts/Packages/` | Check, install, update and mount `.xrcade` files (cabinets and rooms made by others), from files, GitHub and beside the program. `ScriptGuard` decides what a package may use, see [docs/package-sources.md](docs/package-sources.md) |
 | `Scripts/Api/` | `XRCade` autoload and the nodes creators use (`CabinetSpot`, `GameScreen`, `PressArea`, `GameKeys`, `GameSerialPort`, `CabinetSettings`). Public API: keep names stable, see [docs/api.md](docs/api.md) |
 | `addons/xrcade_kit/` | Templates and export of `.xrcade` files for creators, see [docs/creating-cabinets.md](docs/creating-cabinets.md) |
 | `native/io_hook/` | DLL that adds buttons, coins and analog values to the reports of the USB I/O board, in the process that reads it, beside any other emulation. Same build and test layout as `native/serial_hook/` |

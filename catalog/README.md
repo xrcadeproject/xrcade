@@ -20,6 +20,20 @@ To add yours, open a pull request with one entry:
 }
 ```
 
+Is it on GitHub with releases made as in [Publish on GitHub](../docs/creating-cabinets.md#publish-on-github)? Then give `github` in place
+of `version`, `min_api`, `url`, `sha256` and `size`. Players always get the newest release, and this list needs no change for it:
+
+```json
+{
+  "type": "cabinet",
+  "id": "neon",
+  "name": "Neon",
+  "author": "Your name",
+  "description": "One short sentence.",
+  "github": "you/neon"
+}
+```
+
 - `type` is `cabinet`, `room` or `avatar`. `id`, `name`, `author`, `version` and `min_api` are the same as in the
   package's manifest. An avatar is a VRM file and needs no `min_api`.
 - `url` starts with `https://`. `size` is in bytes.
@@ -27,5 +41,5 @@ To add yours, open a pull request with one entry:
 - A new version is a new file with a new address, `version`, `sha256` and `size`.
 - Only things you may share: no game files, logos or artwork of others.
 
-XRCade checks every file again before the import and asks the player when it contains scripts. An entry in this list does
-not mean that somebody has read those scripts.
+XRCade checks every file again before the import and tells the player what it can do. An entry in this list does not mean
+that somebody has read its scripts.

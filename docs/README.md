@@ -6,6 +6,7 @@
 | **Make a cabinet** | [creating-cabinets.md](creating-cabinets.md) |
 | **Make a room and choose where cabinets stand** | [creating-rooms.md](creating-rooms.md) |
 | **Play with others**, or write an add-on | [playing-together.md](playing-together.md) |
+| Know where packages come from, how updates work and what is checked | [package-sources.md](package-sources.md) |
 | Look up a node, method or signal | [api.md](api.md) |
 | React to what the game is doing, make a game profile, read LED colours, watch functions | [game-state.md](game-state.md) |
 | Press the game's I/O board | [io-board.md](io-board.md) |

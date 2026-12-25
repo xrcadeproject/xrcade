@@ -68,7 +68,9 @@ Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/g
 | Resolution in the headset through `Scaling3DScale` | The headset's own pictures keep their size while it runs, see [Traps](#traps) | Changing `RenderTargetSizeMultiplier` live |
 | What a cabinet looks like is set on its own page | Each cabinet can look different, Graphics holds only what is true for the whole picture | One setting on the Graphics page |
 | Packages without C# and DLLs, scripts only in GDScript | A finished XRCade cannot load new C#. DLLs would be worse to check | Full plugins |
-| Packages are not locked in, the player is warned | Godot has no sandbox for scripts | Pretending they are safe |
+| Scripts of packages are checked against a list before anything is loaded, and the player is told what a package can do | Godot has no sandbox for scripts. A list of allowed names fails closed, a list of forbidden ones does not | Only a warning, an "install anyway" |
+| A package takes updates only from the repository it was installed from, and goes back when an update does not load | A stranger cannot take over an installed id, and a bad release does not leave the player without a cabinet | Any source, or the catalog as the source of updates |
+| Cabinets come beside the program as packages | They are updated without a new XRCade, and nobody needs the internet for the first start | Loading them at the first start |
 | Rooms place spots, players fill them | The creator knows where a cabinet looks good, the player knows what they want to play | Fixed row, or free placing by the player |
 | A cabinet stands in the room once | Each has one game, one capture and one set of ports | Copies |
 | A room change moves cabinets and does not load them again | Running games keep their connection | Loading everything again |
@@ -102,6 +104,7 @@ Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/g
 | Virtual camera, photo taken and saved | Real game (MaiDXR) |
 | Touch for touch monitors, function watch | Test programs only |
 | Import, update and removal of packages | Automatic test in the project and in the release build (`EXE=`) |
+| Install and update from GitHub, going back, bundled cabinets, start without any cabinet | Automatic test with a program on this PC in place of GitHub, in the project. Not yet with a real release |
 | Cabinet spots | Automatic test and pictures. Not with a running game |
 | Graphics page, effects | Desktop |
 | Frame time | About 355 fps at headset size with both cabinets and glow on an RTX 4070, see [performance.md](performance.md) |

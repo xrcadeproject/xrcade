@@ -25,6 +25,8 @@ Some cabinets need no script at all: screen, buttons, settings and light are set
 2. Set the type to **Cabinet** and fill in name, id and author.
 3. Click **Create**.
 
+The folder is also ready to be a repository of its own: it has a readme, git settings and a workflow for releases.
+
 Godot opens `mods/<id>/cabinet.tscn`. It is a small cabinet that already works. It has a body, a screen, two buttons, settings and light that follows the game.
 
 The id is the folder name and the name of the settings. Use a-z, 0-9, - and _. Do not change it later: players would lose their settings.
@@ -190,6 +192,8 @@ godot --headless --xr-mode off --path . --script res://addons/xrcade_kit/export_
 
 The export uses the same checks as the import. When something is wrong, it says what, and writes no file.
 
+The folders `Source`, `tests` and `tools` in your folder stay out of the package, and so do files whose name starts with a dot.
+
 ## 9. Import
 
 On the desktop menu, click **Import...** and pick the file, or drop the file onto the window. In the headset, open **Cabinets** and press **Import...**. The list shows the `.xrcade` files in Downloads, on the desktop and in XRCade's `packages/inbox` folder.
@@ -198,7 +202,36 @@ On the desktop menu, click **Import...** and pick the file, or drop the file ont
 
 XRCade shows the name, the author and the version, and asks before it loads anything. The cabinet is ready at once. A new version of a cabinet that is already loaded is used after the next start.
 
-To remove a cabinet, press the bin on its card.
+To see the version, or to remove a cabinet, press the button in the corner of its card.
+
+## Publish on GitHub
+
+Players can add your cabinet with the address of its repository, and get new versions from there.
+
+1. Make a public repository on GitHub, for example `my-cabinet`. The folder `mods/<id>/` is its content.
+2. In that folder:
+
+   ```
+   git init -b main
+   git add .
+   git commit -m "Add my cabinet"
+   git remote add origin https://github.com/<you>/my-cabinet.git
+   git push -u origin main
+   ```
+3. For every version, raise `version` in `manifest.json`, commit it, and push a tag with the same number:
+
+   ```
+   git tag v1.0.0
+   git push origin main v1.0.0
+   ```
+
+The workflow in `.github/workflows/release.yml` then exports the package and makes a release with `<id>.xrcade` and `xrcade.json`. XRCade needs both. To make the two files yourself, and add them to a release by hand:
+
+```
+godot --headless --xr-mode off --path . --script res://addons/xrcade_kit/export_package.gd -- --id=my_cabinet --release --out=C:/packages
+```
+
+In XRCade, choose **Add from GitHub...** and type `<you>/my-cabinet` to try it. How the check for updates works is in [package-sources.md](package-sources.md).
 
 ## Rules for packages
 
@@ -209,9 +242,24 @@ To remove a cabinet, press the bin on its card.
 
 ## Scripts and trust
 
-A script in a package can do anything on the PC that a program can. Godot has no protection against that. XRCade tells the player when a package contains scripts, and asks them to import it only from someone they trust.
+Godot runs a script with the same rights as XRCade itself. So XRCade reads every script, scene and resource of a package before it loads anything, and refuses the package when one of them uses something that is not on its list. The export does the same check and names the file and the line. While you work in `mods/`, nothing is refused.
 
-A cabinet without scripts can do a lot: `GameScreen`, `PressArea`, `PhaseEffects` and settings work from the inspector alone. Players see "This package contains no scripts" then. Models that Godot stores in its binary format count as "contains scripts", because XRCade cannot look inside them.
+Your scripts can use:
+
+- Nodes, materials, animation, sound, math, signals and timers of Godot
+- The classes and methods in [api.md](api.md)
+- Files of your own folder, by their full path: `preload("res://mods/<id>/lamp.gd")`
+
+They cannot use:
+
+- Files outside of the package, programs, the network, threads, the clipboard, or settings of XRCade. Keep values in the [settings of your cabinet](#7-fill-in-the-manifest)
+- `OS`, `Engine`, `ClassDB`, `FileAccess`, `DirAccess`, `ResourceLoader` and the like
+- Names that are put together while the script runs: `call()`, `get()`, `set()` and `connect()` need a text the check can read
+- The node tree above the cabinet, such as `get_tree().root`
+
+The player sees where the package comes from and what it can do, such as "This cabinet can press keys on this PC." With scripts or such abilities they also see that a check cannot find everything. A cabinet without scripts can do a lot: `GameScreen`, `PressArea`, `PhaseEffects` and settings work from the inspector alone.
+
+What the check does not find is in [package-sources.md](package-sources.md#what-is-not-checked).
 
 ## Before you share it
 
@@ -235,6 +283,7 @@ A cabinet without scripts can do a lot: `GameScreen`, `PressArea`, `PhaseEffects
 | The phase is always `Unknown` | The game has no profile. See [game-state.md](game-state.md#profiles) |
 | The hand goes through a button | The `PressArea` has no CollisionShape3D, or its layers were changed |
 | "C# cannot be part of a package" at the export | Rewrite the script in GDScript |
+| "... is unknown" or "... reaches outside of the package" | The script uses something packages may not use, see [Scripts and trust](#scripts-and-trust) |
 | "class_name ... is unknown in a finished XRCade" | Use `const Name = preload("res://mods/<id>/name.gd")` |
 | "is not part of XRCade. Move it to ..." | The scene uses a file outside of your folder |
 | "is not imported yet" | Open the project in Godot once, or run `--import` |

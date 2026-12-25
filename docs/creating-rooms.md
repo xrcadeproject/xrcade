@@ -221,7 +221,7 @@ func _show_strips(shown: bool) -> void:
 - Values are saved for your room. Another room can use the same names.
 - They stay when the player changes rooms, restarts XRCade or updates your room. Do not rename a setting after you shared the room: the player's value would be lost.
 - **Reset** on the World page brings them back to their defaults too.
-- A room with a script shows the warning about scripts at the [import](creating-cabinets.md#scripts-and-trust). The settings themselves need no script.
+- A room with a script shows a warning at the [import](creating-cabinets.md#scripts-and-trust). The settings themselves need no script.
 
 ## 7. Keep it fast
 
@@ -257,6 +257,10 @@ When the player changes rooms, does not stand at a cabinet and is outside of `wa
 - [ ] The player cannot fall or get out.
 - [ ] You looked at it in a headset, not only on the desktop.
 - [ ] The export works and the imported file loads.
+
+## Publish it on GitHub
+
+The same as for cabinets, see [Publish on GitHub](creating-cabinets.md#publish-on-github). Players add your room under **Room** with **Add from GitHub...**.
 
 ## When something is wrong
 
