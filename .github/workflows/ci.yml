@@ -51,6 +51,9 @@ jobs:
         uses: ./.github/actions/setup
       - run: ./tools/get-cabinets.ps1 -Source
         shell: pwsh
+      # XRCade sends no keys while a console is in front, and the runner's own console is.
+      - run: (New-Object -ComObject Shell.Application).MinimizeAll()
+        shell: pwsh
       - run: ./tools/test.ps1 -Only godot -Godot '${{ steps.setup.outputs.godot }}'
         shell: pwsh
 

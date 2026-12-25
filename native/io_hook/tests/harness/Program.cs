@@ -130,8 +130,17 @@ foreach (string how in new[] { "resultevent", "sync" })
     Send(p, "how " + how);
     using var link = Link(dll);
     link.Press(1, Test, false);
-    bool found = Buttons(p, TestBit, 5000);
-    string state = found ? "" : $" (connected {link.IsConnected}, last {Read(p).Text}, 15 s later {Buttons(p, TestBit, 15000)} {link.IsConnected})";
+    int good = 0, bad = 0, logged = logs.Count;
+    long readMs = 0;
+    bool found = Until(() =>
+    {
+        var clock = Stopwatch.StartNew();
+        var report = Read(p);
+        readMs = Math.Max(readMs, clock.ElapsedMilliseconds);
+        if (report.Values.Any(v => v != 0)) good++; else bad++;
+        return report.Buttons == TestBit;
+    });
+    string state = found ? "" : $" ({good} reports, {bad} reads failed, slowest {readMs} ms, log [{string.Join("; ", logs.Skip(logged))}], connected {link.IsConnected}, last {Read(p).Text}, 15 s later {Buttons(p, TestBit, 15000)} {link.IsConnected})";
     Check(found, $"nameless board, opened before, {how}: told by its reports{state}");
     Quit(p);
 }
