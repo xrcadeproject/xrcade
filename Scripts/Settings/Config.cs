@@ -166,6 +166,8 @@ public static class Config
             if (JsonNode.Parse(text) is JsonObject obj)
             {
                 _root = obj;
+                if (MovedSettings.Apply(obj))
+                    MarkDirty();
                 GD.Print($"Settings: loaded {GlobalPath}");
                 return;
             }

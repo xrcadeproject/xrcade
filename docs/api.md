@@ -10,7 +10,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 
 | Member | What it does |
 |---|---|
-| `ApiVersion: int` | Version of this API. Now 3 |
+| `ApiVersion: int` | Version of this API. Now 4 |
 | `AppVersion: String` | Version of XRCade |
 | `Has(feature: String) -> bool` | Whether this XRCade has a feature or a class |
 | `GetFeatures() -> PackedStringArray` | Names of all features it has |
@@ -27,8 +27,9 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | `Warn(node: Node, message: String)` | The same as a warning |
 | signal `cabinet_added(cabinet_id: String)` | A cabinet was placed in the room |
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
+| signal `room_changed` | The player chose another room or changed its brightness or colours. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -40,6 +41,7 @@ if XRCade.Has("camera"):
 | 1 | The first version |
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
+| 4 | `LedTexture`, `XRCade.room_changed`, `GameSerialPort.SessionNote`. In `CabinetSettings`: tabs, headers, XRCade's own rows, operator buttons, numbered choices, hints, `PageIcon`, `PageOrder`, picture settings. Feature `led_texture` |
 
 ## CabinetSpot (Marker3D)
 
@@ -117,6 +119,7 @@ The other end of a serial port that the game opens. The PC needs no real COM por
 | `IsOpen: bool` | The game has the port open |
 | `Send(data: PackedByteArray)` | Sends bytes. Never waits. Dropped while the port is closed |
 | signal `data_received(data: PackedByteArray)` | The game sent bytes. A message can come in several parts |
+| `SessionNote: String` | A short text that stays with the running game, also when XRCade restarts. For what the game says only once, such as "start sending". `""` for none and while the port is closed |
 | signal `opened`, `closed` | The game opened or closed the port |
 
 ## CabinetSettings (Node)
@@ -134,8 +137,50 @@ The cabinet's page on the settings panel. The player's values are saved as `<id>
 | `SetValue(name: String, value) -> bool` | Changes it as if the player did. False when it does not fit |
 | signal `setting_changed(name: String, value: Variant)` | The player or `SetValue` changed it |
 | `Capture`, `Endpoints` | For your own ProcessCapture and serial nodes that shall follow the chosen game |
+| `PageIcon: String`, `PageOrder: int` | Icon in the menu, and the place among the cabinets, low first. At least 100 |
 
 The method is `GetValue` and not `Get`, because every Godot object already has a `get`.
+
+### Your own order of the page
+
+Without these methods the page has the tabs Game, Options, Button keys and Ports. With them it shows what you add, in the order of the calls in `_ready`. Settings from the manifest and the inspector come last, on a tab Options.
+
+| Member | What it does |
+|---|---|
+| `AddTab(title)` | Starts a tab. What you add next is on it |
+| `AddHeader(title)` | A heading |
+| `AddRows(group)` | Rows that XRCade has already, see below |
+| `AddButton(name, label, default_key, board_button)` | A button for the operator, such as Test. The player presses it in the menu. It is sent as a key or, if the player chose so, as a button of the I/O board. [Names](io-board.md) |
+| `AddNumberedChoice(name, label, options, default)` | A list whose value is the number of the option, from 0. You can rename options later |
+| `SetHint(name, text)` | Help behind the **?** of a setting |
+| `SetMinText(name, text)` | Text in place of the lowest value of a number, such as `"Off"` |
+| `SetNeeds(name, switch_name)` | The setting is greyed out while the switch is off |
+| `ApplyPicture(material: BaseMaterial3D)` | Gives a material that shows the picture as its emission the chosen brightness and warmth |
+| `GetPictureColor() -> Color` | The same look as one colour, for a picture without lighting |
+
+| Group | Rows |
+|---|---|
+| `program` | The game's program, English number format |
+| `frame_limit` | Capture frame limit |
+| `card_reader` | Card file and card key |
+| `serial_ports` | Baud rate override |
+| `picture` | `picture_brightness`, `picture_warmth`. `GetValue` and `setting_changed` know them |
+| `buttons` | The buttons of `AddButton`, and how they are sent |
+| `button_keys` | Their keys |
+| `io_board` | Settings of the I/O board |
+
+```gdscript
+func _ready() -> void:
+	var page: CabinetSettings = $CabinetSettings
+	page.AddTab("Controls")
+	page.AddButton("key_test", "Test", "F1", "Test")
+	page.AddRows("buttons")
+	page.AddTab("Game")
+	page.AddRows("program")
+	page.AddTab("Visuals")
+	page.AddNumber("glow", "Glow", 1, 0, 2, 0.1, "x")
+	page.SetMinText("glow", "Off")
+```
 
 ## RoomSettings (Node)
 
@@ -212,3 +257,25 @@ Tells a script when the game calls a function of one of its DLLs, with the argum
 | `GameLeds`: signal `frame(colors: PackedColorArray)`, `GetColors()` | LED colours |
 
 Format and an example: [game-state.md](game-state.md#watch-a-function).
+
+## LedTexture (RefCounted)
+
+A small texture whose pixels are LEDs. A shader lights a whole strip, ring or panel with it in one draw call. The texture goes to the graphics card at most once per frame, and only when a colour changed.
+
+| Member | What it does |
+|---|---|
+| `Setup(width, height, leds: PackedInt32Array) -> Texture2D` | One LED number per pixel, row by row. -1 stays black. All LEDs are off |
+| `SetColors(colors: PackedColorArray)` | All LEDs. Those without a colour go off |
+| `SetColor(led: int, color: Color)` | One LED |
+| `Clear()` | All LEDs off |
+| `GetTexture() -> Texture2D` | The texture of `Setup` |
+
+```gdscript
+var strip := LedTexture.new()
+
+func _ready() -> void:
+	# Four LEDs that the game counts from right to left.
+	var material: ShaderMaterial = $Strip.material_override
+	material.set_shader_parameter("led_colors", strip.Setup(4, 1, [3, 2, 1, 0]))
+	$GameLeds.frame.connect(strip.SetColors)
+```
