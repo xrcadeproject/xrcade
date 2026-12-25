@@ -70,6 +70,7 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 ## Build and check
 
 ```powershell
+./tools/test.ps1 -Godot <godot>                # everything that needs no window and no hook, same as in CI
 dotnet build                                   # C# compile check
 dotnet run --project tests/SpotPlan.Tests      # which cabinet stands in which spot
 dotnet run --project tests/GameState.Tests    # game profiles and phases
@@ -85,10 +86,8 @@ dotnet run --project tests/CircleDetector.Tests   # play field detection
 & "C:\Godot\Godot_v4.8-stable_mono_win64_console.exe" --headless --path . --import   # re-import, prints script errors
 ```
 
-Known pre-existing noise: `addons/material-design-icons/plugin.gd:30` errors on headless import.
-
 The tests that run in Godot (`tests/*.Api`) and their command lines are in [docs/ai-agents.md](docs/ai-agents.md#tests).
 
 ## Git
 
-Follow [docs/COMMITTING.md](docs/COMMITTING.md). In short: one logical change per commit, imperative subject ≤ 72 chars, body says why, never commit `.godot/`, build output or secrets, and push only when asked.
+Follow [docs/COMMITTING.md](docs/COMMITTING.md). In short: one logical change per commit, Conventional Commits subject (`feat(play): ...`) ≤ 72 chars, body says why, never commit `.godot/`, build output or secrets, and push only when asked.
