@@ -22,13 +22,14 @@ Windows firewall when it asks (UDP 47630 to 47640, and the port of the picture).
 
 **Over the internet.** Press "Open" at "Room for friends" on the "Together" page. There are three ways in:
 
-- **Room code.** Eight digits. The others press "Join" and type them.
+- **Room code.** Eight digits. The others press "Enter…" at "Join with a code" and type them, or copy the text you sent and press "Paste".
 - **Open to all.** The room shows in the list behind "Browse…" at "Open rooms", with your name and the names of your cabinets.
   Strangers can come in and hear you. You can mute players, and as the host send them out.
 - **Invitation.** A text for one friend, who sends a reply back. It works without any server of XRCade.
 
 The PCs talk to each other directly. For that they learn each other's internet address, so only join people you trust with it.
-XRCade's room service (`server/rooms`) introduces them and forgets the room minutes after it closes. Voice, pictures and games never go through it.
+XRCade's room service introduces them and forgets the room minutes after it closes. Voice, pictures and games never go through it.
+You can [run your own](../server/rooms/README.md), free on Cloudflare or on a server of yours, and enter its address at "Room service" on the "Together" page.
 Public STUN servers tell each PC its address. No port has to be opened. Some routers, mostly in companies and mobile networks,
 change the port for every connection. Two players who both sit behind one of those cannot meet, because XRCade has no server that passes everything on.
 

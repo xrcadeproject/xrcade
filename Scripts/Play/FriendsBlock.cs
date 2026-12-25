@@ -57,7 +57,7 @@ public sealed partial class FriendsBlock : MarginContainer
         {
             AddRow("Room for friends", "Open", _room.OpenForFriends);
             AddRow("Join with a code", "Enter\u2026", () => Panel()?.ShowNumberPad("Room code", InternetRooms.CodeLength, "Join", _room.JoinCode));
-            AddRow("Join with an invitation", "Paste", () => _room.JoinInvitation(DisplayServer.ClipboardGet()));
+            AddRow("Join with a copied code or invitation", "Paste", () => JoinShared(DisplayServer.ClipboardGet()));
             AddRow("Open rooms", "Browse\u2026", Browse);
             AddPlayers();
             return;
@@ -70,7 +70,7 @@ public sealed partial class FriendsBlock : MarginContainer
             else if (net.Code.Length == 0)
                 AddRow("Getting a room code\u2026", null, null);
             else
-                AddRow($"Room code {InternetRooms.Pretty(net.Code)}", "Copy", () => Copy(net.Code, "Room code copied"));
+                AddRow($"Room code {InternetRooms.Pretty(net.Code)}", "Copy", () => Copy(_room.SharedCode, "Room code copied"));
             if (net.Code.Length > 0)
                 AddRow(_room.IsForEveryone ? "Everyone can join" : "Only for friends", _room.IsForEveryone ? "Hide" : "Open to all\u2026", ToggleEveryone);
             AddRow("Invitation for one friend", "Copy", () => net.Invite(text => Copy(text, "Invitation copied, send it to one friend")));
@@ -124,6 +124,17 @@ public sealed partial class FriendsBlock : MarginContainer
 
     private void AskJoin(OpenRoom room) => Panel()?.Ask($"Join the room of {room.Name}?",
         "You may not know the players there. They can find out your IP address.", "Join", false, () => _room.JoinCode(room.Code));
+
+    private void JoinShared(string text)
+    {
+        if (!RoomAddress.ReadShared(text, out string code, out string address))
+            _room.JoinInvitation(text);
+        else if (address == null || address == PlayRoom.RoomService)
+            _room.JoinCode(code);
+        else
+            Panel()?.Ask($"Join through {RoomAddress.Short(address)}?", "Your friend uses this room service. Whoever runs it can find out your IP address.",
+                "Join", false, () => _room.JoinCodeAt(code, address));
+    }
 
     private void Copy(string text, string done)
     {

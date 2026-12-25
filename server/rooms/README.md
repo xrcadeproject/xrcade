@@ -1,17 +1,61 @@
 # Room service
 
-Introduces two XRCades that share a room code. Everything after that goes directly from PC to PC, encrypted.
+Introduces XRCades that share a room code. Everything after that goes directly from PC to PC, encrypted: pictures,
+voices and games never pass through here.
 
-- `worker.js`: one ES module for a Cloudflare Worker with a SQLite database behind `env.DB` (`query(sql, params)` returns rows, `batch(list)` runs several).
-- `public/`: the page people see when they open the address.
-- A host opens a room and gets a code of eight digits. It then asks every two to five seconds for guests. A guest leaves its connection offer, the host answers it, and the guest fetches the answer.
-- It stores offers and answers (they hold the addresses of the PCs) and uses them for a minute, and the hash of a sender's address for ten, to stop somebody who tries codes. Both are deleted the next time a room is opened. No names.
+XRCade comes with a room service, so nobody needs their own. Run one when you want to depend on nobody else, or want a list
+of open rooms only for your group.
 
-Run it on your own PC, and test it (Node 24 or newer):
+## Set up your own
 
-```powershell
-node server/rooms/test/local.mjs 47680
-node --test server/rooms/test/rooms.test.mjs
+| Way | You need | Guide |
+|---|---|---|
+| Cloudflare | A free Cloudflare account. No server, no domain | [cloudflare.md](cloudflare.md) |
+| Your own server | A server or PC that is always on, and a domain | [self-hosting.md](self-hosting.md) |
+| Only at home or in a VPN | A PC with Node.js | [self-hosting.md](self-hosting.md#without-a-domain) |
+
+## Use it in XRCade
+
+1. Open the settings, page "Together", and enter the address at **Room service**, for example `rooms.example.com`.
+   The line at the top of the page says whether it works.
+2. Open a room as always and press "Copy" beside the room code. The copied text names your service:
+   `1234 5678 https://rooms.example.com`
+3. Send it to your friends. They copy it and press "Paste" at "Join with a copied code or invitation". They do not have to change a setting.
+
+Friends who type the eight digits, or want to see your list of open rooms, have to enter the same address at "Room service".
+An empty field means the service that comes with XRCade.
+
+## What it knows
+
+- It stores connection offers and answers, which contain the internet addresses of the PCs, and uses them for a minute.
+- It keeps the hash of a sender's address for ten minutes, to stop somebody who tries codes.
+- Name, number of players and cabinets of a room are only stored while the host shows the room to everyone.
+- All of this is deleted when the next room is opened.
+- Everybody who knows the address of your service can use it. It has no accounts.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `src/service.js` | The service itself. Knows neither Cloudflare nor Node.js |
+| `src/cloudflare.js`, `wrangler.jsonc` | Runs it on Cloudflare |
+| `src/node.js` | Runs it with Node.js |
+| `self-hosted/` | Docker, Caddy and systemd files for an own server |
+| `public/` | The page people see at the address |
+| `test/` | Tests, and the service for tests of XRCade on one PC |
+
+This folder needs nothing from outside of it. Cloudflare's button copies only this folder.
+
+## How it works
+
+A host opens a room and gets a code of eight digits. It then asks every two to five seconds for guests. A guest leaves its
+connection offer, the host answers it, and the guest fetches the answer. All requests are `POST /api/<action>` with JSON:
+`open`, `wait`, `ask`, `answer`, `result`, `list`, `close`.
+
+Tests, for both ways to run it:
+
 ```
-
-XRCade uses another service when `play.room_server` in its settings file names one.
+npm test
+npx wrangler dev --port 47700
+ROOMS_URL=http://127.0.0.1:47700 npm test
+```

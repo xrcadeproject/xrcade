@@ -82,8 +82,16 @@ public partial class PlayRoom : Node, ISettingsPage
         Path = "play.local", Label = "Play together on this network", Default = true,
         Hint = "Joins other XRCades on the same network by itself.",
     };
-    /// <summary>Introduces PCs that share a room code, see server/rooms. "play.room_server" in the settings file names another one.</summary>
-    private const string RoomServer = "https://xrcade-rooms.x12.uk";
+    /// <summary>Introduces PCs that share a room code. Players can run their own, see server/rooms.</summary>
+    private const string UsualService = "https://xrcade-rooms.x12.uk";
+    public static readonly TextSetting ServiceAddress = new()
+    {
+        Path = "play.room_server", Label = "Room service", Placeholder = RoomAddress.Short(UsualService), MaxLength = 200,
+        Problem = text => text.Length > 0 && RoomAddress.Read(text, out string problem) == null ? problem : "",
+        Hint = "The website that makes room codes and keeps the list of open rooms. Leave it empty, or enter the address of your own.",
+    };
+    /// <summary>The room service for the next room.</summary>
+    public static string RoomService => RoomAddress.Read(ServiceAddress.Value, out _) ?? UsualService;
 
     public static readonly TextSetting PlayerName = new()
     {
@@ -185,7 +193,7 @@ public partial class PlayRoom : Node, ISettingsPage
         // Before everything that reads what arrived.
         ProcessPriority = -200;
         _writer = new BinaryWriter(_buffer);
-        Internet = new InternetRooms(Config.GetString("play.room_server", RoomServer), Protocol, () => MyName);
+        Internet = new InternetRooms(() => RoomService, Protocol, () => MyName);
         Internet.Changed += OnFriends;
         AddToGroup(ISettingsPage.Group);
         Config.Changed += OnConfigChanged;
@@ -211,6 +219,8 @@ public partial class PlayRoom : Node, ISettingsPage
     {
         if (path is "play" || path == LocalOn.Path)
             Restart();
+        else if (path == ServiceAddress.Path)
+            CheckService();
         else if (path == PlayerName.Path)
             SayHello(0);
         else if (path.StartsWith(AvatarLook.Section, StringComparison.Ordinal))
@@ -386,11 +396,29 @@ public partial class PlayRoom : Node, ISettingsPage
         _peer.DisconnectPeer(player.Id);
     }
 
+    /// <summary>Tells whether a newly entered room service works.</summary>
+    private async void CheckService()
+    {
+        string address = RoomService, name = RoomAddress.Short(address);
+        bool works = await Internet.FindRooms() != null;
+        if (!IsInstanceValid(this) || address != RoomService)
+            return;
+        _notice = works ? $"The room service {name} works" : $"No room service answers at {name}";
+        Log(_notice, !works);
+        ShowStatus();
+    }
+
+    /// <summary>What a friend needs to join the own room. It names the room service when that is not the usual one.</summary>
+    public string SharedCode => RoomAddress.Share(Internet.Code, Internet.Address == UsualService ? null : Internet.Address);
+
     /// <summary>Joins the room with this code of eight digits.</summary>
-    public void JoinCode(string code)
+    public void JoinCode(string code) => JoinCodeAt(code, null);
+
+    /// <summary>Joins a room of another room service than the player's own choice.</summary>
+    public void JoinCodeAt(string code, string address)
     {
         Close();
-        JoinOverInternet(Internet.JoinCode(code), $"room {InternetRooms.Pretty(code)}", InternetRooms.CodeSeconds);
+        JoinOverInternet(Internet.JoinCode(code, address), $"room {InternetRooms.Pretty(code)}", InternetRooms.CodeSeconds);
     }
 
     /// <summary>Joins with the text a friend sent. False when it is none.</summary>
@@ -645,7 +673,7 @@ public partial class PlayRoom : Node, ISettingsPage
     public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
         {
             new TabBreak("Players"), new CustomSetting { Build = BuildStatus },
-            new CustomSetting { Build = () => new FriendsBlock(this) }, MicrophoneOn, VoiceVolume, PlayerName, LocalOn,
+            new CustomSetting { Build = () => new FriendsBlock(this) }, MicrophoneOn, VoiceVolume, PlayerName, LocalOn, ServiceAddress,
         }
         .Concat(_moreSettings.SelectMany(rows => rows()))
         .Concat(new SettingDef[]

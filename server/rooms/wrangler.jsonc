@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xrcade-rooms",
+  "main": "src/cloudflare.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
+  "exports": { "Rooms": { "type": "durable-object", "storage": "sqlite" } }
+  // Your own domain, when it is on Cloudflare:
+  // , "routes": [{ "pattern": "rooms.example.com", "custom_domain": true }]
+}

@@ -19,6 +19,9 @@ func _run() -> void:
 	for file: String in DirAccess.get_files_at("res://docs"):
 		if file.ends_with(".md"):
 			files.append("res://docs/" + file)
+	# Godot does not see this folder, the players do.
+	for file in ["README", "cloudflare", "self-hosting"]:
+		files.append("res://server/rooms/%s.md" % file)
 	for file: String in files:
 		_check_links(file)
 		_check_examples(file)

@@ -23,7 +23,8 @@ public sealed class InternetRooms : IDisposable
     public const double CodeSeconds = 45, ReplySeconds = 20 * 60;
     private const int MostGuests = 7, MostInvitations = 7;
 
-    private readonly string _address;
+    private readonly Func<string> _address;
+    private readonly Dictionary<string, RoomService> _services = new();
     private readonly int _version;
     private readonly Func<string> _name;
     private readonly ConcurrentQueue<Action> _results = new();
@@ -32,7 +33,8 @@ public sealed class InternetRooms : IDisposable
     private WebRoute _route;
     private CancellationTokenSource _end = new();
 
-    public InternetRooms(string address, int version, Func<string> name)
+    /// <param name="address">The room service of the player, asked whenever a room is opened, joined or looked for.</param>
+    public InternetRooms(Func<string> address, int version, Func<string> name)
     {
         _address = address;
         _version = version;
@@ -41,6 +43,8 @@ public sealed class InternetRooms : IDisposable
 
     /// <summary>Something below is different now.</summary>
     public event Action Changed;
+    /// <summary>The service of the room the player is in or opens. A changed setting only counts for the next one.</summary>
+    public string Address { get; private set; } = "";
     /// <summary>The code of the own room, "" while there is none.</summary>
     public string Code { get; private set; } = "";
     /// <summary>How the own room shows in the list of open rooms, null when strangers must not find it.</summary>
@@ -70,7 +74,7 @@ public sealed class InternetRooms : IDisposable
 
     public IRoute Open()
     {
-        var route = Begin(true);
+        var route = Begin(true, _address());
         _ = KeepRoom(route, _end.Token);
         return route;
     }
@@ -120,6 +124,7 @@ public sealed class InternetRooms : IDisposable
 
     private async Task KeepRoom(WebRoute route, CancellationToken end)
     {
+        var service = _service;
         string code = null, key = null;
         int missed = 0;
         var quiet = DateTime.UtcNow;
@@ -129,12 +134,12 @@ public sealed class InternetRooms : IDisposable
             {
                 if (code == null)
                 {
-                    var room = await _service.Call("open", new JsonObject { ["version"] = _version }, end);
+                    var room = await service.Call("open", new JsonObject { ["version"] = _version }, end);
                     (code, key) = ((string)room["code"], (string)room["key"]);
                     _key = key;
                     Do(end, () => { Code = code; Problem = ""; });
                 }
-                var asks = (await _service.Call("wait", new JsonObject { ["code"] = code, ["key"] = key, ["listed"] = Describe(_listing) }, end))["asks"] as JsonArray;
+                var asks = (await service.Call("wait", new JsonObject { ["code"] = code, ["key"] = key, ["listed"] = Describe(_listing) }, end))["asks"] as JsonArray;
                 if (missed > 0)
                     Do(end, () => Problem = "");
                 missed = 0;
@@ -179,12 +184,13 @@ public sealed class InternetRooms : IDisposable
     /// <summary>Rooms that everybody may join. Null when the service cannot be reached.</summary>
     public async Task<IReadOnlyList<OpenRoom>> FindRooms()
     {
-        _service ??= new RoomService(_address);
         try
         {
-            var rooms = (await _service.Call("list", new JsonObject { ["version"] = _version }, CancellationToken.None))["rooms"] as JsonArray;
+            var rooms = (await ServiceAt(_address()).Call("list", new JsonObject { ["version"] = _version }, CancellationToken.None))["rooms"] as JsonArray;
+            if (rooms == null)
+                return null;
             string mine = Code;
-            return (rooms ?? new JsonArray()).Select(r => new OpenRoom((string)r["code"], (string)r["name"], (int)r["players"],
+            return rooms.Select(r => new OpenRoom((string)r["code"], (string)r["name"], (int)r["players"],
                 (r["cabinets"] as JsonArray ?? new JsonArray()).Select(c => (string)c).ToArray())).Where(r => r.Code != mine).ToArray();
         }
         catch (Exception e) when (e is RoomServiceException or InvalidOperationException or FormatException or NullReferenceException)
@@ -209,9 +215,10 @@ public sealed class InternetRooms : IDisposable
 
     // ---- the one who joins ------------------------------------------------------
 
-    public IRoute JoinCode(string code)
+    /// <param name="address">The room service that knows the code, null for the player's own choice.</param>
+    public IRoute JoinCode(string code, string address = null)
     {
-        var route = Begin(false);
+        var route = Begin(false, address ?? _address());
         var link = route.Add(() => WebLink.Offer());
         _ = Ask(route, link, code, _end.Token);
         return route;
@@ -219,15 +226,16 @@ public sealed class InternetRooms : IDisposable
 
     private async Task Ask(WebRoute route, WebLink link, string code, CancellationToken end)
     {
-        string problem;
+        var service = _service;
+        string problem, address = Address;
         try
         {
             string offer = await link.Text ?? throw new InvalidOperationException();
-            var ask = await _service.Call("ask", new JsonObject { ["code"] = code, ["version"] = _version, ["offer"] = offer }, end);
+            var ask = await service.Call("ask", new JsonObject { ["code"] = code, ["version"] = _version, ["offer"] = offer }, end);
             for (var until = DateTime.UtcNow.AddSeconds(CodeSeconds); DateTime.UtcNow < until;)
             {
                 await Task.Delay(1000, end);
-                var result = await _service.Call("result", new JsonObject { ["id"] = (string)ask["id"] }, end);
+                var result = await service.Call("result", new JsonObject { ["id"] = (string)ask["id"] }, end);
                 if (result["answer"] is not { } answer)
                     continue;
                 string text = (string)answer;
@@ -249,7 +257,7 @@ public sealed class InternetRooms : IDisposable
         {
             problem = e.Status switch
             {
-                404 => $"There is no room {Pretty(code)}",
+                404 => $"There is no room {Pretty(code)} at {RoomAddress.Short(address)}",
                 409 => "The room has a different version of XRCade",
                 429 => "Too many attempts, try again in ten minutes",
                 _ => "The service for room codes cannot be reached",
@@ -271,7 +279,7 @@ public sealed class InternetRooms : IDisposable
     {
         var invitation = Invitation.Read(text);
         host = invitation?.Name ?? "";
-        Problem = invitation == null ? "No invitation on the clipboard"
+        Problem = invitation == null ? "No code or invitation on the clipboard"
             : invitation.Kind != InvitationKind.Invitation ? "This is a reply, not an invitation"
             : invitation.Version != _version ? $"{host} has a different version of XRCade" : "";
         if (Problem.Length > 0)
@@ -279,7 +287,7 @@ public sealed class InternetRooms : IDisposable
             Changed?.Invoke();
             return null;
         }
-        var route = Begin(false);
+        var route = Begin(false, _address());
         var link = route.Add(() => WebLink.Answer(invitation.Description, patient: true));
         Then(link.Text, answer =>
         {
@@ -305,11 +313,15 @@ public sealed class InternetRooms : IDisposable
 
     // ---- both -------------------------------------------------------------------
 
-    private WebRoute Begin(bool host)
+    private RoomService ServiceAt(string address) =>
+        _services.TryGetValue(address, out var service) ? service : _services[address] = new RoomService(address);
+
+    private WebRoute Begin(bool host, string address)
     {
         _route?.Close();
         Problem = "";
-        _service ??= new RoomService(_address);
+        Address = address;
+        _service = ServiceAt(address);
         _end = new CancellationTokenSource();
         WebRoute made = null;
         return _route = made = new WebRoute(host, () => End(made));
@@ -367,6 +379,7 @@ public sealed class InternetRooms : IDisposable
     {
         _route?.Close();
         WebLink.WaitForAll();
-        _service?.Dispose();
+        foreach (var service in _services.Values)
+            service.Dispose();
     }
 }

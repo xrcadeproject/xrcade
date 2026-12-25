@@ -1,8 +1,12 @@
 // Introduces two XRCades to each other. A host opens a room and gets a code. A guest who knows the code
 // leaves an offer, the host answers it. After that both PCs talk directly and this service is out.
 // Nothing is kept longer than a few minutes. A host can also show the room in a list that everybody can read.
+//
+// This file runs anywhere. cloudflare.js and node.js give it a store, which is SQLite behind two functions:
+//   query(sql, params) returns the rows, batch([[sql, params], ...]) runs several statements in one transaction.
 
 const ROOM_MS = 60_000; // A host that has not asked for this long is gone.
+const SEEN_MS = 15_000; // How exactly "seen" is kept. Free plans count every write.
 const ASK_MS = 60_000;
 const TRY_MS = 600_000;
 const MOST_TRIES = 30; // Wrong codes from one address in TRY_MS.
@@ -12,7 +16,7 @@ const LONGEST = 8_000;
 const MOST_LISTED = 100;
 const MOST_CABINETS = 8;
 
-let ready;
+const ready = new WeakMap();
 
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const refuse = (error, status) => reply({ error }, status);
@@ -76,13 +80,13 @@ const actions = {
 
   // The host asks for guests who wait. "listed" says how the room shows in the list, null takes it out.
   async wait(db, body, now) {
-    const [room] = await db.query("UPDATE rooms SET seen = ? WHERE code = ? AND secret = ? AND seen >= ? RETURNING code",
-      [now, body.code, await hash(body.key), now - ROOM_MS]);
+    const [room] = await db.query("SELECT seen FROM rooms WHERE code = ? AND secret = ? AND seen >= ?", [body.code, await hash(body.key), now - ROOM_MS]);
     if (!room) return refuse("no such room", 404);
+    if (now - room.seen > SEEN_MS) await db.query("UPDATE rooms SET seen = ? WHERE code = ?", [now, body.code]);
     if (body.listed && typeof body.listed === "object") {
       const { name, players, cabinets } = body.listed;
       const shown = Array.isArray(cabinets) ? cabinets.slice(0, MOST_CABINETS).map((c) => line(c, 40)).filter(Boolean) : [];
-      await db.query("INSERT INTO listed (code, name, players, cabinets) VALUES (?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET name = excluded.name, players = excluded.players, cabinets = excluded.cabinets",
+      await db.query("INSERT INTO listed (code, name, players, cabinets) VALUES (?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET name = excluded.name, players = excluded.players, cabinets = excluded.cabinets WHERE name <> excluded.name OR players <> excluded.players OR cabinets <> excluded.cabinets",
         [body.code, line(name, 24) || "Player", Number.isInteger(players) ? Math.min(Math.max(players, 1), 8) : 1, JSON.stringify(shown)]);
     } else if (body.listed === null) {
       await db.query("DELETE FROM listed WHERE code = ?", [body.code]);
@@ -132,32 +136,32 @@ const actions = {
   },
 };
 
-export default {
-  async fetch(request, env) {
-    const action = new URL(request.url).pathname.match(/^\/api\/([a-z]+)$/)?.[1];
-    if (!action || !Object.hasOwn(actions, action)) return refuse("not found", 404);
-    if (request.method !== "POST") return refuse("POST only", 405);
-    const text = await request.text();
-    if (text.length > LONGEST + 1_000) return refuse("too long", 413);
-    let body;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return refuse("bad request", 400);
-    }
-    if (typeof body !== "object" || body === null) return refuse("bad request", 400);
-    // Codes and keys go into the database as text, whatever was sent.
-    body.code = String(body.code ?? "");
-    body.key = String(body.key ?? "");
-    try {
-      await (ready ??= prepare(env.DB));
-    } catch (error) {
-      ready = undefined;
-      throw error;
-    }
-    const now = Date.now();
-    // Addresses are only compared, so a hash that changes every day is enough.
-    const who = await hash(`${Math.floor(now / 86_400_000)} ${request.headers.get("CF-Connecting-IP") ?? ""}`);
-    return actions[action](env.DB, body, now, who);
-  },
-};
+/** Answers a request to /api/. "address" is that of the sender, as far as it can be trusted. */
+export async function handle(request, store, address) {
+  const action = new URL(request.url).pathname.match(/^\/api\/([a-z]+)$/)?.[1];
+  if (!action || !Object.hasOwn(actions, action)) return refuse("not found", 404);
+  if (request.method !== "POST") return refuse("POST only", 405);
+  const text = await request.text();
+  if (text.length > LONGEST + 1_000) return refuse("too long", 413);
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return refuse("bad request", 400);
+  }
+  if (typeof body !== "object" || body === null) return refuse("bad request", 400);
+  // Codes and keys go into the database as text, whatever was sent.
+  body.code = String(body.code ?? "");
+  body.key = String(body.key ?? "");
+  if (!ready.has(store)) ready.set(store, prepare(store));
+  try {
+    await ready.get(store);
+  } catch (error) {
+    ready.delete(store);
+    throw error;
+  }
+  const now = Date.now();
+  // Addresses are only compared, so a hash that changes every day is enough.
+  const who = await hash(`${Math.floor(now / 86_400_000)} ${address}`);
+  return actions[action](store, body, now, who);
+}

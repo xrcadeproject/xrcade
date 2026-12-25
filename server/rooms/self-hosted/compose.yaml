@@ -1,0 +1,27 @@
+# The room service and Caddy, which gets the certificate for your domain by itself.
+#   DOMAIN=rooms.example.com docker compose up -d --build
+services:
+  rooms:
+    build:
+      context: ..
+      dockerfile: self-hosted/Dockerfile
+    environment:
+      TRUST_PROXY: "1"
+    read_only: true
+    init: true
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the address of your room service}
+      ROOMS: rooms:8080
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [rooms]
+    restart: unless-stopped
+
+volumes:
+  caddy:

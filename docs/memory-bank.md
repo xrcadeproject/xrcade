@@ -79,6 +79,8 @@ Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/g
 | The card file is only overwritten when it is empty or holds a card number, and the old number becomes a card | A wrong path must not destroy a file, and the player's old card must not get lost | Writing blindly |
 | Avatars are VRM, read at runtime by the vendored godot-vrm | Players already have such files, and one file holds body, face and licence. The add-on is unchanged so that it can be updated: `AvatarFile.ForEngine` fills in what it expects | An own format, converting before use |
 | XRCade is GPL-3.0 | The WACVR model comes from a GPL-3.0 project of the owner | Apache-2.0 |
+| Everybody can run the room service: `server/rooms` stands alone, the core knows neither Cloudflare nor Node.js, and a copied code names the service | Nobody should depend on one person's website, and friends should not have to change a setting | One fixed address |
+| On Cloudflare the rooms are in one Durable Object | It is made by the deploy itself and is free. A D1 database would need its id in the settings file | D1, KV |
 | Rooms over the internet use WebRTC data channels and an own small service that only introduces | The game cannot be on Steam. No account, no port to open, nothing to pay for traffic | Steam, a relay for everything |
 | The official list is a file in this repository | A pull request is the check, and the files stay with their makers | An own server |
 | A tracker's place on the body is measured once, against the avatar standing upright | Straps sit differently every time | Fixed offsets |

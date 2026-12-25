@@ -1,0 +1,19 @@
+# systemd unit. The files of server/rooms lie in /opt/xrcade-rooms.
+[Unit]
+Description=XRCade rooms
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/xrcade-rooms
+ExecStart=/usr/bin/env node --no-warnings src/node.js
+# Only for the reverse proxy on this server.
+Environment=HOST=127.0.0.1 PORT=8080 TRUST_PROXY=1
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

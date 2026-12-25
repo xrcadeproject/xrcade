@@ -9,7 +9,10 @@
 body { margin: 0; padding: 32px 24px; font: 17px/1.5 system-ui, sans-serif; }
 main { max-width: 34rem; }
 h1 { font-size: 1.4rem; margin: 0 0 8px; }
+code { overflow-wrap: anywhere; }
 </style>
 </head>
-<body><main><h1>XRCade rooms</h1><p>Friends meet here with a room code from XRCade.</p></main></body>
+<body><main><h1>XRCade rooms</h1><p>Friends meet here with a room code from XRCade.</p>
+<p>Address of this room service: <code id="address"></code></p></main>
+<script>document.getElementById("address").textContent = location.origin;</script></body>
 </html>

@@ -30,7 +30,7 @@ static class InternetTests
         public long Bytes;
         public byte[] Last = Array.Empty<byte>();
 
-        public Side(string service, string name, int version = Version) => Rooms = new InternetRooms(service, version, () => name);
+        public Side(string service, string name, int version = Version) => Rooms = new InternetRooms(() => service, version, () => name);
 
         public void Update()
         {
@@ -83,7 +83,7 @@ static class InternetTests
                 check(ok, what);
         }
         // They wait most of the time, so all at once.
-        Task.WaitAll(new Action[] { () => Texts(Checked), () => WithService(Checked), () => WithInvitation(Checked), () => Quiet(Checked), () => Speed(Checked) }
+        Task.WaitAll(new Action[] { () => Texts(Checked), () => Addresses(Checked), () => WithService(Checked), () => WithInvitation(Checked), () => Quiet(Checked), () => Speed(Checked) }
             .Select(part => Task.Factory.StartNew(part, TaskCreationOptions.LongRunning)).ToArray());
         WebLink.WaitForAll();
     }
@@ -123,6 +123,28 @@ static class InternetTests
             Invitation.Read(new string(letters));
         }
         check(Invitation.Read(new Invitation(InvitationKind.Reply, 2, Guid.Empty, "a", new string('a', 1_000_000)).ToText()) == null, "a small text that unpacks into a huge one is refused");
+    }
+
+    private static void Addresses(Action<bool, string> check)
+    {
+        foreach (var (typed, address) in new[]
+        {
+            ("rooms.example.com", "https://rooms.example.com"), (" https://Rooms.example.com/ ", "https://rooms.example.com"), ("https://example.com:8443/xrcade/", "https://example.com:8443/xrcade"),
+            ("http://192.168.1.20:8080", "http://192.168.1.20:8080"), ("http://100.101.1.2:8080", "http://100.101.1.2:8080"), ("http://nas.local:8080", "http://nas.local:8080"),
+            ("http://localhost:8080", "http://localhost:8080"), ("http://[fd00::1]:8080", "http://[fd00::1]:8080"),
+            ("http://rooms.example.com", null), ("http://203.0.113.5:8080", null), ("http://192.168.example.com", null), ("http://172.32.0.1", null), ("ftp://example.com", null),
+            ("https://me@example.com", null), ("https://example.com/?a=b", null), ("https://", null), ("", null), ("two words", null), (new string('x', 300), null),
+        })
+            check(RoomAddress.Read(typed, out string problem) == address && problem.Length > 0 == (address == null), $"room service \"{typed[..Math.Min(30, typed.Length)]}\": {address ?? problem}");
+        check(RoomAddress.Share("12345678", null) == "1234 5678" && RoomAddress.Share("12345678", "https://rooms.example.com") == "1234 5678 https://rooms.example.com", "a code to pass on names its service");
+        foreach (var (text, code, address) in new[]
+        {
+            ("1234 5678", "12345678", null), ("12345678", "12345678", null), ("Come and play: 1234 5678 https://rooms.example.com\r\nBob", "12345678", "https://rooms.example.com"),
+            ("1234 5678 http://192.168.1.20:8080", "12345678", "http://192.168.1.20:8080"),
+        })
+            check(RoomAddress.ReadShared(text, out string found, out string where) && found == code && where == address, $"a copied code: {text.Trim()}");
+        foreach (string text in new[] { null, "", "1234", "123456789", "1234 5678 http://rooms.example.com", "https://example.com/12345678", new Invitation(InvitationKind.Invitation, 2, Guid.NewGuid(), "a", "b").ToText() })
+            check(!RoomAddress.ReadShared(text, out _, out _), $"no code: {text?[..Math.Min(40, text.Length)]}");
     }
 
     private static void WithCode(string address, Action<bool, string> check)

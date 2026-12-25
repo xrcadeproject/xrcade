@@ -1,13 +1,15 @@
 // node --test server/rooms/test/rooms.test.mjs
+// With ROOMS_URL=<address> it tests a service that already runs, for example that of "npx wrangler dev".
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { start } from "./local.mjs";
+import { start } from "../src/node.js";
 
-const { server, sqlite, url } = await start();
-after(() => server.close());
+const own = process.env.ROOMS_URL ? null : await start({ host: "127.0.0.1", trustProxy: true });
+const url = process.env.ROOMS_URL ?? `http://127.0.0.1:${own.port}`;
+after(() => own?.server.close());
 
 const call = async (action, body, address = "192.0.2.1") => {
-  const answer = await fetch(`${url}/api/${action}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "x-test-address": address } });
+  const answer = await fetch(`${url}/api/${action}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "X-Forwarded-For": `203.0.113.7, ${address}` } });
   return { status: answer.status, ...(await answer.json()) };
 };
 
@@ -49,21 +51,21 @@ test("another version is refused", async () => {
   assert.equal((await call("ask", { code: room.code, version: 3, offer: "offer" })).status, 409);
 });
 
-test("guessing codes ends, for this address only", async () => {
+test("guessing codes ends, for this address only", { skip: !own && "needs several addresses" }, async () => {
   for (let i = 0; i < 30; i++) assert.equal((await call("ask", { code: "x", version: 2, offer: "o" }, "192.0.2.9")).status, 404);
   const room = await call("open", { version: 2 });
   assert.equal((await call("ask", { code: room.code, version: 2, offer: "o" }, "192.0.2.9")).status, 429);
   assert.equal((await call("ask", { code: room.code, version: 2, offer: "o" })).status, 200);
 });
 
-test("old rooms and offers are gone", async () => {
+test("old rooms and offers are gone", { skip: !own && "needs the database" }, async () => {
   const room = await call("open", { version: 2 });
   const ask = await call("ask", { code: room.code, version: 2, offer: "offer" });
-  sqlite.exec("UPDATE rooms SET seen = seen - 61000; UPDATE asks SET at = at - 61000");
+  own.database.exec("UPDATE rooms SET seen = seen - 61000; UPDATE asks SET at = at - 61000");
   assert.equal((await call("wait", room)).status, 404);
   assert.equal((await call("result", { id: ask.id })).status, 404);
   await call("open", { version: 2 });
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM asks").get().n, 0);
+  assert.equal(own.database.prepare("SELECT COUNT(*) AS n FROM asks").get().n, 0);
 });
 
 test("a room shows in the list only while its host wants it", async () => {
@@ -93,4 +95,11 @@ test("nonsense is refused", async () => {
   assert.equal((await call("open", "x".repeat(20_000))).status, 413);
   assert.equal((await call("constructor", {})).status, 404);
   assert.equal((await fetch(`${url}/api/open`)).status, 405);
+});
+
+test("the page says that the service runs", async () => {
+  const page = await fetch(url);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /XRCade rooms/);
+  assert.equal((await fetch(`${url}/src/service.js`)).status, 404);
 });
