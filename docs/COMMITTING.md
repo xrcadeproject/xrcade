@@ -31,6 +31,7 @@ tested. Leave it out only for trivial changes.>
 ```
 
 Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`. The area is optional: `play`, `packages`, `cards`, `avatars`, `ui`, `native`, `rooms`. A `!` before the colon marks a change that breaks cabinets, rooms or settings.
+The type also decides the next version number, see [VERSIONING.md](VERSIONING.md).
 
 - `feat(packages): install cabinets from a GitHub link`
 - `fix(serial): keep running when the LED board port is missing`
@@ -42,10 +43,16 @@ No real game, maker, loader or executable names in messages or branch names (see
 ## Branches and pull requests
 
 - Work on a branch: `feat/<topic>`, `fix/<topic>`, `chore/<topic>`, `docs/<topic>`. `main` only receives merged pull requests.
+  Everything on `main` that passes the tests is published as a preview, so it has to work.
 - Keep branches short-lived; rebase on `main` before opening a pull request.
 - The pull request description says what changed, why, how it was tested, and anything left for later.
 - The checklist and the form of the description are in [ai-agents.md](ai-agents.md#commit-and-pull-request).
 - Push only when the change is ready to share; never force-push `main`.
+
+## Changelog and version
+
+- What players or cabinet makers notice gets a line below **Unreleased** in `CHANGELOG.md`, in the same commit. Write what they see, not how it was done.
+- Leave the version number alone. The release workflow raises it with a commit `chore: release <version>`.
 
 ## Versioned dependencies
 

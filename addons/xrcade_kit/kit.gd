@@ -8,7 +8,8 @@ const TYPES: Array[String] = ["cabinet", "room"]
 const TEXT_FILES: Array[String] = ["json", "tscn", "gd", "md"]
 ## What makes the folder a repository of its own. Named without a dot here, or git would obey them in XRCade.
 const REPOSITORY := {
-	"README.md": "README.md", "gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes",
+	"README.md": "README.md", "CONTRIBUTING.md": "CONTRIBUTING.md", "CHANGELOG.md": "CHANGELOG.md",
+	"gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes",
 	"release.yml": ".github/workflows/release.yml",
 }
 

@@ -31,7 +31,7 @@ The native libraries are in the repository as finished files. To change one you 
 3. Read [docs/ai-agents.md](docs/ai-agents.md): where things are, rules, tests. It is for people as well.
 4. Run `./tools/test.ps1 -Godot $godot`. The same tests run for your pull request.
 5. Commit as [docs/COMMITTING.md](docs/COMMITTING.md) says, for example `fix(cards): keep the card when the game restarts`.
-6. Add a line to `CHANGELOG.md` under **Unreleased** if players or cabinet makers notice the change.
+6. Add a line to `CHANGELOG.md` under **Unreleased** if players or cabinet makers notice the change. Leave the version number alone, [docs/VERSIONING.md](docs/VERSIONING.md) says when it goes up.
 
 Two rules that surprise people: no names of games, makers or loaders anywhere in the repository, and no game files.
 

@@ -90,4 +90,4 @@ The tests that run in Godot (`tests/*.Api`) and their command lines are in [docs
 
 ## Git
 
-Follow [docs/COMMITTING.md](docs/COMMITTING.md). In short: one logical change per commit, Conventional Commits subject (`feat(play): ...`) ≤ 72 chars, body says why, never commit `.godot/`, build output or secrets, and push only when asked.
+Follow [docs/COMMITTING.md](docs/COMMITTING.md). In short: one logical change per commit, Conventional Commits subject (`feat(play): ...`) ≤ 72 chars, body says why, never commit `.godot/`, build output or secrets, and push only when asked. Version numbers: [docs/VERSIONING.md](docs/VERSIONING.md), the release workflow raises them.

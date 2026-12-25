@@ -39,4 +39,4 @@ A cabinet that needs a new `XRCade.ApiVersion` comes after the XRCade version th
 
 ## Numbers
 
-[Semantic Versioning](https://semver.org): the last number for fixes, the middle one for new things, the first one when something players or cabinet makers rely on stops working. Before 1.0.0 the middle number may do that too. `XRCade.ApiVersion` counts on its own, by one, whenever the API gets something new.
+Which number a release gets is in [VERSIONING.md](VERSIONING.md).
