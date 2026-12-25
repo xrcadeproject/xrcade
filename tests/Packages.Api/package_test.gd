@@ -335,7 +335,7 @@ func _find(text: String, type := "", exact := false) -> Control:
 
 
 func _card(title: String) -> BaseButton:
-	var label := _find(title, "Label", true) if title.begins_with("Sample") or title.begins_with("Second") else _find(title, "Label")
+	var label := _find(title, "Label", true)
 	var node: Node = label
 	while node != null and not (node is Button):
 		node = node.get_parent()
