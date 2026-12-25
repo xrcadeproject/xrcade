@@ -13,7 +13,7 @@
     <Compile Include="tests/Play.Api/*.cs" Condition="'$(Configuration)' != 'ExportRelease'" />
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <!-- Voice codec, in C#. -->
-    <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="Concentus" Version="2.2.3" />
     <PackageReference Include="YellowDogMan.RRNoise.NET" Version="0.1.9" />
     <!-- Direct connections over the internet, with libdatachannel and OpenSSL. -->
     <PackageReference Include="DataChannelDotnet" Version="1.3.1" />
