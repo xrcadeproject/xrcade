@@ -13,7 +13,7 @@ public sealed record SettingSpec
     /// <summary>Settings XRCade itself stores in a cabinet's section. Rooms keep the same rule.</summary>
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "game_program", "english_numbers", "experimental_baud_override", "capture_fps_limit",
+        "game_program", "game_path", "start_file", "english_numbers", "experimental_baud_override", "capture_fps_limit",
     };
 
     public string Name { get; init; } = "";

@@ -11,6 +11,12 @@ XRCade comes with two cabinets. Each has its own repository with a guide to its 
 
 **Choose the game first.** XRCade does not preset any program. Start your game, open the cabinet's page on the settings panel, press **Choose…** next to **Program** and pick it. The screen and the cabinet's serial ports both use that program. The choice is saved; until there is one the cabinet shows its idle picture.
 
+**Start the game from the headset** with **Start game** on the same page, tab **Game**. XRCade opens the file you start the game with, as a double click would. It has to see the game run once: after that it knows the folder and looks there for batch files that start the game. With more than one it asks which, and keeps your choice. **Start file** shows and changes it. The button stays off while the game starts or runs, and is ready again when the game did not start within a minute.
+
+- The window of a batch file goes to the taskbar, so that it is not in front of the game.
+- If Windows asks for permission to run the file, that question is only on the PC screen.
+- XRCade does not close the game.
+
 Choose on the **Cabinets** page of the settings panel, in VR. At the top are the places of the room: pick a place, pick a cabinet and press **Update room**. Put a cabinet into another place and it moves there; if one was there, the two change places. **Empty spot** takes it out. The choice is saved for each room. In a room without places, such as **Plain floor**, select the cards of the cabinets you want and they stand in a row. A cabinet that stays keeps its running game connected. The desktop start-up menu (`Scenes/UI/start_up_menu.tscn`) sets the same choice, and the world, before entering the room.
 
 The choice is saved as `cabinets.selected` in the settings file (see [Settings](#settings); a choice saved in the older `user://cabinets.cfg` is taken over once). Without a saved choice only MaiDXR is loaded, or the first cabinet there is. For a single run you can override it on the command line: `-- --cabinets=washer,ring`, or with places `-- --cabinets=washer@middle,ring@left`.

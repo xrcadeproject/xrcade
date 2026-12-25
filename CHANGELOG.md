@@ -14,6 +14,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - Read notes from a separate `.notes.json` file and pass them to cabinets.
 - Sticky hands, a configurable touch area and haptics for notes.
 - API 5 with `GameNotes` and the new hand methods.
+- **Start game** on the page of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
 
 ### Fixed
 

@@ -190,7 +190,7 @@ Without these methods the page has the tabs Game, Options, Button keys and Ports
 
 | Group | Rows |
 |---|---|
-| `program` | The game's program, English number format |
+| `program` | The game's program, Start game, start file, English number format |
 | `frame_limit` | Capture frame limit |
 | `card_reader` | Card file and card key |
 | `serial_ports` | Baud rate override |

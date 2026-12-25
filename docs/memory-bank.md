@@ -78,6 +78,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | A room change moves cabinets and does not load them again | Running games keep their connection | Loading everything again |
 | The chosen spot is saved per room | A spot id only means something in its room | One list for all rooms |
 | The upper screens of MaiDXR lie on the plane of the round ones, 46 mm behind the front, behind a clear plate | The real cabinet has one monitor for both. The window is the whole printed frame, so an eye at 1.6 m still sees the picture down to its last few lines | A panel right behind the front, which showed everything but looked printed on. A smaller window hid the edges |
+| The menu starts a game through its batch file, minimized, and only the player can do it | The batch file has the loader and its options, the game alone would not run. A package that could start programs could do anything, so `start_file` and `game_path` are reserved names and there is no method for it in the API | Starting the game's program, a method in `XRCade` |
 | Operator buttons (Test, Service, Coin) are in the menu | The real cabinets do not have them on the outside | Buttons on the cabinet |
 | The card number is written to the loader's card file, and the card key is held | The loader reads the file again while its key is down, so nothing has to be hooked. The owner asked for this one exception to "nothing in the game's folder changes" | Emulating a card reader |
 | A card lying on the reader is shown for one second every three, for a minute, and not once somebody is logged in | No phase says that the game waits for a card. The key goes to all of Windows, so it must not be held or repeated for long | Holding the key while the card lies there |
@@ -173,6 +174,7 @@ Each of these cost time once.
 
 **Tests**
 
+- **`NoDefaultCurrentDirectoryInExePath`**, set in the shell of some AI tools, keeps batch files from finding programs beside them. The game then does not start. Unset it.
 - **The real settings hook the running game.** Always set `APPDATA` to an empty folder.
 - **The name of a card and of its entry in the navigation are the same.** A test that looks for a button by name finds the navigation first. Filter by size.
 - **`taskkill` from Git Bash can fail without a message.** Check that the program is gone.
