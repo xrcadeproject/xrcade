@@ -49,14 +49,15 @@ internal static class PackageApi
         {
             ApiNames = names.ToHashSet(StringComparer.Ordinal),
             ApiClasses = open,
-            Scripts = types.Select(PathOf).Where(p => p != null).Append(PhaseNames).Append(Capture).ToHashSet(StringComparer.Ordinal),
+            Scripts = types.SelectMany(PathsOf).Append(PhaseNames).Append(Capture).ToHashSet(StringComparer.Ordinal),
             TakenNames = taken.Where(n => !open.Contains(n)).ToHashSet(StringComparer.Ordinal),
             UidPath = PathOfUid,
             Unpack = Unpack,
         };
     }
 
-    private static string PathOf(Type type) => type.GetCustomAttribute<ScriptPathAttribute>()?.Path;
+    // A class in several files has a path for each of them.
+    private static IEnumerable<string> PathsOf(Type type) => type.GetCustomAttributes<ScriptPathAttribute>(false).Select(a => a.Path);
 
     /// <summary>What a script can name on an object of this class: the public members, exported fields and signals of XRCade's own code.</summary>
     private static IEnumerable<string> NamesOf(Type type)

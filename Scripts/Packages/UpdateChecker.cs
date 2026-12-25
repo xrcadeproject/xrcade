@@ -31,13 +31,13 @@ public static class UpdateChecker
 
     private static readonly Dictionary<string, PackageRelease> Found = new(StringComparer.Ordinal);
     private static readonly List<string> Lines = new();
-    private static readonly HashSet<string> Busy = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Task<string>> Running = new(StringComparer.Ordinal);
 
     /// <summary>The newer version of a package, null when none is known.</summary>
     public static PackageRelease UpdateOf(string id) =>
         Found.TryGetValue(id, out var release) && PackageCatalog.IsNewer(release.Version, PackageStore.VersionOf(id)) ? release : null;
 
-    public static bool IsChecking(string id) => Busy.Contains(id);
+    public static bool IsChecking(string id) => Running.ContainsKey(id);
 
     /// <summary>Whether updates of a package are installed without a question. Official ones are, others when the player wants it.</summary>
     public static bool IsAutomatic(string id) => Config.GetBool(AutoPath + id, PackageOrigins.IsOfficial(PackageOrigins.SourceOf(id)));
@@ -88,9 +88,26 @@ public static class UpdateChecker
     /// <summary>Asks the repository of one package. Returns what went wrong, "" when nothing did.</summary>
     public static async Task<string> Check(string id)
     {
-        if (PackageStore.Find(id) is not { Source: { } source } package || !Busy.Add(id))
+        if (Running.TryGetValue(id, out var running))
+            return await running;
+        if (PackageStore.Find(id) is not { Source: { } source } package)
             return "";
+        var check = Ask(id, package, source);
+        Running[id] = check;
         Changed?.Invoke();
+        try
+        {
+            return await check;
+        }
+        finally
+        {
+            Running.Remove(id);
+            Changed?.Invoke();
+        }
+    }
+
+    private static async Task<string> Ask(string id, InstalledPackage package, GitHubRepository source)
+    {
         try
         {
             var hub = PackageOrigins.GitHub();
@@ -113,11 +130,6 @@ public static class UpdateChecker
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return e.Message;
-        }
-        finally
-        {
-            Busy.Remove(id);
-            Changed?.Invoke();
         }
     }
 

@@ -24,42 +24,45 @@ func _run() -> void:
 	create_timer(40).timeout.connect(func() -> void:
 		print("FAIL  timed out")
 		quit(1))
-	match _step:
-		"import": await _import()
-		"update": await _update()
-		"remove": await _remove()
-		_: _check(false, "--step is import, update or remove")
+	if _steps().has(_step):
+		await _steps()[_step].call()
+	else:
+		_check(false, "--step is one of " + ", ".join(_steps().keys()))
 	print("packages %s: %s" % [_step, "all checks passed" if _failed == 0 else "%d checks FAILED" % _failed])
 	quit(_failed)
+
+
+func _steps() -> Dictionary:
+	return {"import": _import, "update": _update, "remove": _remove}
 
 
 func _import() -> void:
 	await _open_menu()
 	_check(_find("Sample cabinet") == null, "not in the menu before the import")
 
-	await _drop("hostile.xrcade", "cannot be imported")
-	_check(_find("Import", "Button", true) == null, "a bad package has no Import button")
+	await _drop("hostile.xrcade", "cannot be installed")
+	_check(_find("Install", "Button", true) == null, "a bad package has no Install button")
 	await _press("Close")
 
-	await _drop("sample_cabinet.xrcade", "Import Sample cabinet?")
-	_check(_find("They can do anything on this PC") != null, "warns about scripts")
+	await _drop("sample_cabinet.xrcade", "Install Sample cabinet?")
+	_check(_find("a check cannot find everything") != null, "warns about scripts")
 	_check(not ResourceLoader.exists("res://mods/sample_cabinet/cabinet.tscn"), "nothing is loaded before the answer")
 	await _press("Cancel")
 	_check(_find("Sample cabinet") == null, "Cancel imports nothing")
 
-	await _drop("sample_cabinet.xrcade", "Import Sample cabinet?")
-	await _press("Import")
+	await _drop("sample_cabinet.xrcade", "Install Sample cabinet?")
+	await _press("Install")
 	await _until(func() -> bool: return _card("Sample cabinet") != null)
 	_check(ResourceLoader.exists("res://mods/sample_cabinet/cabinet.tscn"), "loaded without a restart")
 
-	await _drop("second_room.xrcade", "Import Second room?")
-	_check(_find("contains no scripts") != null, "a room without scripts says so")
-	await _press("Import")
+	await _drop("second_room.xrcade", "Install Second room?")
+	_check(_find("has no scripts") != null, "a room without scripts says so")
+	await _press("Install")
 	await _until(func() -> bool: return _card("Second room") != null)
 
-	await _drop("sample_room.xrcade", "Import Sample room?")
-	_check(_find("They can do anything on this PC") != null, "a room from the template has a script and says so")
-	await _press("Import")
+	await _drop("sample_room.xrcade", "Install Sample room?")
+	_check(_find("a check cannot find everything") != null, "a room from the template has a script and says so")
+	await _press("Install")
 	await _until(func() -> bool: return _card("Sample room") != null)
 
 	_card("Sample cabinet").button_pressed = true
@@ -250,13 +253,13 @@ func _update() -> void:
 	_check(_card("Sample room") != null and _card("Sample room").button_pressed, "the room too")
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json"))
 	_check(saved.rooms.sample_room.strips == false, "the room's value is saved")
-	await _drop("sample_room_2.xrcade", "Import Sample room")
-	await _press("Import")
+	await _drop("sample_room_2.xrcade", "Install Sample room")
+	await _press("Install")
 	await _until(func() -> bool: return _find("Restart XRCade to finish the update.") != null)
 	await _press("Close")
-	await _drop("sample_cabinet_2.xrcade", "Import Sample cabinet")
+	await _drop("sample_cabinet_2.xrcade", "Install Sample cabinet")
 	_check(_find("Replaces Sample cabinet") != null, "says what it replaces")
-	await _press("Import")
+	await _press("Install")
 	await _until(func() -> bool: return _find("Restart XRCade to finish the update.") != null)
 	_check(FileAccess.get_file_as_string("res://mods/sample_cabinet/manifest.json").contains("1.0.0"), "the old one stays until then")
 	await _press("Close")
@@ -278,10 +281,9 @@ func _remove() -> void:
 		_check(card != null, title + " is listed")
 		if card == null:
 			continue
-		var remove := card.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text == "Remove")
-		_check(remove.size() == 1 and remove[0].custom_minimum_size.x >= 60, title + " has a Remove button")
-		remove[0].pressed.emit()
-		await process_frame
+		await _details(title)
+		_check(_find("Installed from a file") != null and _find("Check now", "Button", true) == null, title + " has no source")
+		await _press("Remove")
 		await _press("Remove")
 		await _wait(0.1)
 		_check(_card(title) == null, title + " is gone from the menu")
@@ -295,6 +297,14 @@ func _open_menu() -> void:
 	change_scene_to_file("res://Scenes/UI/start_up_menu.tscn")
 	await _wait(0.3)
 	_menu = current_scene
+
+
+## Opens the page of an installed package.
+func _details(title: String) -> void:
+	var button := _card(title).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text == "Details")
+	_check(button.size() == 1 and button[0].custom_minimum_size.x >= 60, title + " has a Details button")
+	button[0].pressed.emit()
+	await _wait(0.1)
 
 
 func _drop(file: String, question: String) -> void:

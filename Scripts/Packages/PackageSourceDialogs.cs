@@ -137,11 +137,13 @@ public static class PackageSourceDialogs
         content.AddChild(PackageDialogs.Text(string.Join("\n", lines.Where(l => l.Length > 0))));
 
         var buttons = new List<DialogButton> { new("Remove", () => PackageDialogs.AskRemove(host, package), VrTheme.DangerButton, Left: true) };
+        Label running = null;
         if (package.Source != null)
         {
             content.AddChild(AutomaticRow(id));
             var state = new Label { Text = Known(id), AutowrapMode = TextServer.AutowrapMode.WordSmart };
             content.AddChild(state);
+            running = UpdateChecker.IsChecking(id) ? state : null;
             if (UpdateChecker.UpdateOf(id) is { } update)
                 buttons.Add(new DialogButton($"Update to {update.Version}", () => Load(host, package.Source, update), VrTheme.AccentButton));
             else
@@ -149,14 +151,14 @@ public static class PackageSourceDialogs
         }
         buttons.Add(new DialogButton("Close"));
         host.Show(package.Name, content, buttons.ToArray());
+        if (running != null)
+            CheckNow(host, id, running);
     }
 
-    private static string Known(string id) => UpdateChecker.IsChecking(id) ? "Checking\u2026" : UpdateChecker.UpdateOf(id) is { } found ? $"Version {found.Version} is available" : "";
+    private static string Known(string id) => UpdateChecker.UpdateOf(id) is { } found ? $"Version {found.Version} is available" : "";
 
     private static async void CheckNow(IQuestionHost host, string id, Label state)
     {
-        if (UpdateChecker.IsChecking(id))
-            return;
         state.Text = "Checking\u2026";
         string problem = await UpdateChecker.Check(id);
         if (!GodotObject.IsInstanceValid(state) || !state.IsInsideTree() || state.IsQueuedForDeletion())

@@ -14,7 +14,7 @@ export APPDATA="$(cygpath -w "$work/appdata" 2>/dev/null || echo "$work/appdata"
 # Game programs that do not exist: XRCade must not attach to a game that runs on this PC.
 no_games() {
 	mkdir -p "$work/appdata/Godot/app_userdata/xrcade"
-	echo '{ "ring": { "game_program": "none_ring.exe" }, "washer": { "game_program": "none_washer.exe" } }' > "$work/appdata/Godot/app_userdata/xrcade/settings.json"
+	echo '{ "ring": { "game_program": "none_ring.exe" }, "washer": { "game_program": "none_washer.exe" }, "play": { "local": false } }' > "$work/appdata/Godot/app_userdata/xrcade/settings.json"
 }
 no_games
 
@@ -34,6 +34,16 @@ sed -i 's/"1.0.0"/"2.0.0"/; s/"Sample cabinet"/"Sample cabinet v2"/' mods/sample
 godot --path . --script $kit/export_package.gd -- --id=sample_cabinet "--out=$work/sample_cabinet_2.xrcade"
 sed -i 's/"1.0.0"/"2.0.0"/; s/"settings": \[/"settings": [{"name": "fog", "label": "Fog", "type": "bool", "default": true}, /' mods/sample_room/manifest.json
 godot --path . --script $kit/export_package.gd -- --id=sample_room "--out=$work/sample_room_2.xrcade"
+# Releases as the exporter writes them. The third one of the cabinet has a serial port, which the first ones have not.
+hub="$work/hub/maker/sample-cabinet"
+rm -rf "$work/hub"
+godot --path . --script $kit/export_package.gd -- --id=sample_cabinet --release "--out=$hub/v2.0.0"
+sed -i 's/"2.0.0"/"4.0.0"/' mods/sample_cabinet/manifest.json
+godot --path . --script $kit/export_package.gd -- --id=sample_cabinet --release "--out=$hub/v4.0.0"
+sed -i 's/"4.0.0"/"5.0.0"/' mods/sample_cabinet/manifest.json
+printf '\n[node name="Port" type="Node" parent="."]\nscript = ExtResource("9_port")\n' >> mods/sample_cabinet/cabinet.tscn
+sed -i '0,/^\[ext_resource/s//[ext_resource type="Script" path="res:\/\/Scripts\/Api\/GameSerialPort.cs" id="9_port"]\n&/' mods/sample_cabinet/cabinet.tscn
+godot --path . --script $kit/export_package.gd -- --id=sample_cabinet --release "--out=$hub/v5.0.0"
 godot --path . --script res://tests/Packages.Api/make_files.gd -- "--out=$work"
 
 rm -rf "$work/appdata/Godot"
@@ -53,12 +63,14 @@ if [ -n "$EXE" ]; then
 		echo 'func change_scene_to_file(path: String) -> int: return get_tree().change_scene_to_file(path)'
 		sed -e '1d' -e 's/^func _initialize()/func _ready()/' "$here/tests/Packages.Api/package_test.gd"
 	} > "$work/in_build.gd"
+	sed "1s|.*|extends \"$(cygpath -m "$work" 2>/dev/null || echo "$work")/in_build.gd\"|" "$here/tests/Packages.Api/github_test.gd" > "$work/in_build_github.gd"
 	printf '[autoload]\nPackageTest="*%s/in_build.gd"\n' "$(cygpath -m "$work" 2>/dev/null || echo "$work")" > "$(dirname "$EXE")/override.cfg"
 	trap 'rm -f "$(dirname "$EXE")/override.cfg"' EXIT
 fi
 run_test() {
+	case " $* " in *" --step=import "*|*" --step=update "*|*" --step=remove "*) script=package_test.gd ;; *) script=github_test.gd ;; esac
 	if [ -n "$EXE" ]; then timeout 50 "$EXE" --xr-mode off --audio-driver Dummy "$@"
-	else godot --path "$here" --script "$here/tests/Packages.Api/package_test.gd" "$@"; fi
+	else godot --path "$here" --script "$here/tests/Packages.Api/$script" "$@"; fi
 }
 for step in import update remove; do
 	# Values of the wrong type, as after editing the file by hand.
@@ -66,6 +78,30 @@ for step in import update remove; do
 	run_test -- --step=$step "--files=$work" > "$work/$step.log" 2>&1 || failed=1
 	grep -E '^(FAIL|packages |SCRIPT ERROR)' "$work/$step.log" || { echo "$step: no result, see $work/$step.log"; failed=1; }
 	# A script error ends a part of the test without a word.
+	! grep -q '^SCRIPT ERROR' "$work/$step.log" || failed=1
+done
+
+# The same with releases on GitHub, which a program on this PC stands in for.
+rm -rf "$work/appdata/Godot"
+no_games
+node "$here/tests/Packages.Api/github_server.mjs" "$work/hub" & server=$!
+trap 'kill $server 2>/dev/null; [ -z "$EXE" ] || rm -f "$(dirname "$EXE")/override.cfg"' EXIT
+while [ ! -s "$work/hub/port" ]; do sleep 0.2; done
+[ -z "$EXE" ] || sed -i "s|in_build.gd|in_build_github.gd|" "$(dirname "$EXE")/override.cfg"
+settings="$work/appdata/Godot/app_userdata/xrcade/settings.json"
+for step in add found updated broken back automatic automatic_used scripts offline; do
+	case $step in add) latest=1.0.0 ;; found) latest=2.0.0 ;; updated|broken|back) latest=3.0.0 ;; automatic) latest=4.0.0 ;; *) latest=5.0.0 ;; esac
+	cat > "$work/hub/hub.json" <<HUB
+{ "maker/sample-cabinet": { "latest": "$latest" }, "maker/empty": {}, "maker/other": { "latest": "1.0.0" }, "maker/old-name": { "moved": "maker/sample-cabinet" },
+  "maker/changed": { "latest": "1.0.0" }, "maker/future": { "latest": "1.0.0" }, "maker/evil": { "latest": "1.0.0" }, "someone/ring": { "latest": "1.0.0" } }
+HUB
+	# A new day for the check, and no answer in the last step.
+	port=$(cat "$work/hub/port"); [ $step != offline ] || port=9
+	node -e 'const fs = require("fs"), [file, port] = process.argv.slice(1), all = JSON.parse(fs.readFileSync(file)); all.packages = { ...all.packages, github: "http://127.0.0.1:" + port, last_check: "0" }; fs.writeFileSync(file, JSON.stringify(all))' "$settings" $port
+	run_test -- --step=$step "--files=$work" > "$work/$step.log" 2>&1 || failed=1
+	# The update that does not load has a script with an error.
+	[ $step != broken ] || sed -i '/^SCRIPT ERROR: Parse Error: Cannot assign/d' "$work/$step.log"
+	grep -E '^(FAIL|packages |SCRIPT ERROR)' "$work/$step.log" || { echo "$step: no result, see $work/$step.log"; failed=1; }
 	! grep -q '^SCRIPT ERROR' "$work/$step.log" || failed=1
 done
 exit ${failed:-0}

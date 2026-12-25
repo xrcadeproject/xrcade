@@ -1,5 +1,6 @@
 extends SceneTree
-## Makes a package with a good manifest and files that have to be refused, and a room: --out=<folder>
+## Makes a package with a good manifest and files that have to be refused, a room, and the releases for
+## github_test.gd that the exporter would not write: --out=<folder with the exported packages>
 
 const MANIFEST := {
 	"format": 1, "type": "cabinet", "id": "hostile", "name": "Hostile", "author": "Test", "version": "1.0.0",
@@ -32,14 +33,62 @@ func _initialize() -> void:
 			_zip(out.path_join("second_room.xrcade"), {
 				"mods/second_room/manifest.json": JSON.stringify(SECOND_ROOM), "mods/second_room/room.tscn": SECOND_SCENE,
 			})
+			_releases(out)
 	quit()
 
 
+func _releases(out: String) -> void:
+	var good := _unzip(out.path_join("sample_cabinet.xrcade"))
+	_release(out, "maker/sample-cabinet", good, {})
+	var broken := good.duplicate()
+	broken["mods/sample_cabinet/cabinet.gd"] = "extends Node3D\nfunc _ready() -> void:\n\tvar number: int = \"text\"\n".to_utf8_buffer()
+	_release(out, "maker/sample-cabinet", broken, {"version": "3.0.0"})
+	var evil := good.duplicate()
+	evil["mods/sample_cabinet/cabinet.gd"] = "extends Node3D\nfunc _ready() -> void:\n\tOS.execute(\"notepad\", [])\n".to_utf8_buffer()
+	_release(out, "maker/evil", evil, {})
+	_release(out, "maker/changed", good, {}, "0".repeat(64))
+	_release(out, "maker/future", good, {"min_api": 99})
+	var ring := {}
+	for file: String in good:
+		ring[file.replace("sample_cabinet", "ring")] = good[file] if file.ends_with(".png") or file.contains(".godot") else good[file].get_string_from_utf8().replace("sample_cabinet", "ring").to_utf8_buffer()
+	_release(out, "someone/ring", ring, {"id": "ring"})
+	_zip(out.path_join("hub/maker/other/v1.0.0/other.zip"), {"readme.txt": "x"})
+
+
+func _release(out: String, repository: String, files: Dictionary, changes: Dictionary, sha := "") -> void:
+	files = files.duplicate()
+	var id: String = changes.get("id", "sample_cabinet")
+	var name := "mods/%s/manifest.json" % id
+	var manifest: Dictionary = JSON.parse_string(files[name].get_string_from_utf8())
+	manifest.merge(changes, true)
+	# JSON gives every number as a fraction.
+	for field in ["format", "min_api"]:
+		manifest[field] = int(manifest[field])
+	files[name] = JSON.stringify(manifest).to_utf8_buffer()
+	var folder := out.path_join("hub/%s/v%s" % [repository, manifest.version])
+	_zip(folder.path_join(id + ".xrcade"), files)
+	var about := {"file": id + ".xrcade", "sha256": sha if sha != "" else FileAccess.get_sha256(folder.path_join(id + ".xrcade")),
+		"size": FileAccess.open(folder.path_join(id + ".xrcade"), FileAccess.READ).get_length()}
+	for field in ["format", "type", "id", "name", "author", "version", "min_api"]:
+		about[field] = manifest[field]
+	FileAccess.open(folder.path_join("xrcade.json"), FileAccess.WRITE).store_string(JSON.stringify(about))
+
+
+func _unzip(path: String) -> Dictionary:
+	var files := {}
+	var zip := ZIPReader.new()
+	zip.open(path)
+	for file in zip.get_files():
+		files[file] = zip.read_file(file)
+	return files
+
+
 func _zip(path: String, files: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var zip := ZIPPacker.new()
 	zip.open(path)
 	for file: String in files:
 		zip.start_file(file)
-		zip.write_file(files[file].to_utf8_buffer())
+		zip.write_file(files[file] if files[file] is PackedByteArray else files[file].to_utf8_buffer())
 		zip.close_file()
 	zip.close()
