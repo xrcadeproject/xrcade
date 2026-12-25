@@ -51,6 +51,9 @@ jobs:
         uses: ./.github/actions/setup
       - run: ./tools/get-cabinets.ps1 -Source
         shell: pwsh
+      # XRCade sends no keys while a console is in front, and the runner's own console is.
+      - run: Start-Process notepad; Start-Sleep 5
+        shell: pwsh
       - run: ./tools/test.ps1 -Only godot -Godot '${{ steps.setup.outputs.godot }}'
         shell: pwsh
 
@@ -73,6 +76,7 @@ jobs:
           ./native/${{ matrix.part }}/tests/run-tests.ps1 | ForEach-Object {
               $_
               if ($_ -cmatch '\bFAIL\b') { "::error::$_" }
+              elseif ($_ -cmatch '\bSLOW\b') { "::warning::$_" }
           }
           exit $LASTEXITCODE
 
