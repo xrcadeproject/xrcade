@@ -1,7 +1,8 @@
 // End-to-end test of the serial hook: XRCade side (HookedSerialChannel + SerialHookService) against
 // serial_test_app.exe, which plays the game. See SerialHookHarness.csproj.
 //
-// The groups below run at the same time; each uses its own ports or its own copy of the test app.
+// The groups below run at the same time, on a small machine fewer at once so that their timing stays true.
+// Each uses its own ports or its own copy of the test app.
 // Every output line starts with the name of its group.
 using System;
 using System.Collections.Generic;
@@ -69,11 +70,14 @@ static class Program
             ("real", RealPort),
             ("comport", ComPort),
         };
+        using var slots = new SemaphoreSlim(Environment.ProcessorCount >= 16 ? groups.Count : Math.Max(1, Environment.ProcessorCount / 2));
         var tasks = groups.Where(g => only == null || g.Name.StartsWith(only)).Select(g => Task.Factory.StartNew(() =>
         {
             Group.Value = g.Name;
+            slots.Wait();
             try { g.Run(); }
             catch (Exception e) { Check(false, "group_runs", e.ToString()); }
+            finally { slots.Release(); }
         }, TaskCreationOptions.LongRunning)).ToArray();
         Task.WaitAll(tasks);
 
