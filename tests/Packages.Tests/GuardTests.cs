@@ -36,6 +36,7 @@ internal static class GuardTests
         Scenes();
         Binary();
         Abilities();
+        Detours();
     }
 
     private static GuardReport Guard(params (string Name, object Content)[] files)
@@ -62,6 +63,70 @@ internal static class GuardTests
 
     private static void FineLine(params string[] lines) => Array.ForEach(lines, l => Fine(l.Replace("\n", " / "), ("a.gd", Body(l))));
     private static void BadLine(params string[] lines) => Array.ForEach(lines, l => Bad(l.Replace("\n", " / "), ("a.gd", Body(l))));
+
+    /// <summary>Ways out that name none of the obvious classes.</summary>
+    private static void Detours()
+    {
+        BadLine("thing.get_indexed(\"script:source_code\")",
+            "thing.set_indexed(\"script\", thing)",
+            "XRCade.get_window().add_child(thing)",
+            "get_window().get_parent()",
+            "get_viewport().get_window()",
+            "find_parent(\"root\").get_child(0)",
+            "owner.owner.queue_free()",
+            "get_tree().current_scene.queue_free()",
+            "get_tree().get_nodes_in_group(\"a\")[0].queue_free()",
+            "get_tree().process_frame.get_object()",
+            "get_tree().change_scene_to_file(\"user://a.tscn\")",
+            "get_tree().call_group(\"a\", thing)",
+            "thing.propagate_call(thing)",
+            "thing.callv(thing.get_method_list()[3].name, [])",
+            "for n in [\"a\", \"b\"]:\n\tthing.call(n)",
+            "thing.rpc(thing)",
+            "Image.create(1, 1, false, 0).save_png(\"C:/a.png\")",
+            "Image.load_from_file(\"C:/a.png\")",
+            "var i := Image.new()\ni.load(\"C:/a.png\")",
+            "AudioStreamWAV.new().save_to_wav(\"C:/a.wav\")",
+            "AudioStreamMP3.load_from_file(\"C:/a.mp3\")",
+            "FontFile.new().load_dynamic_font(\"C:/a.ttf\")",
+            "GLTFDocument.new().write_to_filesystem(null, \"C:/a.glb\")",
+            "ConfigFile.new().save(\"C:/a.cfg\")",
+            "Marshalls.base64_to_variant(\"a\", true)",
+            "JSON.to_native({}, true)",
+            "dict_to_inst({\"@path\": \"a\"})",
+            "instance_from_id(5).free()",
+            "create_tween().tween_property(thing, thing, 1, 1)",
+            "create_tween().tween_property(thing, \"script\", 1, 1)",
+            "create_tween().tween_callback(Callable(thing, thing))",
+            "var l := LinkButton.new()\nl.uri = \"file:///C:/a.exe\"",
+            "var f := FileDialog.new()\nadd_child(f)",
+            "RenderingServer.call_on_render_thread(thing)",
+            "UndoRedo.new().add_do_method(thing)",
+            "thing.take_over_path(\"res://Scenes/Main/main.tscn\")",
+            "thing.resource_path = \"res://Scenes/Main/main.tscn\"",
+            "var v := VideoStreamTheora.new()\nv.file = \"C:/a.ogv\"",
+            "var s = thing.script\ns.new()",
+            "thing[\"script\"] = thing",
+            "thing[thing] = thing",
+            "thing.get(thing)",
+            "get_tree().quit()",
+            "get_tree().root.get_child(0)",
+            "get_node(\"/root\").get_child(0)",
+            "get_node(^\"../../../..\").queue_free()",
+            "get_parent().get_parent().get_parent().get_parent().queue_free()",
+            "Input.parse_input_event(thing)",
+            "Input.warp_mouse(Vector2.ZERO)",
+            "print(thing.get_stack())",
+            "Performance.add_custom_monitor(\"a\", thing)",
+            "EngineDebugger.send_message(\"a\", [])",
+            "AudioServer.set_bus_effect_enabled(0, 0, true)",
+            "ResourceUID.id_to_text(1)",
+            "Geometry2D.get_script()",
+            "XRServer.get_interface(0).uninitialize()");
+        const string head = "[gd_scene format=3]\n[node name=\"Root\" type=\"Node3D\"]\n";
+        foreach (string type in new[] { "LinkButton", "FileDialog", "HTTPRequest", "MultiplayerSpawner" })
+            Bad($"a scene with {type}", ("cabinet.tscn", head + $"[node name=\"A\" type=\"{type}\" parent=\".\"]\n"));
+    }
 
     private static void Tokens()
     {
