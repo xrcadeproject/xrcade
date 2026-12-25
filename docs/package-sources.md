@@ -76,7 +76,7 @@ The question before the installation says who it comes from and what it can do. 
 
 The check makes harm much harder. It is not a wall, and nobody has read the package for you.
 
-- A package can use what the question names, also in a way you do not want. Keys are the strongest: once you have chosen a game, the key goes to the window in front, whichever it is. The Windows keys cannot be pressed, other shortcuts can.
+- A package can use what the question names, also in a way you do not want. Keys are the strongest: once you have chosen a game, the key goes to the window in front, whichever it is. XRCade never presses the Windows keys or the shortcuts that open the Start menu, the task manager or another window, and sends no keys while a console, the Start menu or the **Run** window is in front.
 - `SerialEndpoint` can open a real serial port of the PC. Function watches read inside the game you chose.
 - `GameSerialPort.Responder` runs on another thread. The check looks at it like at every other function, so it can do no more than those. A mistake in it can make XRCade crash.
 - A package can be slow, loud, ugly or make XRCade hang.

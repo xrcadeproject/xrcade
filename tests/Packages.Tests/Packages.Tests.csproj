@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Scripts/Packages/SettingSpec.cs" Link="Linked/SettingSpec.cs" />
+    <Compile Include="../../Scripts/VirtualKeyCode.cs" Link="Linked/VirtualKeyCode.cs" />
+    <Compile Include="../../Scripts/KeyGuard.cs" Link="Linked/KeyGuard.cs" />
     <Compile Include="../../Scripts/Packages/PackageManifest.cs" Link="Linked/PackageManifest.cs" />
     <Compile Include="../../Scripts/Packages/PackageCatalog.cs" Link="Linked/PackageCatalog.cs" />
     <Compile Include="../../Scripts/Packages/PackageFile.cs" Link="Linked/PackageFile.cs" />

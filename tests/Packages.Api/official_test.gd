@@ -66,4 +66,4 @@ func _removed() -> void:
 
 
 func _has_built_in() -> bool:
-	return ResourceLoader.exists("res://Scenes/WashingMachine/washer_cab.tscn")
+	return ResourceLoader.exists("res://mods/washer/washer_cab.tscn")

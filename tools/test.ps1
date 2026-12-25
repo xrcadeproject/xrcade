@@ -42,7 +42,7 @@ $settings = $env:APPDATA
 try {
     if ($Only -contains 'dotnet') {
         # The tests of in-store connect need a test program built from native/relay_hook and run with the native code.
-        foreach ($project in Get-ChildItem tests -Directory -Filter *.Tests | Where-Object Name -NE 'InStore.Tests') {
+        foreach ($project in Get-ChildItem tests -Directory -Filter *.Tests | Where-Object { $_.Name -ne 'InStore.Tests' -and (Test-Path (Join-Path $_.FullName '*.csproj')) }) {
             Test-Step $project.Name { dotnet run --project $project.FullName }
         }
     }

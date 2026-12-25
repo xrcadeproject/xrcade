@@ -46,6 +46,13 @@ sed -i '0,/^\[ext_resource/s//[ext_resource type="Script" path="res:\/\/Scripts\
 godot --path . --script $kit/export_package.gd -- --id=sample_cabinet --release "--out=$hub/v5.0.0"
 godot --path . --script res://tests/Packages.Api/make_files.gd -- "--out=$work"
 
+# XRCade as players have it: without the cabinets in mods/ and what Godot imported from them.
+if [ -z "$EXE" ] && [ -n "$(ls "$here/mods" 2>/dev/null)" ]; then
+	mkdir -p "$work/app"
+	(cd "$here" && git ls-files -co --exclude-standard | grep -vE '^(native/.*/build|_vrtest|mods)/' | tar cf - -T - | tar xf - -C "$work/app" && cp -r .godot "$work/app/")
+	find "$here/mods" -name '*.import' -exec grep -hoE '\.godot/imported/[^"]+' {} + | sort -u | while read -r file; do rm -f "$work/app/$file"; done
+	app=$work/app
+fi
 rm -rf "$work/appdata/Godot"
 no_games
 # A release build takes no --script. The same test runs there as an autoload from an override.cfg beside it.
@@ -74,7 +81,7 @@ run_test() {
 		case $script in github*) name=in_build_github.gd ;; official*) name=in_build_official.gd ;; *) name=in_build.gd ;; esac
 		sed -i "s|in_build[a-z_]*\.gd|$name|" "$(dirname "$EXE")/override.cfg"
 		timeout 50 "$EXE" --xr-mode off --audio-driver Dummy "$@"
-	else godot --path "$here" --script "$here/tests/Packages.Api/$script" "$@"; fi
+	else godot --path "${app:-$here}" --script "${app:-$here}/tests/Packages.Api/$script" "$@"; fi
 }
 [ -z "$EXE" ] || rm -rf "$(dirname "$EXE")/cabinets"
 for step in import update remove; do
