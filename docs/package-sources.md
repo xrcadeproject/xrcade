@@ -70,6 +70,7 @@ The question before the installation says who it comes from and what it can do. 
 | watch functions inside the game | `FunctionWatch`, `GameLeds` |
 | show the room to the game's camera | `GameCamera` |
 | write a card number to the game's card file | `CardReader` |
+| show the game to players in your room | `SharedGame` |
 
 ## What is not checked
 
@@ -77,6 +78,7 @@ The check makes harm much harder. It is not a wall, and nobody has read the pack
 
 - A package can use what the question names, also in a way you do not want. Keys are the strongest: once you have chosen a game, the key goes to the window in front, whichever it is. The Windows keys cannot be pressed, other shortcuts can.
 - `SerialEndpoint` can open a real serial port of the PC. Function watches read inside the game you chose.
+- `GameSerialPort.Responder` runs on another thread. The check looks at it like at every other function, so it can do no more than those. A mistake in it can make XRCade crash.
 - A package can be slow, loud, ugly or make XRCade hang.
 - The check itself, or Godot's readers for pictures, sounds and models, can have mistakes.
 - The SHA-256 shows that the file is the one of the release. It does not show who made the release. Somebody who gets into the account of a maker can publish an update.

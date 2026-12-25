@@ -26,7 +26,7 @@ public sealed class GuardRules
 public enum PackageAbilities
 {
     None = 0,
-    Keys = 1, Serial = 2, IoBoard = 4, Touch = 8, Watch = 16, Camera = 32, CardFile = 64,
+    Keys = 1, Serial = 2, IoBoard = 4, Touch = 8, Watch = 16, Camera = 32, CardFile = 64, Share = 128,
 }
 
 /// <summary>Which names a package may use, for <see cref="ScriptGuard"/>.</summary>
@@ -117,7 +117,7 @@ internal static class GuardPolicy
         ["GameSerialPort"] = PackageAbilities.Serial,
         ["SerialEndpoint"] = PackageAbilities.Serial, ["GameIoBoard"] = PackageAbilities.IoBoard, ["GameTouch"] = PackageAbilities.Touch,
         ["TouchScreenArea"] = PackageAbilities.Touch, ["FunctionWatch"] = PackageAbilities.Watch, ["GameLeds"] = PackageAbilities.Watch,
-        ["GameCamera"] = PackageAbilities.Camera, ["CardReader"] = PackageAbilities.CardFile,
+        ["GameCamera"] = PackageAbilities.Camera, ["CardReader"] = PackageAbilities.CardFile, ["SharedGame"] = PackageAbilities.Share,
     };
 
     private static readonly (PackageAbilities Ability, string Text)[] Texts =
@@ -125,6 +125,7 @@ internal static class GuardPolicy
         (PackageAbilities.Keys, "press keys on this PC"), (PackageAbilities.Serial, "use the game's serial ports"), (PackageAbilities.IoBoard, "press buttons and insert coins"),
         (PackageAbilities.Touch, "touch the game's screen"), (PackageAbilities.Watch, "watch functions inside the game"),
         (PackageAbilities.Camera, "show the room to the game's camera"), (PackageAbilities.CardFile, "write a card number to the game's card file"),
+        (PackageAbilities.Share, "show the game to players in your room"),
     };
 
     public static PackageAbilities AbilityOf(string className) => Abilities.GetValueOrDefault(className);
