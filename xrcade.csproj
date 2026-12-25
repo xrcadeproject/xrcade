@@ -1,0 +1,24 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Error traces name the source file without the folders of the PC that built it. -->
+    <PathMap>$(MSBuildProjectDirectory)=/xrcade</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Stand-alone test projects build on their own. -->
+    <Compile Remove="tests/**" />
+    <Compile Include="tests/Avatars.Api/*.cs" Condition="'$(Configuration)' != 'ExportRelease'" />
+    <Compile Include="tests/Play.Api/*.cs" Condition="'$(Configuration)' != 'ExportRelease'" />
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <!-- Voice codec, in C#. -->
+    <PackageReference Include="Concentus" Version="2.2.2" />
+    <!-- Direct connections over the internet, with libdatachannel and OpenSSL. -->
+    <PackageReference Include="DataChannelDotnet" Version="1.3.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Native code and its stand-alone test tools are not part of the game assembly. -->
+    <Compile Remove="native/**" />
+  </ItemGroup>
+</Project>

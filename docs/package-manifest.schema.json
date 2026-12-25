@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "XRCade package manifest",
+  "description": "manifest.json of a cabinet or room, see docs/creating-cabinets.md and docs/creating-rooms.md",
+  "type": "object",
+  "required": ["format", "type", "id", "name", "author", "version", "min_api", "scene"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": { "const": 1, "description": "Version of this file format" },
+    "type": { "enum": ["cabinet", "room"] },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$", "description": "Name of the folder below mods/. Never change it after you shared the package: settings are stored under it" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Name in the menus" },
+    "author": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "version": { "type": "string", "maxLength": 30, "pattern": "^[0-9]+(\\.[0-9]+){0,3}$" },
+    "min_api": { "type": "integer", "minimum": 1, "description": "Lowest XRCade.ApiVersion the package works with" },
+    "scene": { "type": "string", "pattern": "\\.(tscn|scn)$", "description": "Path below the package's folder" },
+    "thumbnail": { "type": "string", "pattern": "\\.(png|jpg|jpeg|webp)$", "description": "Picture for the menus, path below the package's folder. 600 x 424 for a cabinet, 420 x 270 for a room" },
+    "settings": { "type": "array", "maxItems": 40, "items": { "$ref": "#/definitions/setting" }, "description": "Settings the player can change" }
+  },
+  "if": { "properties": { "type": { "const": "cabinet" } } },
+  "then": {
+    "required": ["width"],
+    "properties": {
+      "$schema": {}, "format": {}, "type": {}, "id": {}, "name": {}, "author": {}, "version": {}, "min_api": {}, "scene": {}, "thumbnail": {},
+      "width": { "type": "number", "minimum": 0.2, "maximum": 10, "description": "Metres the cabinet needs in the row" },
+      "spawn_offset": { "type": "array", "items": { "type": "number", "minimum": -10, "maximum": 10 }, "minItems": 3, "maxItems": 3, "description": "Moves the cabinet from its place in the row: x, y, z in metres" },
+      "settings": {}
+    },
+    "additionalProperties": false
+  },
+  "else": {
+    "properties": {
+      "$schema": {}, "format": {}, "type": {}, "id": {}, "name": {}, "author": {}, "version": {}, "min_api": {}, "scene": {}, "thumbnail": {},
+      "walk_area": { "type": "array", "items": { "type": "number", "minimum": -500, "maximum": 500 }, "minItems": 4, "maxItems": 4, "description": "Free floor: x, z, width, depth in metres" },
+      "settings": {}
+    },
+    "additionalProperties": false
+  },
+  "definitions": {
+    "setting": {
+      "type": "object",
+      "required": ["name", "label", "type"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "enum": ["bool", "number", "choice", "key"] },
+        "default": { "description": "bool: true or false. number: a number. choice: one of the options. key: a key name such as \"F1\" or \"Enter\"" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string", "maxLength": 8 },
+        "options": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 40 }, "minItems": 2 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

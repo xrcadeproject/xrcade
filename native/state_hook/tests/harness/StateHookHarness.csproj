@@ -1,0 +1,29 @@
+<!--
+  End-to-end test of the state hook without Godot or a real game: GameStateWatcher loads the DLL into
+  state_test_app.exe, which opens files on command. Run it with native/state_hook/tests/run-tests.ps1.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../../../Scripts/GameState/GamePhase.cs" />
+    <Compile Include="../../../../Scripts/GameState/GameProfile.cs" />
+    <Compile Include="../../../../Scripts/GameState/LedHook.cs" />
+    <Compile Include="../../../../Scripts/GameState/LedLayout.cs" />
+    <Compile Include="../../../../Scripts/GameState/WatchSpec.cs" />
+    <Compile Include="../../../../Scripts/GameState/WatchHook.cs" />
+    <Compile Include="../../../../Scripts/GameState/LedReader.cs" />
+    <Compile Include="../../../../Scenes/WashingMachine/Scripts/WasherTopLight.cs" />
+    <Compile Include="../../../../Scenes/Ring/Scripts/RingLedSharedMemory.cs" />
+    <Compile Include="../../../../Scripts/GameState/PhaseTracker.cs" />
+    <Compile Include="../../../../Scripts/GameState/SignalRing.cs" />
+    <Compile Include="../../../../Scripts/GameState/GameStateWatcher.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookInjector.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookNames.cs" />
+  </ItemGroup>
+</Project>

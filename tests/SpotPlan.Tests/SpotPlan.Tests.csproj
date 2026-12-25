@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Which cabinet stands in which spot, no Godot needed: dotnet run -project tests/SpotPlan.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/Cabinets/SpotPlan.cs" Link="Linked/SpotPlan.cs" />
+  </ItemGroup>
+</Project>

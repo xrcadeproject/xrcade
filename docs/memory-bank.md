@@ -1,0 +1,236 @@
+# Memory bank
+
+What someone has to know about XRCade that the code does not say: how it fits together, why it was built this way, what is done, what is open, and which mistakes were already made. Read the part about your topic before you start. Update it when your work changes something here.
+
+Last updated: 2026-12-25.
+
+- [What XRCade is](#what-xrcade-is)
+- [How it fits together](#how-it-fits-together)
+- [Decisions](#decisions)
+- [State of the project](#state-of-the-project)
+- [Open](#open)
+- [Traps](#traps)
+- [History](#history)
+- [How to keep this file useful](#how-to-keep-this-file-useful)
+
+## What XRCade is
+
+Arcade cabinets in VR. The real game runs as its own Windows program. XRCade shows its picture on a cabinet and passes on touch, buttons, coins, lamps and camera. Two cabinets are built in: **WACVR** (id `ring`, a ring of touch cells around a round screen) and **MaiDXR** (id `washer`, two round screens with eight buttons each). Other people can make cabinets and rooms and share them as one file.
+
+What the owner wants, in order:
+
+1. Cabinets that look and feel like the real machines, with the owner's own artwork uncovered and unchanged.
+2. No extra software and no changes to the game's folder. Everything is hooked in the running game. The only file written there is the loader's card file, when the player holds a card to the reader.
+3. A menu that works in VR without explanations.
+4. Creators can do everything a built-in cabinet can, without a new version of XRCade.
+5. High and even frame rate. No feature may cost performance without need.
+6. A private fan project first, open source later. So no names, logos or code of the original games.
+
+## How it fits together
+
+```
+Game program (Windows process)                         XRCade (Godot)
+  picture  --- shared GPU texture ------------------->  GPU Capture add-on --> screen material
+  COM ports <-- serial hook, named pipe ------------->  SerialEndpoint --> touch, LEDs, light boards
+  I/O board <-- I/O hook, shared memory --------------  GameIoBoard (Test, Service, Coin, buttons)
+  card file <-- number, then the card key -----------  CardReader (card held to the cabinet)
+  window   <-- keys, touch hook ----------------------  GameKeys, Area3DToKeyPress, GameTouch
+  camera   <-- camera hook ---------------------------  GameCamera (picture of the room)
+  files, LED calls, watched functions -- state hook ->  GameStates (phase), GameLeds, FunctionWatch
+```
+
+| Step | What happens |
+|---|---|
+| Start | `main.tscn` has `WorldRoot` (`WorldLoader`) and `CabinetRoot` (`CabinetLoader`). `PackageStore` adds imported packages and those below `mods/` to `WorldRegistry` and `CabinetRegistry` |
+| Room | `WorldLoader` puts the chosen room below `WorldRoot` and says so. `CabinetLoader` collects its `CabinetSpot` nodes |
+| Cabinets | `SpotPlan` decides which cabinet stands in which spot. `CabinetLoader` loads what is new, moves what stays, frees the rest |
+| Game | The player chooses a program for each cabinet once. `GameProgram` hands it to capture, serial ports and all other links |
+| Phase | The state hook reports opened files. `PhaseTracker` turns them into a phase with the profile on this PC. `GameStates` tells rooms and cabinets |
+| Effects | `PhaseEffects` fades light and glow. It follows the nearest cabinet, one cabinet or one spot |
+
+Settings are in `user://settings.json`, for example `cabinets.selected` (chosen cabinets), `cabinets.spots.<room>.<spot>` (which cabinet stands there), `world.selected`, `<cabinet>.game_program`.
+
+Two repositories: this one, and [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture), a general Godot add-on for the picture of another program.
+
+## Decisions
+
+| Decision | Reason | Instead of |
+|---|---|---|
+| Hook the running game | Nothing in its folder changes, no setup for the player | Files next to the game, virtual COM ports, virtual devices |
+| Picture stays in video memory | No copy through main memory, no delay | Reading back the picture |
+| Own serial hook | The PC needs no COM port software. Works for any port number | com0com. Still possible with `ComPort` |
+| Hooks work next to an existing loader | Many games run with one. A button counts as pressed when either side holds it | Replacing the loader's functions |
+| Hooks go to sleep and stay in the game | Taking one out crashed a game while another DLL still called it | Unloading |
+| Phase from the files a game opens | Exact and early, works without reading the game's memory. Tested through whole songs | Looking at LEDs or the picture |
+| Profiles of games stay on the PC | They contain the game's file names | Shipping them |
+| Compatibility renderer | Cheapest for a headset. All shaders are tuned for it | Forward+, Mobile |
+| Reflections of WACVR from a picture of the room, taken when the room or place changes | A live reflection costs a second rendering of the room | Screen-space reflections, which this renderer does not have |
+| Resolution in the headset through `Scaling3DScale` | The headset's own pictures keep their size while it runs, see [Traps](#traps) | Changing `RenderTargetSizeMultiplier` live |
+| What a cabinet looks like is set on its own page | Each cabinet can look different, Graphics holds only what is true for the whole picture | One setting on the Graphics page |
+| Packages without C# and DLLs, scripts only in GDScript | A finished XRCade cannot load new C#. DLLs would be worse to check | Full plugins |
+| Packages are not locked in, the player is warned | Godot has no sandbox for scripts | Pretending they are safe |
+| Rooms place spots, players fill them | The creator knows where a cabinet looks good, the player knows what they want to play | Fixed row, or free placing by the player |
+| A cabinet stands in the room once | Each has one game, one capture and one set of ports | Copies |
+| A room change moves cabinets and does not load them again | Running games keep their connection | Loading everything again |
+| The chosen spot is saved per room | A spot id only means something in its room | One list for all rooms |
+| The upper screens of MaiDXR lie on the plane of the round ones, 46 mm behind the front, behind a clear plate | The real cabinet has one monitor for both. The window is the whole printed frame, so an eye at 1.6 m still sees the picture down to its last few lines | A panel right behind the front, which showed everything but looked printed on. A smaller window hid the edges |
+| Operator buttons (Test, Service, Coin) are in the menu | The real cabinets do not have them on the outside | Buttons on the cabinet |
+| The card number is written to the loader's card file, and the card key is held | The loader reads the file again while its key is down, so nothing has to be hooked. The owner asked for this one exception to "nothing in the game's folder changes" | Emulating a card reader |
+| The card file is only overwritten when it is empty or holds a card number, and the old number becomes a card | A wrong path must not destroy a file, and the player's old card must not get lost | Writing blindly |
+| Avatars are VRM, read at runtime by the vendored godot-vrm | Players already have such files, and one file holds body, face and licence. The add-on is unchanged so that it can be updated: `AvatarFile.ForEngine` fills in what it expects | An own format, converting before use |
+| XRCade is GPL-3.0 | The WACVR model comes from a GPL-3.0 project of the owner | Apache-2.0 |
+| Rooms over the internet use WebRTC data channels and an own small service that only introduces | The game cannot be on Steam. No account, no port to open, nothing to pay for traffic | Steam, a relay for everything |
+| The official list is a file in this repository | A pull request is the check, and the files stay with their makers | An own server |
+| A tracker's place on the body is measured once, against the avatar standing upright | Straps sit differently every time | Fixed offsets |
+| Avatars are files named by their SHA-256 | The same avatar is sent and kept once, and a wrong file is noticed | Names or links to a website |
+| The body is worked out from head and hands in `AvatarModel` | Godot's IK nodes solve one chain each and know nothing of a player's floor, height or steps | `SkeletonIK3D`, `SkeletonModifier3D` chains |
+| Ids `ring` and `washer`, names WACVR and MaiDXR | The ids are in saved settings and in packages. Only the names are shown | Renaming the ids |
+
+## State of the project
+
+"Real game" means tested with the game running, in desktop mode. The owner played in a headset in December 2026 and found few problems. What came after that (avatars, body trackers, rooms over the internet) was not in a headset yet.
+
+| Part | State |
+|---|---|
+| Capture, touch, LEDs of WACVR | Real game, whole songs |
+| Capture, touch, buttons, lamps of MaiDXR, one and two players | Real game, whole songs |
+| Game phases, room effects, statistics banner | Real game |
+| I/O board next to a loader | Real game. WACVR with free play off: every Coin from the Controls menu raised the credit counter by one, Service gave a credit, Test opened the test menu. MaiDXR with free play off: five coins gave one credit, as its settings ask, Service gave a credit, Test opened the test menu and Service moved its cursor |
+| Baud rate override (experimental) | WACVR: starts with it on, touch works on both ports, no serial errors. It makes nothing faster. From touch to picture, 60 touches each: off 41 to 42 ms, 921600 41 ms, 115200 45 ms, 9600 81 ms. MaiDXR: the same, median of 60 touches: off 43 to 45 ms, 921600 43 to 47 ms, 9600 69 ms |
+| Virtual camera, photo taken and saved | Real game (MaiDXR) |
+| Touch for touch monitors, function watch | Test programs only |
+| Import, update and removal of packages | Automatic test in the project and in the release build (`EXE=`) |
+| Cabinet spots | Automatic test and pictures. Not with a running game |
+| Graphics page, effects | Desktop |
+| Frame time | About 355 fps at headset size with both cabinets and glow on an RTX 4070, see [performance.md](performance.md) |
+| On-screen keyboard | Automatic test and pictures |
+| Player cards | Automatic test with a test game that reads the file while the key is down. Not with a real game, not in a headset |
+| Playing together | See [below](#playing-together-where-it-stands-2026-12-24) |
+| VRM avatars | Loading takes 12 to 200 ms in the background, the longest frame meanwhile was 20 ms. The own avatar costs about 0.25 ms per frame (desktop 1600 x 1200, RTX 4070, a detailed avatar). Automatic test and pictures with seven real VRM 0.x files and generated ones of 0.x and 1.0. Sending between two XRCades on one PC, also through a room service. Not in a headset, not with a real file of VRM 1.0, not between two PCs |
+| Exported build | Starts, loads both cabinets, finds a room in the online list and joins it: two copies on one PC |
+| Browser for avatars, cabinets and rooms | Automatic test with a list on the PC. The official list is read from the main branch of the repository |
+
+## Open
+
+**Still to test**
+
+- The new way to change the resolution, in a real headset. `tests/Xr.Api` only uses a stand-in.
+- Everything in a headset: reach, sizes, menu, glow, foveated rendering, turned cabinets, comfort when a room change moves the player.
+
+**Known gaps**
+
+- Avatars: body trackers were only tried with made-up ones. Arms get at most 30 % longer to reach a controller, so very short ones do not arrive. An avatar without a picture of its own shows a symbol in the menu.
+- **Plain floor** has no spots on purpose. It shows the row.
+- MaiDXR, 95 % of the model lines against the drawings: back sheets, side lamps, camera, speaker panel and arm in plan within 3 mm; arm ends, casters, foot recess and mains recess within 5 mm; speaker openings 5.5 mm, levelling feet 6.3 mm. The mat outline is within 1 mm. The back is measured on the picture of the rear, not on dimensions. Not copied: the outline of the name plate, the type labels on the back. WACVR: wheel holders within 4 mm.
+- Of 32-bit games only the picture works. The serial, I/O, touch, camera and state hooks are 64-bit only.
+- Direct3D 9 games in exclusive fullscreen are not tried. Plain Direct3D 9 (not 9Ex) goes through main memory: one frame later, and about 57 pictures per second at 1440p without a limit.
+- Cabinets from packages have no card reader: there is no node for it in the public API yet.
+- The on-screen keyboard has Latin letters only.
+
+## Traps
+
+Each of these cost time once.
+
+**Games and hooks**
+
+- **A folder beside the game may be another game.** Two games in sibling folders look like one game with its service. The I/O board search takes a program from beside the game only after 10 seconds, and only when no other game runs in its folder or came from its start.
+- **Start order.** Many games open ports and look for cameras and boards only at the start. XRCade first, then the game.
+- **A loader may emulate the same device.** Then the game never opens the port. Its emulation of the touch panel has to be off for XRCade's touch.
+- **MaiDXR has its own setting for a stand-in touch panel, `DummyTouchPanel`.** With 1 a held touch flickers: the game counted it in 21 to 49 % of its frames. With 0 in all of them, also at the 20 ms pace of XRCade's reports. It has to be 0.
+- **Decimal comma.** With German number formats in Windows, one game misread its songs and froze. XRCade shows such a game English formats (`English number format`), Windows stays as it is.
+- **Games ignore keys in the background.** Keys go to the game's window, and the game has to believe that it is active.
+- **LED boards are asked questions at the start.** A board that only listens fails the game's check, and the lamps stay dark.
+- **Shared functions.** A function that sends LED colours may send other commands too. Use `when` in the profile.
+- **Restart of the game.** Windows can give the new process the old id. Compare the start time as well.
+- **Administrator.** A game that runs as administrator can only be hooked by an XRCade that does too.
+
+**Godot**
+
+- **A new `[GlobalClass]` or `class_name` is unknown until `--import` ran.** `dotnet build` first, then the import.
+- **Commit the `.uid` and `.import` files** that Godot makes for new files.
+- **GDScript tests that hit a script error keep running.** Give every test a time limit.
+- **`--headless` renders nothing.** Pictures and frame times need a window.
+- **The scene is saved with `uid` and `unique_id`.** Keep them when you edit a `.tscn` by hand.
+- **Materials are shared.** Changing one changes every object that uses it. Give each cabinet or spot its own copy.
+- **The first run after a shader change stutters.** Measure the second one.
+- **An avatar file may leave out what the VRM add-on reads without asking.** Its script then stops half way: no face, wrong materials, but no failed load. Read the log, not only the result.
+- **Errors from `material-design-icons`** at every import are old and harmless.
+- **`RenderTargetSizeMultiplier` belongs before the start of OpenXR.** `XRStartup` sets it once from the saved resolution. Changed live, the view in the headset was stretched and out of place. `GraphicsSettings` uses `Scaling3DScale` for changes while XRCade runs.
+- **`Motion.Smooth` keeps the look a button had at first.** A later change of `ThemeTypeVariation` only changes its text. Use two buttons.
+
+**Tests**
+
+- **The real settings hook the running game.** Always set `APPDATA` to an empty folder.
+- **The name of a card and of its entry in the navigation are the same.** A test that looks for a button by name finds the navigation first. Filter by size.
+- **`taskkill` from Git Bash can fail without a message.** Check that the program is gone.
+- **A test program may need its DLL beside it.** `io_test_app.exe` ends at once without it, and the I/O board test then reports that nothing connects.
+- **A release build ignores `--script`.** Start a test in it through an `override.cfg` with an autoload beside the `.exe`, and delete that file afterwards.
+- **Averages hide stalls.** XRCade ran at high frame rates and still froze twice a second. List the longest frames.
+
+- **A second XRCade in the network joins the test.** Two pairs at a time spoil each other's result. Check that UDP port 47630 is free.
+- **Two programs that test each other must wait for each other**, not for a time. One that is done leaves the room.
+
+**Looks**
+
+- **Artwork is flipped or cut easily.** Compare every new model side by side with the original.
+- **Glow over a whole surface looks cheap.** Real lamps are bright at one edge and fall off.
+- **Parts that do not exist on the real machine were always rejected.** Work from the manual and from photos.
+- **White neon only gets grey when it is dimmed.** Dim its glow, not the tube.
+
+## History
+
+| When | What |
+|---|---|
+| 2026-12-12 | Godot 4.8, native OpenXR in place of XR Tools |
+| 2026-12-13 | Game picture through shared textures, moved to its own add-on. Second cabinet. Serial hook. Settings panel |
+| 2026-12-23 | Arcade room and more rooms, laser pointer, menu for VR. Neutral names. Game phases, circle fit, statistics banner, solid cabinets |
+| 2026-12-24 | Both cabinets rebuilt from drawings, lights from the game. I/O board, touch, camera and function hooks. Packages and creator kit. Graphics page, no more stalls. Cabinet spots, this documentation |
+| 2026-12-25 | Player cards with card readers on both cabinets, on-screen keyboard |
+| 2026-12-25 | VRM avatars: import, change during a game, sent to other players |
+
+`git log` has the details. The commit bodies say why.
+
+## How to keep this file useful
+
+- Change the entry that is no longer true. Do not add a second one below it.
+- A decision needs its reason and what it replaced. A trap needs what happens and what to do.
+- State facts that were tested, and how. Write "not tested" when nobody did.
+- What the code or `git log` shows clearly does not belong here.
+- No names of real games, no passwords, no paths of a private PC.
+- Change the date at the top.
+
+## Playing together: where it stands (2026-12-24)
+
+| Part | State |
+|---|---|
+| Room, avatars, voice in the local network | Automatic test, two XRCades on one PC |
+| MaiDXR shared by one PC (PyroWave) | Real game on one PC. Not with two PCs |
+| Rooms over the internet: code, invitation, list | Automatic test, two XRCades on one PC with the service on the same PC. The list and the code also with the real service. Not between two PCs |
+| Cabinets and screens of players with their own game | Automatic test, two XRCades on one PC. Not between two PCs |
+| H.264 picture and Opus sound for the internet | Same test |
+| In-store connect (`Scripts/InStore`) | WACVR: two, three and four copies on one PC, each with its own XRCade, from the matching room through a song to the result. Versus with two and three, co-op with two and four, and three of the machines took a turn as host. Not over the internet, and not with a game that is logged in to a server: the test copies were offline with only the lock on the mode removed. MaiDXR: two copies on one PC, one guest on each, two songs together to the result, each machine recruited once, with mai cross connect off. With two guests on each, four in all, one song to the result, and both machines showed the same four scores. A test driver pressed the buttons and set the machine group and the standard machine. Not with two PCs, or players who are logged in |
+| mai cross connect (`mai-cross-connect`) | Common state and transport tested. The mod loads in the game's script runtime. Not played |
+
+**Decisions**
+
+- **Two ways for MaiDXR.** One shared game is right for a LAN. Over the internet a touch would arrive too late, so both PCs run the game and exchange judgements.
+- **Two different things.** In-store connect links different cabinets of any game and is part of XRCade. Mai cross connect splits one MaiDXR cabinet over two PCs and has its own repository.
+- **One link per cabinet.** Both would otherwise go into the same MaiDXR game. An add-on claims its cabinet (`InStoreConnect.Claim`), and mai cross connect is off by default. Other cabinets in the room stay linked.
+- **What the relay adds.** Measured with a small program between two XRCades on one PC at 100 frames per second: 33 ms there and back on average, 40 ms at most, nothing lost of 1000 messages. A log of the times shows that almost all of it is waiting for the next frame of each XRCade. Other frame rates were not measured. In the WACVR test all 12,920 messages of the host arrived. In the MaiDXR test no UDP message was lost during the songs. Its scores go over TCP.
+- **In-store connect knows no game.** It passes on ports it finds open. A list of ports or keys of real games would not belong into an open repository.
+- **Loopback addresses for other machines.** Two instances on one PC must be possible for tests, hence `127.<128 + own>.x.y`.
+- **Together from the login to the end, or not at all.** The game is not made for a second player who comes or goes within a visit. Card, map, tickets and saving stay with each player's own game; there the other one is a guest.
+- **A pilot presses the other half's buttons.** It compares states. Sending button presses would drift apart after one lost message or a different song list.
+
+**Traps**
+
+- **The starter of a game answers for Windows.** It points the game's imports at its own address functions, sometimes after the relay hook came in. The hook therefore looks at these imports again and again, not once per module.
+- **A game may have no port open to others and still wait for answers.** WACVR closes its search port when it joins a room and talks from a port that Windows chose. The relay delivers to every port the game has sent from.
+- **A host may join its own session at 127.0.0.1.** With two games on one PC the relay moves the ports of each game to an address of its own, so the hook sends that traffic there too. With one game on a PC nothing is moved.
+- The capture's texture is a stand-in: send `get_frame_rid()`.
+- Without a phase profile the plan for songs never starts.
+- Test pictures stall the sound. Do not count gaps while taking them.
+- Tests must name a game program that does not exist (`game_program`), or they attach to a game that runs.
+- Injecting into a process in its first milliseconds fails with `NotReady`: try again.
+
+**Needed for a release:** two PCs in different networks, a headset with two players.

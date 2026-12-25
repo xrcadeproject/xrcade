@@ -1,0 +1,1276 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/carpet.png" id="1_carpet"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/ceiling.png" id="2_ceiling"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/wall.png" id="3_wall"]
+[ext_resource type="FontFile" path="res://Fonts/Audiowide-Regular.ttf" id="4_Audiowide-Regular"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/poster_sun.png" id="5_poster_sun"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/poster_rings.png" id="6_poster_rings"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/poster_invader.png" id="7_poster_invader"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/poster_stripes.png" id="8_poster_stripes"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Worlds/models/upright_cabinet.tres" id="9_upright_cabinet"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/screen_invaders.png" id="10_screen_invaders"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/screen_racer.png" id="11_screen_racer"]
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/screen_rhythm.png" id="12_screen_rhythm"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseEffects.cs" id="20_effects"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseLook.cs" id="21_look"]
+[ext_resource type="Script" path="res://Scripts/Api/CabinetSpot.cs" id="cabinet_spot"]
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 1
+background_color = Color(0.01, 0.008, 0.02, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.55, 0.85, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+
+[sub_resource type="PlaneMesh" id="plane_8"]
+size = Vector2(8, 8)
+subdivide_width = 47
+subdivide_depth = 47
+
+[sub_resource type="StandardMaterial3D" id="mat_carpet"]
+shading_mode = 2
+albedo_texture = ExtResource("1_carpet")
+metallic_specular = 0.1
+emission_enabled = true
+emission_texture = ExtResource("1_carpet")
+emission_energy_multiplier = 0.12
+uv1_scale = Vector3(5, 5, 1)
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_ceiling"]
+shading_mode = 2
+albedo_texture = ExtResource("2_ceiling")
+metallic_specular = 0.1
+uv1_scale = Vector3(6.6667, 6.6667, 1)
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_wall"]
+shading_mode = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("3_wall")
+metallic_specular = 0.2
+uv1_scale = Vector3(4, 1, 1)
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_dark"]
+shading_mode = 2
+albedo_color = Color(0.035, 0.033, 0.045, 1)
+metallic_specular = 0.2
+
+[sub_resource type="StandardMaterial3D" id="mat_metal"]
+shading_mode = 2
+albedo_color = Color(0.2, 0.2, 0.23, 1)
+metallic_specular = 0.2
+roughness = 0.6
+
+[sub_resource type="QuadMesh" id="quad_8_3p2"]
+size = Vector2(8, 3.2)
+subdivide_width = 47
+subdivide_depth = 19
+
+[sub_resource type="BoxMesh" id="box_8_0p1_0p03"]
+size = Vector3(8, 0.1, 0.03)
+subdivide_width = 39
+
+[sub_resource type="BoxMesh" id="box_8_0p12_0p1"]
+size = Vector3(8, 0.12, 0.1)
+subdivide_width = 39
+
+[sub_resource type="Gradient" id="grad_shade_edge"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(0, 0, 0, 0.75, 0, 0, 0, 0.45, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="tex_shade_edge"]
+gradient = SubResource("grad_shade_edge")
+width = 64
+height = 64
+fill_from = Vector2(0.5, 0)
+fill_to = Vector2(0.5, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_shade_edge"]
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("tex_shade_edge")
+
+[sub_resource type="QuadMesh" id="quad_8_0p6"]
+size = Vector2(8, 0.6)
+
+[sub_resource type="StandardMaterial3D" id="mat_neon_pink"]
+shading_mode = 0
+albedo_color = Color(1, 0.435, 0.795, 1)
+
+[sub_resource type="BoxMesh" id="box_7p9_0p025_0p025"]
+size = Vector3(7.9, 0.025, 0.025)
+subdivide_width = 39
+
+[sub_resource type="Gradient" id="grad_halo_strip"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0.3, 0.3, 0.3, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="tex_halo_strip"]
+gradient = SubResource("grad_halo_strip")
+width = 64
+height = 64
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+repeat = 2
+
+[sub_resource type="StandardMaterial3D" id="mat_halo_pink_top"]
+blend_mode = 1
+shading_mode = 0
+transparency = 1
+albedo_color = Color(0.32, 0.0576, 0.2112, 1)
+albedo_texture = SubResource("tex_halo_strip")
+
+[sub_resource type="QuadMesh" id="quad_8_0p9"]
+size = Vector2(8, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="mat_neon_cyan"]
+shading_mode = 0
+albedo_color = Color(0.375, 0.96, 1, 1)
+
+[sub_resource type="BoxMesh" id="box_7p9_0p02_0p02"]
+size = Vector3(7.9, 0.02, 0.02)
+subdivide_width = 39
+
+[sub_resource type="StandardMaterial3D" id="mat_halo_cyan_low"]
+blend_mode = 1
+shading_mode = 0
+transparency = 1
+albedo_color = Color(0.022, 0.1936, 0.22, 1)
+albedo_texture = SubResource("tex_halo_strip")
+
+[sub_resource type="QuadMesh" id="quad_8_0p5"]
+size = Vector2(8, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="mat_halo_cyan_top"]
+blend_mode = 1
+shading_mode = 0
+transparency = 1
+albedo_color = Color(0.032, 0.2816, 0.32, 1)
+albedo_texture = SubResource("tex_halo_strip")
+
+[sub_resource type="StandardMaterial3D" id="mat_halo_pink_low"]
+blend_mode = 1
+shading_mode = 0
+transparency = 1
+albedo_color = Color(0.22, 0.0396, 0.1452, 1)
+albedo_texture = SubResource("tex_halo_strip")
+
+[sub_resource type="StandardMaterial3D" id="mat_light_panel"]
+shading_mode = 0
+albedo_color = Color(1, 0.93, 0.86, 1)
+
+[sub_resource type="BoxMesh" id="box_1p3_0p04_0p42"]
+size = Vector3(1.3, 0.04, 0.42)
+subdivide_width = 6
+
+[sub_resource type="BoxMesh" id="box_1p2_0p02_0p32"]
+size = Vector3(1.2, 0.02, 0.32)
+subdivide_width = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_neon_purple"]
+shading_mode = 0
+albedo_color = Color(0.735, 0.54, 1, 1)
+
+[sub_resource type="BoxMesh" id="box_5p2_0p025_0p025"]
+size = Vector3(5.2, 0.025, 0.025)
+subdivide_width = 25
+
+[sub_resource type="BoxMesh" id="box_0p025_0p025_5"]
+size = Vector3(0.025, 0.025, 5)
+subdivide_depth = 24
+
+[sub_resource type="Gradient" id="grad_halo_radial"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0.3, 0.3, 0.3, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="tex_halo_radial"]
+gradient = SubResource("grad_halo_radial")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="mat_halo_sign"]
+blend_mode = 1
+shading_mode = 0
+transparency = 1
+albedo_color = Color(0.45, 0.081, 0.297, 1)
+albedo_texture = SubResource("tex_halo_radial")
+
+[sub_resource type="QuadMesh" id="quad_4p2_1"]
+size = Vector2(4.2, 1)
+
+[sub_resource type="BoxMesh" id="box_0p86_1p26_0p03"]
+size = Vector3(0.86, 1.26, 0.03)
+subdivide_width = 4
+subdivide_height = 6
+
+[sub_resource type="StandardMaterial3D" id="mat_poster_sun"]
+shading_mode = 2
+albedo_texture = ExtResource("5_poster_sun")
+metallic_specular = 0.2
+emission_enabled = true
+emission_texture = ExtResource("5_poster_sun")
+emission_energy_multiplier = 0.35
+texture_filter = 5
+
+[sub_resource type="QuadMesh" id="quad_0p8_1p2"]
+size = Vector2(0.8, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="mat_poster_rings"]
+shading_mode = 2
+albedo_texture = ExtResource("6_poster_rings")
+metallic_specular = 0.2
+emission_enabled = true
+emission_texture = ExtResource("6_poster_rings")
+emission_energy_multiplier = 0.35
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_poster_invader"]
+shading_mode = 2
+albedo_texture = ExtResource("7_poster_invader")
+metallic_specular = 0.2
+emission_enabled = true
+emission_texture = ExtResource("7_poster_invader")
+emission_energy_multiplier = 0.35
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_poster_stripes"]
+shading_mode = 2
+albedo_texture = ExtResource("8_poster_stripes")
+metallic_specular = 0.2
+emission_enabled = true
+emission_texture = ExtResource("8_poster_stripes")
+emission_energy_multiplier = 0.35
+texture_filter = 5
+
+[sub_resource type="BoxMesh" id="box_0p56_0p81_0p03"]
+size = Vector3(0.56, 0.81, 0.03)
+subdivide_width = 2
+subdivide_height = 4
+
+[sub_resource type="QuadMesh" id="quad_0p5_0p75"]
+size = Vector2(0.5, 0.75)
+
+[sub_resource type="StandardMaterial3D" id="mat_cab_body"]
+shading_mode = 2
+albedo_color = Color(0.13, 0.12, 0.17, 1)
+metallic_specular = 0.2
+vertex_color_use_as_albedo = true
+
+[sub_resource type="StandardMaterial3D" id="mat_cab_controls"]
+shading_mode = 2
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+metallic_specular = 0.4
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="mat_cab_side_poster_invader"]
+shading_mode = 2
+albedo_texture = ExtResource("7_poster_invader")
+vertex_color_use_as_albedo = true
+metallic_specular = 0.2
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_screen_invaders"]
+shading_mode = 0
+albedo_texture = ExtResource("10_screen_invaders")
+texture_filter = 4
+
+[sub_resource type="StandardMaterial3D" id="mat_marquee_green"]
+shading_mode = 0
+albedo_color = Color(0.185, 0.57, 0.2675, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_neon_green"]
+shading_mode = 0
+albedo_color = Color(0.525, 1, 0.6375, 1)
+
+[sub_resource type="Gradient" id="grad_shade_blob"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(0, 0, 0, 0.85, 0, 0, 0, 0.8, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="tex_shade_blob"]
+gradient = SubResource("grad_shade_blob")
+width = 64
+height = 64
+fill = 2
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="mat_shade_blob"]
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("tex_shade_blob")
+
+[sub_resource type="QuadMesh" id="quad_1p25_1p35"]
+size = Vector2(1.25, 1.35)
+
+[sub_resource type="BoxShape3D" id="shape_0p78_1p9_0p9"]
+size = Vector3(0.78, 1.9, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="mat_cab_side_poster_sun"]
+shading_mode = 2
+albedo_texture = ExtResource("5_poster_sun")
+vertex_color_use_as_albedo = true
+metallic_specular = 0.2
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_screen_racer"]
+shading_mode = 0
+albedo_texture = ExtResource("11_screen_racer")
+texture_filter = 4
+
+[sub_resource type="StandardMaterial3D" id="mat_marquee_orange"]
+shading_mode = 0
+albedo_color = Color(0.57, 0.295, 0.086, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_neon_orange"]
+shading_mode = 0
+albedo_color = Color(1, 0.675, 0.39, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_cab_side_poster_rings"]
+shading_mode = 2
+albedo_texture = ExtResource("6_poster_rings")
+vertex_color_use_as_albedo = true
+metallic_specular = 0.2
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="mat_screen_rhythm"]
+shading_mode = 0
+albedo_texture = ExtResource("12_screen_rhythm")
+texture_filter = 4
+
+[sub_resource type="StandardMaterial3D" id="mat_marquee_pink"]
+shading_mode = 0
+albedo_color = Color(0.57, 0.119, 0.383, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_seat"]
+shading_mode = 2
+albedo_color = Color(0.42, 0.05, 0.2, 1)
+metallic_specular = 0.2
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="box_1p4_0p1_0p42"]
+size = Vector3(1.4, 0.1, 0.42)
+subdivide_width = 6
+
+[sub_resource type="BoxMesh" id="box_0p06_0p38_0p36"]
+size = Vector3(0.06, 0.38, 0.36)
+
+[sub_resource type="QuadMesh" id="quad_1p8_0p8"]
+size = Vector2(1.8, 0.8)
+
+[sub_resource type="BoxShape3D" id="shape_1p4_0p5_0p42"]
+size = Vector3(1.4, 0.5, 0.42)
+
+[sub_resource type="StandardMaterial3D" id="mat_token_case"]
+shading_mode = 2
+albedo_color = Color(0.1, 0.2, 0.5, 1)
+metallic_specular = 0.2
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="box_0p7_1p6_0p5"]
+size = Vector3(0.7, 1.6, 0.5)
+subdivide_width = 3
+subdivide_height = 7
+
+[sub_resource type="StandardMaterial3D" id="mat_token_front"]
+shading_mode = 0
+albedo_color = Color(0.75, 0.55, 0.08, 1)
+
+[sub_resource type="QuadMesh" id="quad_0p6_0p36"]
+size = Vector2(0.6, 0.36)
+
+[sub_resource type="BoxMesh" id="box_0p3_0p16_0p04"]
+size = Vector3(0.3, 0.16, 0.04)
+
+[sub_resource type="BoxMesh" id="box_0p4_0p12_0p1"]
+size = Vector3(0.4, 0.12, 0.1)
+
+[sub_resource type="QuadMesh" id="quad_1p15_0p95"]
+size = Vector2(1.15, 0.95)
+
+[sub_resource type="BoxShape3D" id="shape_0p7_1p6_0p55"]
+size = Vector3(0.7, 1.6, 0.55)
+
+[sub_resource type="BoxMesh" id="box_1p9_2p25_0p06"]
+size = Vector3(1.9, 2.25, 0.06)
+subdivide_width = 9
+subdivide_height = 11
+
+[sub_resource type="StandardMaterial3D" id="mat_door"]
+shading_mode = 2
+albedo_color = Color(0.13, 0.12, 0.17, 1)
+metallic_specular = 0.2
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="box_0p86_2p1_0p04"]
+size = Vector3(0.86, 2.1, 0.04)
+subdivide_width = 4
+subdivide_height = 10
+
+[sub_resource type="BoxMesh" id="box_0p6_0p04_0p04"]
+size = Vector3(0.6, 0.04, 0.04)
+subdivide_width = 2
+
+[sub_resource type="BoxMesh" id="box_0p55_0p2_0p06"]
+size = Vector3(0.55, 0.2, 0.06)
+subdivide_width = 2
+
+[sub_resource type="WorldBoundaryShape3D" id="floor_shape"]
+
+[sub_resource type="BoxShape3D" id="shape_10_4_1"]
+size = Vector3(10, 4, 1)
+
+[sub_resource type="BoxShape3D" id="shape_1_4_10"]
+size = Vector3(1, 4, 10)
+
+[sub_resource type="Resource" id="look_playing"]
+script = ExtResource("21_look")
+Phase = 5
+LightEnergy = 0.35
+Ambient = 0.4
+Neon = 1.9
+FadeSeconds = 2.5
+
+[sub_resource type="Resource" id="look_result"]
+script = ExtResource("21_look")
+Phase = 6
+LightEnergy = 0.85
+LightColor = Color(1, 0.75, 0.5, 1)
+LightColorAmount = 0.35
+Ambient = 0.85
+Neon = 2.3
+FadeSeconds = 0.8
+HoldSeconds = 5
+Animation = "celebrate"
+
+[sub_resource type="Animation" id="anim_reset"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Decoration/Sign:scale")
+tracks/0/interp = 2
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector3(1, 1, 1)]
+}
+
+[sub_resource type="Animation" id="anim_celebrate"]
+resource_name = "celebrate"
+length = 4.8
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Decoration/Sign:scale")
+tracks/0/interp = 2
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.8, 1.6, 2.4, 3.2, 4, 4.8),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(1, 1, 1), Vector3(1.08, 1.08, 1), Vector3(1, 1, 1), Vector3(1.08, 1.08, 1), Vector3(1, 1, 1), Vector3(1.05, 1.05, 1), Vector3(1, 1, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="anim_library"]
+_data = {
+&"RESET": SubResource("anim_reset"),
+&"celebrate": SubResource("anim_celebrate")
+}
+
+[node name="ArcadeRoom" type="Node3D" unique_id=1337671203]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=548563997]
+environment = SubResource("environment")
+
+[node name="Shell" type="Node3D" parent="." unique_id=1592975437]
+
+[node name="Carpet" type="MeshInstance3D" parent="Shell" unique_id=769949151]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+mesh = SubResource("plane_8")
+surface_material_override/0 = SubResource("mat_carpet")
+
+[node name="Ceiling" type="MeshInstance3D" parent="Shell" unique_id=1707665180]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 3.2, 0.5)
+mesh = SubResource("plane_8")
+surface_material_override/0 = SubResource("mat_ceiling")
+
+[node name="WallBack" type="Node3D" parent="Shell" unique_id=1482723312]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3.5)
+
+[node name="Panel" type="MeshInstance3D" parent="Shell/WallBack" unique_id=2023896566]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+mesh = SubResource("quad_8_3p2")
+surface_material_override/0 = SubResource("mat_wall")
+
+[node name="Baseboard" type="MeshInstance3D" parent="Shell/WallBack" unique_id=1807131033]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0.015)
+mesh = SubResource("box_8_0p1_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Cornice" type="MeshInstance3D" parent="Shell/WallBack" unique_id=1588920085]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.14, 0.05)
+mesh = SubResource("box_8_0p12_0p1")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="FloorShade" type="MeshInstance3D" parent="Shell/WallBack" unique_id=1400227408]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, 0.3)
+mesh = SubResource("quad_8_0p6")
+surface_material_override/0 = SubResource("mat_shade_edge")
+
+[node name="NeonTop" type="MeshInstance3D" parent="Shell/WallBack" unique_id=1980677841]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.03)
+mesh = SubResource("box_7p9_0p025_0p025")
+surface_material_override/0 = SubResource("mat_neon_pink")
+
+[node name="NeonTopGlow" type="MeshInstance3D" parent="Shell/WallBack" unique_id=1138251923]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.012)
+mesh = SubResource("quad_8_0p9")
+surface_material_override/0 = SubResource("mat_halo_pink_top")
+
+[node name="NeonBottom" type="MeshInstance3D" parent="Shell/WallBack" unique_id=62288248]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.025)
+mesh = SubResource("box_7p9_0p02_0p02")
+surface_material_override/0 = SubResource("mat_neon_cyan")
+
+[node name="NeonBottomGlow" type="MeshInstance3D" parent="Shell/WallBack" unique_id=1804633856]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0.034)
+mesh = SubResource("quad_8_0p5")
+surface_material_override/0 = SubResource("mat_halo_cyan_low")
+
+[node name="WallFront" type="Node3D" parent="Shell" unique_id=999917038]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 4.5)
+
+[node name="Panel" type="MeshInstance3D" parent="Shell/WallFront" unique_id=1666358332]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+mesh = SubResource("quad_8_3p2")
+surface_material_override/0 = SubResource("mat_wall")
+
+[node name="Baseboard" type="MeshInstance3D" parent="Shell/WallFront" unique_id=2025843131]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0.015)
+mesh = SubResource("box_8_0p1_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Cornice" type="MeshInstance3D" parent="Shell/WallFront" unique_id=534836508]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.14, 0.05)
+mesh = SubResource("box_8_0p12_0p1")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="FloorShade" type="MeshInstance3D" parent="Shell/WallFront" unique_id=1393662251]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, 0.3)
+mesh = SubResource("quad_8_0p6")
+surface_material_override/0 = SubResource("mat_shade_edge")
+
+[node name="NeonTop" type="MeshInstance3D" parent="Shell/WallFront" unique_id=111354013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.03)
+mesh = SubResource("box_7p9_0p025_0p025")
+surface_material_override/0 = SubResource("mat_neon_pink")
+
+[node name="NeonTopGlow" type="MeshInstance3D" parent="Shell/WallFront" unique_id=1934669086]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.012)
+mesh = SubResource("quad_8_0p9")
+surface_material_override/0 = SubResource("mat_halo_pink_top")
+
+[node name="NeonBottom" type="MeshInstance3D" parent="Shell/WallFront" unique_id=336835655]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.025)
+mesh = SubResource("box_7p9_0p02_0p02")
+surface_material_override/0 = SubResource("mat_neon_cyan")
+
+[node name="NeonBottomGlow" type="MeshInstance3D" parent="Shell/WallFront" unique_id=243107964]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0.034)
+mesh = SubResource("quad_8_0p5")
+surface_material_override/0 = SubResource("mat_halo_cyan_low")
+
+[node name="WallLeft" type="Node3D" parent="Shell" unique_id=798420160]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4, 0, 0.5)
+
+[node name="Panel" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=1007318098]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+mesh = SubResource("quad_8_3p2")
+surface_material_override/0 = SubResource("mat_wall")
+
+[node name="Baseboard" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=1864972417]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0.015)
+mesh = SubResource("box_8_0p1_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Cornice" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=529511125]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.14, 0.05)
+mesh = SubResource("box_8_0p12_0p1")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="FloorShade" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=817671400]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, 0.3)
+mesh = SubResource("quad_8_0p6")
+surface_material_override/0 = SubResource("mat_shade_edge")
+
+[node name="NeonTop" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=1167717557]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.03)
+mesh = SubResource("box_7p9_0p025_0p025")
+surface_material_override/0 = SubResource("mat_neon_cyan")
+
+[node name="NeonTopGlow" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=218988356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.012)
+mesh = SubResource("quad_8_0p9")
+surface_material_override/0 = SubResource("mat_halo_cyan_top")
+
+[node name="NeonBottom" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=1232529315]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.025)
+mesh = SubResource("box_7p9_0p02_0p02")
+surface_material_override/0 = SubResource("mat_neon_pink")
+
+[node name="NeonBottomGlow" type="MeshInstance3D" parent="Shell/WallLeft" unique_id=535433645]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0.034)
+mesh = SubResource("quad_8_0p5")
+surface_material_override/0 = SubResource("mat_halo_pink_low")
+
+[node name="WallRight" type="Node3D" parent="Shell" unique_id=28162509]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 4, 0, 0.5)
+
+[node name="Panel" type="MeshInstance3D" parent="Shell/WallRight" unique_id=1570205073]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+mesh = SubResource("quad_8_3p2")
+surface_material_override/0 = SubResource("mat_wall")
+
+[node name="Baseboard" type="MeshInstance3D" parent="Shell/WallRight" unique_id=465423698]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0.015)
+mesh = SubResource("box_8_0p1_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Cornice" type="MeshInstance3D" parent="Shell/WallRight" unique_id=876497719]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.14, 0.05)
+mesh = SubResource("box_8_0p12_0p1")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="FloorShade" type="MeshInstance3D" parent="Shell/WallRight" unique_id=600183823]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, 0.3)
+mesh = SubResource("quad_8_0p6")
+surface_material_override/0 = SubResource("mat_shade_edge")
+
+[node name="NeonTop" type="MeshInstance3D" parent="Shell/WallRight" unique_id=391004505]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.03)
+mesh = SubResource("box_7p9_0p025_0p025")
+surface_material_override/0 = SubResource("mat_neon_cyan")
+
+[node name="NeonTopGlow" type="MeshInstance3D" parent="Shell/WallRight" unique_id=1967836689]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.012)
+mesh = SubResource("quad_8_0p9")
+surface_material_override/0 = SubResource("mat_halo_cyan_top")
+
+[node name="NeonBottom" type="MeshInstance3D" parent="Shell/WallRight" unique_id=1862854223]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.025)
+mesh = SubResource("box_7p9_0p02_0p02")
+surface_material_override/0 = SubResource("mat_neon_pink")
+
+[node name="NeonBottomGlow" type="MeshInstance3D" parent="Shell/WallRight" unique_id=1644382883]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0.034)
+mesh = SubResource("quad_8_0p5")
+surface_material_override/0 = SubResource("mat_halo_pink_low")
+
+[node name="LightFrame1" type="MeshInstance3D" parent="Shell" unique_id=836310265]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 3.18, -1)
+mesh = SubResource("box_1p3_0p04_0p42")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="LightPanel1" type="MeshInstance3D" parent="Shell" unique_id=342747440]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 3.155, -1)
+mesh = SubResource("box_1p2_0p02_0p32")
+surface_material_override/0 = SubResource("mat_light_panel")
+
+[node name="LightFrame2" type="MeshInstance3D" parent="Shell" unique_id=1636222396]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 3.18, -1)
+mesh = SubResource("box_1p3_0p04_0p42")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="LightPanel2" type="MeshInstance3D" parent="Shell" unique_id=1711860140]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 3.155, -1)
+mesh = SubResource("box_1p2_0p02_0p32")
+surface_material_override/0 = SubResource("mat_light_panel")
+
+[node name="LightFrame3" type="MeshInstance3D" parent="Shell" unique_id=154472229]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 3.18, 2.4)
+mesh = SubResource("box_1p3_0p04_0p42")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="LightPanel3" type="MeshInstance3D" parent="Shell" unique_id=298000758]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 3.155, 2.4)
+mesh = SubResource("box_1p2_0p02_0p32")
+surface_material_override/0 = SubResource("mat_light_panel")
+
+[node name="LightFrame4" type="MeshInstance3D" parent="Shell" unique_id=1326986383]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 3.18, 2.4)
+mesh = SubResource("box_1p3_0p04_0p42")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="LightPanel4" type="MeshInstance3D" parent="Shell" unique_id=1325969190]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 3.155, 2.4)
+mesh = SubResource("box_1p2_0p02_0p32")
+surface_material_override/0 = SubResource("mat_light_panel")
+
+[node name="CeilingNeon1" type="MeshInstance3D" parent="Shell" unique_id=955277376]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.17, -1.9)
+mesh = SubResource("box_5p2_0p025_0p025")
+surface_material_override/0 = SubResource("mat_neon_purple")
+
+[node name="CeilingNeon2" type="MeshInstance3D" parent="Shell" unique_id=272084532]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.17, 3.1)
+mesh = SubResource("box_5p2_0p025_0p025")
+surface_material_override/0 = SubResource("mat_neon_purple")
+
+[node name="CeilingNeon3" type="MeshInstance3D" parent="Shell" unique_id=283985085]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.6, 3.17, 0.6)
+mesh = SubResource("box_0p025_0p025_5")
+surface_material_override/0 = SubResource("mat_neon_purple")
+
+[node name="CeilingNeon4" type="MeshInstance3D" parent="Shell" unique_id=3811481]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 3.17, 0.6)
+mesh = SubResource("box_0p025_0p025_5")
+surface_material_override/0 = SubResource("mat_neon_purple")
+
+[node name="Lights" type="Node3D" parent="." unique_id=2088078429]
+
+[node name="PlayArea" type="OmniLight3D" parent="Lights" unique_id=1871327446]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0.6)
+light_color = Color(1, 0.92, 0.84, 1)
+light_energy = 1.3
+light_specular = 0.2
+omni_range = 6
+omni_attenuation = 1
+
+[node name="Lounge" type="OmniLight3D" parent="Lights" unique_id=11409882]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 2.9)
+light_color = Color(0.85, 0.72, 1, 1)
+light_energy = 1.4
+light_specular = 0.2
+omni_range = 5
+omni_attenuation = 1
+
+[node name="LeftRow" type="OmniLight3D" parent="Lights" unique_id=449804158]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 1.9, 2)
+light_color = Color(0.3, 0.85, 1, 1)
+light_energy = 0.8
+light_specular = 0.2
+omni_range = 3
+omni_attenuation = 1
+
+[node name="RightRow" type="OmniLight3D" parent="Lights" unique_id=1661279830]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 1.9, 2)
+light_color = Color(1, 0.4, 0.75, 1)
+light_energy = 0.8
+light_specular = 0.2
+omni_range = 3
+omni_attenuation = 1
+
+[node name="BackWall" type="OmniLight3D" parent="Lights" unique_id=462742285]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, -2.9)
+light_color = Color(1, 0.45, 0.8, 1)
+light_energy = 1
+light_specular = 0.2
+omni_range = 4
+omni_attenuation = 1
+
+[node name="Decoration" type="Node3D" parent="." unique_id=2061857248]
+
+[node name="SignGlow" type="MeshInstance3D" parent="Decoration" unique_id=2109733276]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.42, -3.47)
+mesh = SubResource("quad_4p2_1")
+surface_material_override/0 = SubResource("mat_halo_sign")
+
+[node name="Sign" type="Label3D" parent="Decoration" unique_id=356173997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.42, -3.44)
+pixel_size = 0.0026
+modulate = Color(1, 0.55, 0.85, 1)
+outline_modulate = Color(1, 0.18, 0.66, 1)
+text = "XRCADE"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 192
+outline_size = 24
+texture_filter = 5
+
+[node name="Poster1" type="Node3D" parent="Decoration" unique_id=1873481409]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.6, 1.75, -3.5)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster1" unique_id=357522695]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p86_1p26_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster1" unique_id=621278127]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p8_1p2")
+surface_material_override/0 = SubResource("mat_poster_sun")
+
+[node name="Poster2" type="Node3D" parent="Decoration" unique_id=673561182]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 1.75, -3.5)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster2" unique_id=2064758266]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p86_1p26_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster2" unique_id=427111573]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p8_1p2")
+surface_material_override/0 = SubResource("mat_poster_rings")
+
+[node name="Poster3" type="Node3D" parent="Decoration" unique_id=1157973580]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.99, 1.75, -1.6)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster3" unique_id=1881451080]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p86_1p26_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster3" unique_id=1455629859]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p8_1p2")
+surface_material_override/0 = SubResource("mat_poster_invader")
+
+[node name="Poster4" type="Node3D" parent="Decoration" unique_id=1343745361]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 3.99, 1.75, -1.6)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster4" unique_id=439760662]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p86_1p26_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster4" unique_id=390130487]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p8_1p2")
+surface_material_override/0 = SubResource("mat_poster_stripes")
+
+[node name="Poster5" type="Node3D" parent="Decoration" unique_id=2020730572]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.9, 1.75, 4.49)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster5" unique_id=2079959835]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p86_1p26_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster5" unique_id=1483142284]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p8_1p2")
+surface_material_override/0 = SubResource("mat_poster_stripes")
+
+[node name="Poster6" type="Node3D" parent="Decoration" unique_id=422794526]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.5, 1.75, 4.49)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster6" unique_id=2075681044]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p86_1p26_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster6" unique_id=2072528716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p8_1p2")
+surface_material_override/0 = SubResource("mat_poster_sun")
+
+[node name="Poster7" type="Node3D" parent="Decoration" unique_id=1919295642]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.2, 1.75, 4.49)
+
+[node name="Frame" type="MeshInstance3D" parent="Decoration/Poster7" unique_id=822966188]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("box_0p56_0p81_0p03")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Print" type="MeshInstance3D" parent="Decoration/Poster7" unique_id=641644281]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.034)
+mesh = SubResource("quad_0p5_0p75")
+surface_material_override/0 = SubResource("mat_poster_rings")
+
+[node name="Cabinets" type="Node3D" parent="." unique_id=46321679]
+
+[node name="Cabinet1" type="StaticBody3D" parent="Cabinets" unique_id=775649478]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.5, 0, 0.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="Cabinets/Cabinet1" unique_id=891005385]
+mesh = ExtResource("9_upright_cabinet")
+surface_material_override/0 = SubResource("mat_cab_body")
+surface_material_override/1 = SubResource("mat_cab_side_poster_invader")
+surface_material_override/2 = SubResource("mat_neon_green")
+surface_material_override/3 = SubResource("mat_screen_invaders")
+surface_material_override/4 = SubResource("mat_marquee_green")
+surface_material_override/5 = SubResource("mat_cab_controls")
+
+[node name="Title" type="Label3D" parent="Cabinets/Cabinet1" unique_id=356387905]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.735, 0.297)
+pixel_size = 0.0011
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.02, 0.01, 0.05, 1)
+text = "ASTRO PESTS"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Shade" type="MeshInstance3D" parent="Cabinets/Cabinet1" unique_id=2009599434]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0.02)
+mesh = SubResource("quad_1p25_1p35")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cabinets/Cabinet1" unique_id=312892467]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.02)
+shape = SubResource("shape_0p78_1p9_0p9")
+
+[node name="Cabinet2" type="StaticBody3D" parent="Cabinets" unique_id=566531839]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.5, 0, 1.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="Cabinets/Cabinet2" unique_id=139886465]
+mesh = ExtResource("9_upright_cabinet")
+surface_material_override/0 = SubResource("mat_cab_body")
+surface_material_override/1 = SubResource("mat_cab_side_poster_sun")
+surface_material_override/2 = SubResource("mat_neon_orange")
+surface_material_override/3 = SubResource("mat_screen_racer")
+surface_material_override/4 = SubResource("mat_marquee_orange")
+surface_material_override/5 = SubResource("mat_cab_controls")
+
+[node name="Title" type="Label3D" parent="Cabinets/Cabinet2" unique_id=712652085]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.735, 0.297)
+pixel_size = 0.0011
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.02, 0.01, 0.05, 1)
+text = "SUNSET 88"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Shade" type="MeshInstance3D" parent="Cabinets/Cabinet2" unique_id=647163738]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0.02)
+mesh = SubResource("quad_1p25_1p35")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cabinets/Cabinet2" unique_id=1755353795]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.02)
+shape = SubResource("shape_0p78_1p9_0p9")
+
+[node name="Cabinet3" type="StaticBody3D" parent="Cabinets" unique_id=1295168856]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.5, 0, 2.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="Cabinets/Cabinet3" unique_id=1258728776]
+mesh = ExtResource("9_upright_cabinet")
+surface_material_override/0 = SubResource("mat_cab_body")
+surface_material_override/1 = SubResource("mat_cab_side_poster_rings")
+surface_material_override/2 = SubResource("mat_neon_pink")
+surface_material_override/3 = SubResource("mat_screen_rhythm")
+surface_material_override/4 = SubResource("mat_marquee_pink")
+surface_material_override/5 = SubResource("mat_cab_controls")
+
+[node name="Title" type="Label3D" parent="Cabinets/Cabinet3" unique_id=7265191]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.735, 0.297)
+pixel_size = 0.0011
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.02, 0.01, 0.05, 1)
+text = "BEAT LANES"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Shade" type="MeshInstance3D" parent="Cabinets/Cabinet3" unique_id=1279855052]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0.02)
+mesh = SubResource("quad_1p25_1p35")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cabinets/Cabinet3" unique_id=1455852710]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.02)
+shape = SubResource("shape_0p78_1p9_0p9")
+
+[node name="Cabinet4" type="StaticBody3D" parent="Cabinets" unique_id=1519722966]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 3.5, 0, 0.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="Cabinets/Cabinet4" unique_id=725627997]
+mesh = ExtResource("9_upright_cabinet")
+surface_material_override/0 = SubResource("mat_cab_body")
+surface_material_override/1 = SubResource("mat_cab_side_poster_sun")
+surface_material_override/2 = SubResource("mat_neon_orange")
+surface_material_override/3 = SubResource("mat_screen_racer")
+surface_material_override/4 = SubResource("mat_marquee_orange")
+surface_material_override/5 = SubResource("mat_cab_controls")
+
+[node name="Title" type="Label3D" parent="Cabinets/Cabinet4" unique_id=141782132]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.735, 0.297)
+pixel_size = 0.0011
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.02, 0.01, 0.05, 1)
+text = "SUNSET 88"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Shade" type="MeshInstance3D" parent="Cabinets/Cabinet4" unique_id=665629588]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0.02)
+mesh = SubResource("quad_1p25_1p35")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cabinets/Cabinet4" unique_id=763111222]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.02)
+shape = SubResource("shape_0p78_1p9_0p9")
+
+[node name="Cabinet5" type="StaticBody3D" parent="Cabinets" unique_id=1757754190]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 3.5, 0, 1.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="Cabinets/Cabinet5" unique_id=657267988]
+mesh = ExtResource("9_upright_cabinet")
+surface_material_override/0 = SubResource("mat_cab_body")
+surface_material_override/1 = SubResource("mat_cab_side_poster_rings")
+surface_material_override/2 = SubResource("mat_neon_pink")
+surface_material_override/3 = SubResource("mat_screen_rhythm")
+surface_material_override/4 = SubResource("mat_marquee_pink")
+surface_material_override/5 = SubResource("mat_cab_controls")
+
+[node name="Title" type="Label3D" parent="Cabinets/Cabinet5" unique_id=1032392419]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.735, 0.297)
+pixel_size = 0.0011
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.02, 0.01, 0.05, 1)
+text = "BEAT LANES"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Shade" type="MeshInstance3D" parent="Cabinets/Cabinet5" unique_id=1495550153]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0.02)
+mesh = SubResource("quad_1p25_1p35")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cabinets/Cabinet5" unique_id=678160544]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.02)
+shape = SubResource("shape_0p78_1p9_0p9")
+
+[node name="Cabinet6" type="StaticBody3D" parent="Cabinets" unique_id=396797508]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 3.5, 0, 2.75)
+
+[node name="Mesh" type="MeshInstance3D" parent="Cabinets/Cabinet6" unique_id=1033408624]
+mesh = ExtResource("9_upright_cabinet")
+surface_material_override/0 = SubResource("mat_cab_body")
+surface_material_override/1 = SubResource("mat_cab_side_poster_invader")
+surface_material_override/2 = SubResource("mat_neon_green")
+surface_material_override/3 = SubResource("mat_screen_invaders")
+surface_material_override/4 = SubResource("mat_marquee_green")
+surface_material_override/5 = SubResource("mat_cab_controls")
+
+[node name="Title" type="Label3D" parent="Cabinets/Cabinet6" unique_id=1014768379]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.735, 0.297)
+pixel_size = 0.0011
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.02, 0.01, 0.05, 1)
+text = "ASTRO PESTS"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Shade" type="MeshInstance3D" parent="Cabinets/Cabinet6" unique_id=1513265450]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0.02)
+mesh = SubResource("quad_1p25_1p35")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cabinets/Cabinet6" unique_id=378215003]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.02)
+shape = SubResource("shape_0p78_1p9_0p9")
+
+[node name="Furniture" type="Node3D" parent="." unique_id=122408570]
+
+[node name="Bench1" type="StaticBody3D" parent="Furniture" unique_id=550146304]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0, 4.12)
+
+[node name="Seat" type="MeshInstance3D" parent="Furniture/Bench1" unique_id=2094010357]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.43, 0)
+mesh = SubResource("box_1p4_0p1_0p42")
+surface_material_override/0 = SubResource("mat_seat")
+
+[node name="LegL" type="MeshInstance3D" parent="Furniture/Bench1" unique_id=2016512512]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 0.19, 0)
+mesh = SubResource("box_0p06_0p38_0p36")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="LegR" type="MeshInstance3D" parent="Furniture/Bench1" unique_id=49103412]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 0.19, 0)
+mesh = SubResource("box_0p06_0p38_0p36")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="Shade" type="MeshInstance3D" parent="Furniture/Bench1" unique_id=2038435448]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, -0.02)
+mesh = SubResource("quad_1p8_0p8")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Furniture/Bench1" unique_id=1610172545]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
+shape = SubResource("shape_1p4_0p5_0p42")
+
+[node name="Bench2" type="StaticBody3D" parent="Furniture" unique_id=768034778]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 4.12)
+
+[node name="Seat" type="MeshInstance3D" parent="Furniture/Bench2" unique_id=1814367902]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.43, 0)
+mesh = SubResource("box_1p4_0p1_0p42")
+surface_material_override/0 = SubResource("mat_seat")
+
+[node name="LegL" type="MeshInstance3D" parent="Furniture/Bench2" unique_id=868214941]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 0.19, 0)
+mesh = SubResource("box_0p06_0p38_0p36")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="LegR" type="MeshInstance3D" parent="Furniture/Bench2" unique_id=38799733]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 0.19, 0)
+mesh = SubResource("box_0p06_0p38_0p36")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="Shade" type="MeshInstance3D" parent="Furniture/Bench2" unique_id=1179110136]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, -0.02)
+mesh = SubResource("quad_1p8_0p8")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Furniture/Bench2" unique_id=1691655124]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
+shape = SubResource("shape_1p4_0p5_0p42")
+
+[node name="TokenMachine" type="StaticBody3D" parent="Furniture" unique_id=899424645]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3.45, 0, 4.15)
+
+[node name="Case" type="MeshInstance3D" parent="Furniture/TokenMachine" unique_id=786375173]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("box_0p7_1p6_0p5")
+surface_material_override/0 = SubResource("mat_token_case")
+
+[node name="Front" type="MeshInstance3D" parent="Furniture/TokenMachine" unique_id=808238575]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.33, 0.252)
+mesh = SubResource("quad_0p6_0p36")
+surface_material_override/0 = SubResource("mat_token_front")
+
+[node name="Title" type="Label3D" parent="Furniture/TokenMachine" unique_id=1242359719]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.33, 0.26)
+pixel_size = 0.0014
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.1, 0.05, 0, 1)
+text = "TOKENS"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Slot" type="MeshInstance3D" parent="Furniture/TokenMachine" unique_id=1806536467]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.25)
+mesh = SubResource("box_0p3_0p16_0p04")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="Tray" type="MeshInstance3D" parent="Furniture/TokenMachine" unique_id=19495691]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0.27)
+mesh = SubResource("box_0p4_0p12_0p1")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="Shade" type="MeshInstance3D" parent="Furniture/TokenMachine" unique_id=972428393]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.006, 0)
+mesh = SubResource("quad_1p15_0p95")
+surface_material_override/0 = SubResource("mat_shade_blob")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Furniture/TokenMachine" unique_id=100345724]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.02)
+shape = SubResource("shape_0p7_1p6_0p55")
+
+[node name="Door" type="Node3D" parent="Furniture" unique_id=1519899295]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -1.6, 0, 4.5)
+
+[node name="Frame" type="MeshInstance3D" parent="Furniture/Door" unique_id=388521640]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.125, 0.03)
+mesh = SubResource("box_1p9_2p25_0p06")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="LeafL" type="MeshInstance3D" parent="Furniture/Door" unique_id=1339413524]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.44, 1.05, 0.06)
+mesh = SubResource("box_0p86_2p1_0p04")
+surface_material_override/0 = SubResource("mat_door")
+
+[node name="LeafR" type="MeshInstance3D" parent="Furniture/Door" unique_id=2051233210]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.44, 1.05, 0.06)
+mesh = SubResource("box_0p86_2p1_0p04")
+surface_material_override/0 = SubResource("mat_door")
+
+[node name="BarL" type="MeshInstance3D" parent="Furniture/Door" unique_id=2049546536]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.44, 1.02, 0.1)
+mesh = SubResource("box_0p6_0p04_0p04")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="BarR" type="MeshInstance3D" parent="Furniture/Door" unique_id=422027073]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.44, 1.02, 0.1)
+mesh = SubResource("box_0p6_0p04_0p04")
+surface_material_override/0 = SubResource("mat_metal")
+
+[node name="ExitBox" type="MeshInstance3D" parent="Furniture/Door" unique_id=255594700]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.42, 0.05)
+mesh = SubResource("box_0p55_0p2_0p06")
+surface_material_override/0 = SubResource("mat_dark")
+
+[node name="Exit" type="Label3D" parent="Furniture/Door" unique_id=1622931594]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.42, 0.085)
+pixel_size = 0.002
+modulate = Color(0.4, 1, 0.55, 1)
+outline_modulate = Color(0.05, 0.3, 0.1, 1)
+text = "EXIT"
+font = ExtResource("4_Audiowide-Regular")
+font_size = 64
+outline_size = 8
+texture_filter = 5
+
+[node name="Collision" type="StaticBody3D" parent="." unique_id=528467360]
+
+[node name="Floor" type="CollisionShape3D" parent="Collision" unique_id=1996419596]
+shape = SubResource("floor_shape")
+
+[node name="Back" type="CollisionShape3D" parent="Collision" unique_id=1759848163]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -4)
+shape = SubResource("shape_10_4_1")
+
+[node name="Front" type="CollisionShape3D" parent="Collision" unique_id=2023023716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 5)
+shape = SubResource("shape_10_4_1")
+
+[node name="Left" type="CollisionShape3D" parent="Collision" unique_id=992578460]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 2, 0.5)
+shape = SubResource("shape_1_4_10")
+
+[node name="Right" type="CollisionShape3D" parent="Collision" unique_id=739554317]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 2, 0.5)
+shape = SubResource("shape_1_4_10")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("anim_library")
+}
+
+[node name="PhaseEffects" type="Node" parent="." node_paths=PackedStringArray("Lights", "Environment", "Animations")]
+script = ExtResource("20_effects")
+Lights = [NodePath("../Lights/PlayArea"), NodePath("../Lights/Lounge"), NodePath("../Lights/LeftRow"), NodePath("../Lights/RightRow"), NodePath("../Lights/BackWall")]
+LampMaterials = [SubResource("mat_light_panel")]
+NeonMaterials = [SubResource("mat_halo_pink_top"), SubResource("mat_halo_pink_low"), SubResource("mat_halo_cyan_top"), SubResource("mat_halo_cyan_low"), SubResource("mat_halo_sign")]
+Environment = NodePath("../WorldEnvironment")
+Animations = NodePath("../AnimationPlayer")
+Looks = [SubResource("look_playing"), SubResource("look_result")]
+
+[node name="Spots" type="Node3D" parent="."]
+
+[node name="Middle" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.52163)
+script = ExtResource("cabinet_spot")
+
+
+[node name="Right" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0, -1.52163)
+script = ExtResource("cabinet_spot")
+
+
+[node name="Left" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 0, -1.52163)
+script = ExtResource("cabinet_spot")

@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "packages": [
+    {
+      "type": "avatar",
+      "id": "devil",
+      "name": "Devil",
+      "author": "Polygonal Mind",
+      "version": "1.0.0",
+      "description": "100Avatars, CC0",
+      "url": "https://arweave.net/gfVzs1oH_aPaHVxpQK86HT_rqzyrFPOUKUrDJ30yprs",
+      "sha256": "2e428dd1846504a77f3936259f489a899cc92aa6179b769a1aee230f875a9b4d",
+      "size": 1393048
+    },
+    {
+      "type": "avatar",
+      "id": "polydancer",
+      "name": "Polydancer",
+      "author": "Polygonal Mind",
+      "version": "1.0.0",
+      "description": "100Avatars, CC0",
+      "url": "https://arweave.net/jPOg-G0MPH55ZQmamFhT9f8cHn-hjeAQ0mRO5gWeKMQ",
+      "sha256": "9bc28f2f2ab9d20aaa0da6c7b272a3f2363058414362bbfc176713c4585e4244",
+      "size": 1242088
+    },
+    {
+      "type": "avatar",
+      "id": "coffee_maker",
+      "name": "Coffee Maker",
+      "author": "Polygonal Mind",
+      "version": "1.0.0",
+      "description": "100Avatars, CC0",
+      "url": "https://arweave.net/WJOa34mvhIq-Igh3B1XRUSVVtVcBd_r-5VkdzwTK0BU",
+      "sha256": "86fca92ed62ab2a7dc2ebef18a00565d21dcfcaa557a28765bb63a3144997103",
+      "size": 1374656
+    },
+    {
+      "type": "avatar",
+      "id": "pitcher_dude",
+      "name": "Pitcher Dude",
+      "author": "Polygonal Mind",
+      "version": "1.0.0",
+      "description": "100Avatars, CC0",
+      "url": "https://arweave.net/x5nj6rhSvNnEIFGo7UDuL_HyNpPDD3xPhRJtzrRG6Po",
+      "sha256": "6f240fabc4cf08630e74861823c9807a3fa2dd0e0f37e1a147a5881cf2e50ca9",
+      "size": 6655461
+    }
+  ]
+}

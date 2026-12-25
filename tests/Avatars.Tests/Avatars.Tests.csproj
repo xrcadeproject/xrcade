@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks of avatar files and the order in which they are sent, no Godot needed: dotnet run -project tests/Avatars.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/Avatars/AvatarFile.cs" Link="Linked/AvatarFile.cs" />
+    <Compile Include="../../Scripts/Avatars/AvatarUploads.cs" Link="Linked/AvatarUploads.cs" />
+    <Compile Include="../Avatars.Api/TestAvatar.cs" Link="Linked/TestAvatar.cs" />
+  </ItemGroup>
+</Project>

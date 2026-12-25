@@ -1,0 +1,262 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseEffects.cs" id="1_effects"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseLook.cs" id="2_look"]
+[ext_resource type="Script" path="res://Scripts/Api/CabinetSpot.cs" id="cabinet_spot"]
+[ext_resource type="Script" path="res://Scripts/Api/RoomSettings.cs" id="3_settings"]
+[ext_resource type="Script" path="res://Scripts/Api/CabinetSetting.cs" id="4_setting"]
+[ext_resource type="Script" path="res://mods/__ID__/room.gd" id="5_room"]
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 1
+background_color = Color(0.02, 0.022, 0.024, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.85, 0.82, 1)
+ambient_light_energy = 0.35
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="mat_floor"]
+albedo_color = Color(0.3, 0.27, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="mat_wall"]
+albedo_color = Color(0.24, 0.33, 0.31, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="mat_strip"]
+albedo_color = Color(0.2, 0.75, 0.6, 1)
+emission_enabled = true
+emission = Color(0.1, 0.7, 0.52, 1)
+
+[sub_resource type="PlaneMesh" id="mesh_floor"]
+material = SubResource("mat_floor")
+size = Vector2(6.4, 6.4)
+
+[sub_resource type="BoxMesh" id="mesh_wall"]
+material = SubResource("mat_wall")
+size = Vector3(6.6, 3, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh_strip"]
+material = SubResource("mat_strip")
+size = Vector3(6.4, 0.05, 0.03)
+
+[sub_resource type="WorldBoundaryShape3D" id="shape_floor"]
+
+[sub_resource type="BoxShape3D" id="shape_wall"]
+size = Vector3(6.6, 3, 0.1)
+
+[sub_resource type="Resource" id="look_playing"]
+script = ExtResource("2_look")
+Phase = 5
+LightEnergy = 0.35
+Ambient = 0.5
+Neon = 1.6
+
+[sub_resource type="Resource" id="look_result"]
+script = ExtResource("2_look")
+Phase = 6
+LightEnergy = 1.3
+Neon = 2.0
+FadeSeconds = 0.6
+HoldSeconds = 6.0
+
+[sub_resource type="StandardMaterial3D" id="mat_glow_middle"]
+albedo_color = Color(0.1, 0.35, 0.28, 1)
+emission_enabled = true
+emission = Color(0.1, 0.7, 0.52, 1)
+emission_energy_multiplier = 0.5
+
+[sub_resource type="StandardMaterial3D" id="mat_glow_right"]
+albedo_color = Color(0.1, 0.35, 0.28, 1)
+emission_enabled = true
+emission = Color(0.1, 0.7, 0.52, 1)
+emission_energy_multiplier = 0.5
+
+[sub_resource type="StandardMaterial3D" id="mat_glow_wall"]
+albedo_color = Color(0.1, 0.35, 0.28, 1)
+emission_enabled = true
+emission = Color(0.1, 0.7, 0.52, 1)
+emission_energy_multiplier = 0.5
+
+[sub_resource type="StandardMaterial3D" id="mat_marker"]
+albedo_color = Color(0.42, 0.39, 0.35, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="mesh_marker"]
+material = SubResource("mat_marker")
+size = Vector3(0.9, 0.008, 0.9)
+
+[sub_resource type="BoxMesh" id="mesh_glow"]
+size = Vector3(1.6, 0.012, 0.04)
+
+[sub_resource type="Resource" id="glow_playing"]
+script = ExtResource("2_look")
+Phase = 5
+Neon = 3.0
+
+[sub_resource type="Resource" id="glow_result"]
+script = ExtResource("2_look")
+Phase = 6
+Neon = 5.0
+FadeSeconds = 0.6
+HoldSeconds = 6.0
+
+[sub_resource type="Resource" id="setting_strips"]
+script = ExtResource("4_setting")
+SettingName = "strips"
+Label = "Light strips"
+Default = "true"
+
+[node name="Room" type="Node3D"]
+script = ExtResource("5_room")
+
+[node name="RoomSettings" type="Node" parent="."]
+script = ExtResource("3_settings")
+Settings = Array[Object]([SubResource("setting_strips")])
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh_floor")
+
+[node name="WallBack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -3.25)
+mesh = SubResource("mesh_wall")
+
+[node name="WallFront" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 3.25)
+mesh = SubResource("mesh_wall")
+
+[node name="WallLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.25, 1.5, 0)
+mesh = SubResource("mesh_wall")
+
+[node name="WallRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.25, 1.5, 0)
+mesh = SubResource("mesh_wall")
+
+[node name="StripBack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -3.185)
+mesh = SubResource("mesh_strip")
+
+[node name="StripLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.185, 2.5, 0)
+mesh = SubResource("mesh_strip")
+
+[node name="StripRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.185, 2.5, 0)
+mesh = SubResource("mesh_strip")
+
+[node name="LightFront" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 1.2)
+light_color = Color(1, 0.92, 0.82, 1)
+light_energy = 1.4
+omni_range = 6.0
+
+[node name="LightBack" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, -1.8)
+light_color = Color(1, 0.92, 0.82, 1)
+light_energy = 0.9
+omni_range = 5.0
+
+[node name="Collision" type="StaticBody3D" parent="."]
+
+[node name="Floor" type="CollisionShape3D" parent="Collision"]
+shape = SubResource("shape_floor")
+
+[node name="WallBack" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -3.25)
+shape = SubResource("shape_wall")
+
+[node name="WallFront" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 3.25)
+shape = SubResource("shape_wall")
+
+[node name="WallLeft" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.25, 1.5, 0)
+shape = SubResource("shape_wall")
+
+[node name="WallRight" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3.25, 1.5, 0)
+shape = SubResource("shape_wall")
+
+[node name="PhaseEffects" type="Node" parent="." node_paths=PackedStringArray("Lights", "Environment")]
+script = ExtResource("1_effects")
+Lights = [NodePath("../LightFront"), NodePath("../LightBack")]
+NeonMaterials = [SubResource("mat_strip")]
+Environment = NodePath("../WorldEnvironment")
+Looks = [SubResource("look_playing"), SubResource("look_result")]
+
+[node name="Spots" type="Node3D" parent="."]
+
+[node name="Middle" type="Marker3D" parent="Spots" node_paths=PackedStringArray("ShowWhenEmpty", "ShowWhenTaken")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.6)
+script = ExtResource("cabinet_spot")
+ShowWhenEmpty = [NodePath("Marker")]
+ShowWhenTaken = [NodePath("Glow")]
+
+[node name="Glow" type="MeshInstance3D" parent="Spots/Middle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 1.45)
+visible = false
+mesh = SubResource("mesh_glow")
+surface_material_override/0 = SubResource("mat_glow_middle")
+
+[node name="Marker" type="MeshInstance3D" parent="Spots/Middle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
+mesh = SubResource("mesh_marker")
+
+[node name="Effects" type="Node" parent="Spots/Middle" node_paths=PackedStringArray("Spot")]
+script = ExtResource("1_effects")
+Follow = 2
+Spot = NodePath("..")
+NeonMaterials = [SubResource("mat_glow_middle")]
+Looks = [SubResource("glow_playing"), SubResource("glow_result")]
+
+[node name="Right" type="Marker3D" parent="Spots" node_paths=PackedStringArray("ShowWhenEmpty", "ShowWhenTaken")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.05, 0, -1.6)
+script = ExtResource("cabinet_spot")
+ShowWhenEmpty = [NodePath("Marker")]
+ShowWhenTaken = [NodePath("Glow")]
+
+[node name="Glow" type="MeshInstance3D" parent="Spots/Right"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 1.45)
+visible = false
+mesh = SubResource("mesh_glow")
+surface_material_override/0 = SubResource("mat_glow_right")
+
+[node name="Marker" type="MeshInstance3D" parent="Spots/Right"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
+mesh = SubResource("mesh_marker")
+
+[node name="Effects" type="Node" parent="Spots/Right" node_paths=PackedStringArray("Spot")]
+script = ExtResource("1_effects")
+Follow = 2
+Spot = NodePath("..")
+NeonMaterials = [SubResource("mat_glow_right")]
+Looks = [SubResource("glow_playing"), SubResource("glow_result")]
+
+[node name="LeftWall" type="Marker3D" parent="Spots" node_paths=PackedStringArray("ShowWhenEmpty", "ShowWhenTaken")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -2.2, 0, 1)
+script = ExtResource("cabinet_spot")
+Label = "Left wall"
+MaxWidth = 2.0
+ShowWhenEmpty = [NodePath("Marker")]
+ShowWhenTaken = [NodePath("Glow")]
+
+[node name="Glow" type="MeshInstance3D" parent="Spots/LeftWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 1.45)
+visible = false
+mesh = SubResource("mesh_glow")
+surface_material_override/0 = SubResource("mat_glow_wall")
+
+[node name="Marker" type="MeshInstance3D" parent="Spots/LeftWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
+mesh = SubResource("mesh_marker")
+
+[node name="Effects" type="Node" parent="Spots/LeftWall" node_paths=PackedStringArray("Spot")]
+script = ExtResource("1_effects")
+Follow = 2
+Spot = NodePath("..")
+NeonMaterials = [SubResource("mat_glow_wall")]
+Looks = [SubResource("glow_playing"), SubResource("glow_result")]

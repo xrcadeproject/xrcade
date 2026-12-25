@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Three machines on this PC, linked through the hook and the relay. No Godot and no game needed:
+       native/relay_hook/build.ps1, then dotnet run -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/InStore/GameRelay.cs;../../Scripts/InStore/RelayBlock.cs;../../Scripts/Serial/SerialHookInjector.cs" />
+  </ItemGroup>
+</Project>

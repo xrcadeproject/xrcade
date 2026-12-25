@@ -1,0 +1,13 @@
+{
+  "$schema": "../../docs/package-manifest.schema.json",
+  "format": 1,
+  "type": "room",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "author": "__AUTHOR__",
+  "version": "1.0.0",
+  "min_api": __API__,
+  "scene": "room.tscn",
+  "thumbnail": "thumbnail.png",
+  "walk_area": [-2.8, -2.8, 5.6, 5.6]
+}

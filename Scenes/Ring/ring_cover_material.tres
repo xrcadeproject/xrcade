@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://Scenes/Ring/ring_cover.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_button_cover.png" id="2_tex"]
+
+[resource]
+resource_name = "RingButtonCover"
+shader = ExtResource("1_shader")
+shader_parameter/pattern = ExtResource("2_tex")

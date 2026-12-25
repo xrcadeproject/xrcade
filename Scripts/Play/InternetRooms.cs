@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Xrcade.Play;
+
+/// <summary>A room in the list for everybody.</summary>
+public sealed record OpenRoom(string Code, string Name, int Players, string[] Cabinets);
+
+/// <summary>
+/// Opens and joins rooms over the internet: with a code of eight digits, for which a small service introduces the
+/// PCs to each other, or with an invitation and a reply that the players send each other. Nothing is contacted
+/// before the player opens or joins a room. Used on the main thread; <see cref="Update"/> brings results there.
+/// </summary>
+public sealed class InternetRooms : IDisposable
+{
+    public const int CodeLength = 8;
+    /// <summary>How long joining may take: with a code, and while a reply is on its way.</summary>
+    public const double CodeSeconds = 45, ReplySeconds = 20 * 60;
+    private const int MostGuests = 7, MostInvitations = 7;
+
+    private readonly string _address;
+    private readonly int _version;
+    private readonly Func<string> _name;
+    private readonly ConcurrentQueue<Action> _results = new();
+    private readonly Dictionary<Guid, WebLink> _invited = new();
+    private RoomService _service;
+    private WebRoute _route;
+    private CancellationTokenSource _end = new();
+
+    public InternetRooms(string address, int version, Func<string> name)
+    {
+        _address = address;
+        _version = version;
+        _name = name;
+    }
+
+    /// <summary>Something below is different now.</summary>
+    public event Action Changed;
+    /// <summary>The code of the own room, "" while there is none.</summary>
+    public string Code { get; private set; } = "";
+    /// <summary>How the own room shows in the list of open rooms, null when strangers must not find it.</summary>
+    public OpenRoom Listing
+    {
+        get => _listing;
+        set => _listing = value;
+    }
+    private volatile OpenRoom _listing;
+
+    /// <summary>What does not work, "" when all is well. Stays after a failed attempt to join.</summary>
+    public string Problem { get; private set; } = "";
+    /// <summary>The reply that has to go back to the friend, "" when there is none.</summary>
+    public string Reply { get; private set; } = "";
+    /// <summary>Waiting for the reply to an invitation.</summary>
+    public bool AwaitsReply => _invited.Count > 0;
+
+    public static string Pretty(string code) => code.Length == CodeLength ? $"{code[..4]} {code[4..]}" : code;
+
+    public void Update()
+    {
+        while (_results.TryDequeue(out var result))
+            result();
+    }
+
+    // ---- the one who opens ------------------------------------------------------
+
+    public IRoute Open()
+    {
+        var route = Begin(true);
+        _ = KeepRoom(route, _end.Token);
+        return route;
+    }
+
+    /// <summary>Makes an invitation for one friend. The text arrives a moment later, null when it failed.</summary>
+    public void Invite(Action<string> ready)
+    {
+        if (_route is not { IsHost: true } route)
+            return;
+        if (route.Count >= MostGuests + MostInvitations)
+        {
+            foreach (var old in _invited.Values)
+                route.Remove(old);
+            _invited.Clear();
+        }
+        var id = Guid.NewGuid();
+        var link = route.Add(() => WebLink.Offer(patient: true));
+        Then(link.Text, text =>
+        {
+            if (text == null)
+            {
+                route.Remove(link);
+                ready(null);
+                return;
+            }
+            _invited[id] = link;
+            ready(new Invitation(InvitationKind.Invitation, _version, id, _name(), text).ToText());
+            Changed?.Invoke();
+        });
+    }
+
+    /// <summary>What a friend sent back. "" when it is used, otherwise what is wrong with it.</summary>
+    public string TakeReply(string text)
+    {
+        if (Invitation.Read(text) is not { } reply)
+            return "No reply on the clipboard";
+        if (reply.Kind != InvitationKind.Reply)
+            return "This is an invitation, not a reply";
+        if (!_invited.Remove(reply.Id, out var link))
+            return "This reply belongs to another invitation";
+        Changed?.Invoke();
+        if (link.Accept(reply.Description))
+            return "";
+        _route?.Remove(link);
+        return "This reply is damaged";
+    }
+
+    private async Task KeepRoom(WebRoute route, CancellationToken end)
+    {
+        string code = null, key = null;
+        int missed = 0;
+        var quiet = DateTime.UtcNow;
+        while (!end.IsCancellationRequested)
+        {
+            try
+            {
+                if (code == null)
+                {
+                    var room = await _service.Call("open", new JsonObject { ["version"] = _version }, end);
+                    (code, key) = ((string)room["code"], (string)room["key"]);
+                    _key = key;
+                    Do(end, () => { Code = code; Problem = ""; });
+                }
+                var asks = (await _service.Call("wait", new JsonObject { ["code"] = code, ["key"] = key, ["listed"] = Describe(_listing) }, end))["asks"] as JsonArray;
+                if (missed > 0)
+                    Do(end, () => Problem = "");
+                missed = 0;
+                foreach (var ask in asks ?? new JsonArray())
+                {
+                    quiet = DateTime.UtcNow;
+                    string id = (string)ask["id"], offer = (string)ask["offer"];
+                    string room = code, secret = key;
+                    Do(end, () => Answer(route, room, secret, id, offer, end));
+                }
+            }
+            catch (RoomServiceException e) when (e.Status == 404 && code != null)
+            {
+                // The service forgets a room that did not ask for a minute, for example while the PC slept.
+                code = null;
+                continue;
+            }
+            catch (RoomServiceException e)
+            {
+                if (++missed == 3 || code == null)
+                    Do(end, () => Problem = e.Status == 429 ? "Too many rooms were opened, no room code" : "No room code: the service cannot be reached");
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is InvalidOperationException or FormatException)
+            {
+                missed++;
+            }
+            // Friends usually come soon after the room was opened.
+            double pause = missed > 0 ? Math.Min(30, 3 * missed) : (DateTime.UtcNow - quiet).TotalMinutes < 10 ? 2 : 5;
+            await Task.Delay(TimeSpan.FromSeconds(pause), end).ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+    }
+
+    private static JsonObject Describe(OpenRoom room) => room == null ? null : new JsonObject
+    {
+        ["name"] = room.Name, ["players"] = room.Players, ["cabinets"] = new JsonArray(room.Cabinets.Select(c => (JsonNode)c).ToArray()),
+    };
+
+    /// <summary>Rooms that everybody may join. Null when the service cannot be reached.</summary>
+    public async Task<IReadOnlyList<OpenRoom>> FindRooms()
+    {
+        _service ??= new RoomService(_address);
+        try
+        {
+            var rooms = (await _service.Call("list", new JsonObject { ["version"] = _version }, CancellationToken.None))["rooms"] as JsonArray;
+            string mine = Code;
+            return (rooms ?? new JsonArray()).Select(r => new OpenRoom((string)r["code"], (string)r["name"], (int)r["players"],
+                (r["cabinets"] as JsonArray ?? new JsonArray()).Select(c => (string)c).ToArray())).Where(r => r.Code != mine).ToArray();
+        }
+        catch (Exception e) when (e is RoomServiceException or InvalidOperationException or FormatException or NullReferenceException)
+        {
+            return null;
+        }
+    }
+
+    private volatile string _key;
+
+    private void Answer(WebRoute route, string code, string key, string id, string offer, CancellationToken end)
+    {
+        if (route.Count - _invited.Count >= MostGuests)
+            return;
+        var link = route.Add(() => WebLink.Answer(offer));
+        Then(link.Text, text =>
+        {
+            if (text != null)
+                _ = Quietly(_service.Call("answer", new JsonObject { ["code"] = code, ["key"] = key, ["id"] = id, ["answer"] = text }, end));
+        });
+    }
+
+    // ---- the one who joins ------------------------------------------------------
+
+    public IRoute JoinCode(string code)
+    {
+        var route = Begin(false);
+        var link = route.Add(() => WebLink.Offer());
+        _ = Ask(route, link, code, _end.Token);
+        return route;
+    }
+
+    private async Task Ask(WebRoute route, WebLink link, string code, CancellationToken end)
+    {
+        string problem;
+        try
+        {
+            string offer = await link.Text ?? throw new InvalidOperationException();
+            var ask = await _service.Call("ask", new JsonObject { ["code"] = code, ["version"] = _version, ["offer"] = offer }, end);
+            for (var until = DateTime.UtcNow.AddSeconds(CodeSeconds); DateTime.UtcNow < until;)
+            {
+                await Task.Delay(1000, end);
+                var result = await _service.Call("result", new JsonObject { ["id"] = (string)ask["id"] }, end);
+                if (result["answer"] is not { } answer)
+                    continue;
+                string text = (string)answer;
+                Do(end, () =>
+                {
+                    Problem = "There is no direct way between the two networks";
+                    if (!link.Accept(text))
+                        route.Fail();
+                });
+                return;
+            }
+            problem = "The room does not answer";
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (RoomServiceException e)
+        {
+            problem = e.Status switch
+            {
+                404 => $"There is no room {Pretty(code)}",
+                409 => "The room has a different version of XRCade",
+                429 => "Too many attempts, try again in ten minutes",
+                _ => "The service for room codes cannot be reached",
+            };
+        }
+        catch (Exception e) when (e is InvalidOperationException or FormatException)
+        {
+            problem = "The room cannot be joined";
+        }
+        Do(end, () =>
+        {
+            Problem = problem;
+            route.Fail();
+        });
+    }
+
+    /// <summary>Joins with a friend's invitation. Null with a <see cref="Problem"/> when the text is not one.</summary>
+    public IRoute JoinInvitation(string text, out string host)
+    {
+        var invitation = Invitation.Read(text);
+        host = invitation?.Name ?? "";
+        Problem = invitation == null ? "No invitation on the clipboard"
+            : invitation.Kind != InvitationKind.Invitation ? "This is a reply, not an invitation"
+            : invitation.Version != _version ? $"{host} has a different version of XRCade" : "";
+        if (Problem.Length > 0)
+        {
+            Changed?.Invoke();
+            return null;
+        }
+        var route = Begin(false);
+        var link = route.Add(() => WebLink.Answer(invitation.Description, patient: true));
+        Then(link.Text, answer =>
+        {
+            if (answer == null)
+            {
+                Problem = "This invitation is damaged";
+                route.Fail();
+                return;
+            }
+            Problem = "There is no direct way between the two networks";
+            Reply = new Invitation(InvitationKind.Reply, _version, invitation.Id, _name(), answer).ToText();
+            Changed?.Invoke();
+        });
+        return route;
+    }
+
+    /// <summary>The connection stands, so nothing went wrong.</summary>
+    public void Connected()
+    {
+        Problem = Reply = "";
+        Changed?.Invoke();
+    }
+
+    // ---- both -------------------------------------------------------------------
+
+    private WebRoute Begin(bool host)
+    {
+        _route?.Close();
+        Problem = "";
+        _service ??= new RoomService(_address);
+        _end = new CancellationTokenSource();
+        WebRoute made = null;
+        return _route = made = new WebRoute(host, () => End(made));
+    }
+
+    private void End(WebRoute route)
+    {
+        if (route != _route)
+            return;
+        _route = null;
+        _end.Cancel();
+        if (Code.Length > 0)
+            _ = Quietly(_service.Call("close", new JsonObject { ["code"] = Code, ["key"] = _key }, CancellationToken.None));
+        Code = Reply = "";
+        _listing = null;
+        _invited.Clear();
+        Changed?.Invoke();
+    }
+
+    private static async Task Quietly(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception e) when (e is RoomServiceException or OperationCanceledException)
+        {
+            // The service drops the room or the guest by itself after a minute.
+        }
+    }
+
+    /// <summary>Runs on the main thread, unless the room has been left by then.</summary>
+    private void Do(CancellationToken end, Action what)
+    {
+        _results.Enqueue(() =>
+        {
+            if (end.IsCancellationRequested)
+                return;
+            what();
+            Changed?.Invoke();
+        });
+    }
+
+    private void Then(Task<string> task, Action<string> what)
+    {
+        var end = _end;
+        task.ContinueWith(done => _results.Enqueue(() =>
+        {
+            if (!end.IsCancellationRequested)
+                what(done.Result);
+        }), TaskScheduler.Default);
+    }
+
+    public void Dispose()
+    {
+        _route?.Close();
+        WebLink.WaitForAll();
+        _service?.Dispose();
+    }
+}

@@ -1,0 +1,71 @@
+#!/bin/sh
+# Makes the sample cabinet and room in a copy of the project, exports them, and imports them here.
+# Run from the project folder after a build and an import:
+#   GODOT=<Godot console executable> sh tests/Packages.Api/run.sh <empty work folder>
+# With EXE=<XRCade.exe of a copy of the release build> the import runs in that program.
+set -e
+here=$(pwd -W 2>/dev/null || pwd)
+work=$1
+[ -n "$work" ] && [ -n "$GODOT" ] || { echo "GODOT and a work folder are needed"; exit 2; }
+kit=res://addons/xrcade_kit
+mkdir -p "$work/maker" "$work/appdata"
+export APPDATA="$(cygpath -w "$work/appdata" 2>/dev/null || echo "$work/appdata")"
+
+# Game programs that do not exist: XRCade must not attach to a game that runs on this PC.
+no_games() {
+	mkdir -p "$work/appdata/Godot/app_userdata/xrcade"
+	echo '{ "ring": { "game_program": "none_ring.exe" }, "washer": { "game_program": "none_washer.exe" } }' > "$work/appdata/Godot/app_userdata/xrcade/settings.json"
+}
+no_games
+
+git ls-files -co --exclude-standard | grep -vE '^(native|_vrtest|mods)/' | tar cf - -T - | tar xf - -C "$work/maker"
+cp -r .godot "$work/maker/"
+godot() { "$GODOT" --headless --xr-mode off --audio-driver Dummy "$@"; }
+
+cd "$work/maker"
+godot --path . --script $kit/new_package.gd -- --type=cabinet --id=sample_cabinet "--name=Sample cabinet" --author=XRCade
+godot --path . --script $kit/new_package.gd -- --type=room --id=sample_room "--name=Sample room" --author=XRCade
+# Settings in the manifest of the room, beside the switch the template has in its inspector.
+sed -i 's/"walk_area": \(\[[^]]*\]\)/"walk_area": \1, "settings": [{"name": "sign", "label": "Sign glow", "type": "number", "default": 2, "min": 0, "max": 4, "step": 1}, {"name": "tint", "label": "Tint", "type": "choice", "options": ["Warm", "Cold"]}]/' mods/sample_room/manifest.json
+godot --path . --import > "$work/import.log" 2>&1
+godot --path . --script $kit/export_package.gd -- --id=sample_cabinet "--out=$work/sample_cabinet.xrcade"
+godot --path . --script $kit/export_package.gd -- --id=sample_room "--out=$work/sample_room.xrcade"
+sed -i 's/"1.0.0"/"2.0.0"/; s/"Sample cabinet"/"Sample cabinet v2"/' mods/sample_cabinet/manifest.json
+godot --path . --script $kit/export_package.gd -- --id=sample_cabinet "--out=$work/sample_cabinet_2.xrcade"
+sed -i 's/"1.0.0"/"2.0.0"/; s/"settings": \[/"settings": [{"name": "fog", "label": "Fog", "type": "bool", "default": true}, /' mods/sample_room/manifest.json
+godot --path . --script $kit/export_package.gd -- --id=sample_room "--out=$work/sample_room_2.xrcade"
+godot --path . --script res://tests/Packages.Api/make_files.gd -- "--out=$work"
+
+rm -rf "$work/appdata/Godot"
+no_games
+# A release build takes no --script. The same test runs there as an autoload from an override.cfg beside it.
+if [ -n "$EXE" ]; then
+	{
+		echo 'extends Node'
+		echo 'var root: Window: get = _root'
+		echo 'var current_scene: Node: get = _current_scene'
+		echo 'func _root() -> Window: return get_tree().root'
+		echo 'signal process_frame'
+		echo 'func _current_scene() -> Node: return get_tree().current_scene'
+		echo 'func _process(_delta: float) -> void: process_frame.emit()'
+		echo 'func create_timer(seconds: float) -> SceneTreeTimer: return get_tree().create_timer(seconds)'
+		echo 'func quit(code := 0) -> void: get_tree().quit(code)'
+		echo 'func change_scene_to_file(path: String) -> int: return get_tree().change_scene_to_file(path)'
+		sed -e '1d' -e 's/^func _initialize()/func _ready()/' "$here/tests/Packages.Api/package_test.gd"
+	} > "$work/in_build.gd"
+	printf '[autoload]\nPackageTest="*%s/in_build.gd"\n' "$(cygpath -m "$work" 2>/dev/null || echo "$work")" > "$(dirname "$EXE")/override.cfg"
+	trap 'rm -f "$(dirname "$EXE")/override.cfg"' EXIT
+fi
+run_test() {
+	if [ -n "$EXE" ]; then timeout 50 "$EXE" --xr-mode off --audio-driver Dummy "$@"
+	else godot --path "$here" --script "$here/tests/Packages.Api/package_test.gd" "$@"; fi
+}
+for step in import update remove; do
+	# Values of the wrong type, as after editing the file by hand.
+	if [ $step = remove ]; then sed -i 's/"sample_room": {/"sample_room": { "sign": "much", "tint": 7,/' "$work/appdata/Godot/app_userdata/xrcade/settings.json"; fi
+	run_test -- --step=$step "--files=$work" > "$work/$step.log" 2>&1 || failed=1
+	grep -E '^(FAIL|packages |SCRIPT ERROR)' "$work/$step.log" || { echo "$step: no result, see $work/$step.log"; failed=1; }
+	# A script error ends a part of the test without a word.
+	! grep -q '^SCRIPT ERROR' "$work/$step.log" || failed=1
+done
+exit ${failed:-0}

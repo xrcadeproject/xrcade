@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "XRCade game profile",
+  "description": "Tells XRCade which phase a game is in. See docs/game-state.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "description": { "type": "string" },
+    "starting_seconds": {
+      "description": "A game younger than this with no matching rule yet is Starting, an older one Unknown.",
+      "type": "number", "minimum": 0, "default": 60
+    },
+    "leds": {
+      "description": "The function the game sends its LED colours to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "function", "count"],
+      "properties": {
+        "description": { "type": "string" },
+        "module": { "description": "File name of the DLL, without a folder.", "type": "string", "minLength": 1, "maxLength": 63 },
+        "function": { "description": "Exported name.", "type": "string", "minLength": 1, "maxLength": 127 },
+        "argument": { "description": "Which argument points to the buffer.", "type": "integer", "minimum": 1, "maximum": 4, "default": 1 },
+        "offset": { "description": "Bytes in front of the first LED.", "type": "integer", "minimum": 0, "maximum": 65536, "default": 0 },
+        "count": { "description": "Number of LEDs.", "type": "integer", "minimum": 1, "maximum": 1365 },
+        "format": { "description": "Bytes of one LED in order, x for one without a meaning.", "type": "string", "pattern": "^[rgbx]{3,4}$", "default": "rgb" },
+        "layout": { "description": "interleaved: all bytes of the first LED, then of the second. planar: the first byte of all LEDs, then the second of all.", "enum": ["interleaved", "planar"], "default": "interleaved" },
+        "when": {
+          "description": "Only calls with this value in an integer argument carry the colours.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argument", "value"],
+          "properties": {
+            "argument": { "description": "Which argument to compare, not the one of the buffer.", "type": "integer", "minimum": 1, "maximum": 4 },
+            "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+            "bits": { "description": "Size of the argument in the function's declaration.", "enum": [8, 16, 32], "default": 32 }
+          }
+        }
+      }
+    },
+    "watches": {
+      "description": "Functions of the game whose calls are reported, see docs/game-state.md.",
+      "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/watch" }
+    },
+    "rules": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/rule" } }
+  },
+  "$defs": {
+    "watch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "module", "function"],
+      "properties": {
+        "description": { "type": "string" },
+        "name": { "description": "What nodes listen to, once per profile.", "type": "string", "minLength": 1, "maxLength": 64 },
+        "module": { "description": "File name of the DLL, without a folder.", "type": "string", "minLength": 1, "maxLength": 63 },
+        "function": { "description": "Exported name. No floating point arguments, at most four arguments.", "type": "string", "minLength": 1, "maxLength": 127 },
+        "arguments": { "description": "Values to copy.", "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/argument" } },
+        "when": {
+          "description": "Only calls with this value in an integer argument count.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argument", "value"],
+          "properties": {
+            "argument": { "description": "Which argument to compare, not a pointer to bytes or text.", "type": "integer", "minimum": 1, "maximum": 4 },
+            "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+            "bits": { "description": "Size of the argument in the function's declaration.", "enum": [8, 16, 32], "default": 32 }
+          }
+        },
+        "keep": { "description": "all: every call. latest: only the newest.", "enum": ["all", "latest"], "default": "all" }
+      }
+    },
+    "argument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "index", "type"],
+      "properties": {
+        "name": { "description": "Key in the signal's dictionary, once per watch.", "type": "string", "minLength": 1 },
+        "index": { "description": "Which argument of the function.", "type": "integer", "minimum": 1, "maximum": 4 },
+        "type": { "description": "Floating point arguments cannot be watched.", "enum": ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "bytes", "text", "wtext"] },
+        "size": { "description": "bytes: their number. text, wtext: most characters.", "type": "integer", "minimum": 1, "maximum": 1024 }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "bytes" } } }, "then": { "required": ["size"] } },
+        { "if": { "properties": { "type": { "enum": ["text", "wtext"] } } }, "then": { "properties": { "size": { "maximum": 256 } } } },
+        { "if": { "properties": { "type": { "pattern": "^[ui]" } } }, "then": { "not": { "required": ["size"] } } }
+      ]
+    },
+    "phase": { "enum": ["NotRunning", "Starting", "Attract", "Menu", "SongSelect", "Playing", "Result", "Unknown"] },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match"],
+      "properties": {
+        "description": { "type": "string" },
+        "signal": { "enum": ["file_open"], "default": "file_open" },
+        "match": {
+          "description": "The whole path with forward slashes, ignoring case. * is any text, ? one character, {name} text without a slash that goes into the detail.",
+          "type": "string", "minLength": 1
+        },
+        "phase": { "description": "Phase that starts. Of the matching rules with a phase only the first counts.", "$ref": "#/$defs/phase" },
+        "when": { "description": "Only in these phases.", "type": "array", "items": { "$ref": "#/$defs/phase" } },
+        "detail": { "description": "Texts to put into the detail.", "type": "object", "additionalProperties": { "type": "string" } },
+        "count": { "description": "Detail that goes up by one, from 1.", "type": "string" },
+        "clear": { "description": "Details to remove first.", "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

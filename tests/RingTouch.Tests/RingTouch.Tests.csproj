@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocol tests for the WACVR cabinet, no Godot needed: dotnet run -project tests/RingTouch.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/Serial/ISerialChannel.cs" Link="Linked/ISerialChannel.cs" />
+    <Compile Include="../../Scenes/Ring/Scripts/RingTouchProtocol.cs" Link="Linked/RingTouchProtocol.cs" />
+    <Compile Include="../../Scripts/GameState/LedHook.cs" Link="Linked/LedHook.cs" />
+    <Compile Include="../../Scripts/GameState/LedLayout.cs" Link="Linked/LedLayout.cs" />
+    <Compile Include="../../Scenes/Ring/Scripts/RingLedSharedMemory.cs" Link="Linked/RingLedSharedMemory.cs" />
+  </ItemGroup>
+</Project>

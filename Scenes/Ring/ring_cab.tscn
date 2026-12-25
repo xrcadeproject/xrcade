@@ -1,0 +1,173 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/Ring/Models/ring_cab.gltf" id="1_model"]
+[ext_resource type="Material" path="res://Scenes/Ring/ring_display_material.tres" id="2_display"]
+[ext_resource type="Script" path="res://addons/gpu_capture/process_capture.gd" id="3_capture"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingTouchSerial.cs" id="4_touchserial"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingTouchCells.cs" id="5_touchring"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingLights.cs" id="6_lights"]
+[ext_resource type="Shader" path="res://Scenes/Ring/ring_leds.gdshader" id="6_ledshader"]
+[ext_resource type="Script" path="res://Scripts/Serial/SerialEndpoint.cs" id="7_endpoint"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingSettings.cs" id="9_settings"]
+[ext_resource type="Script" path="res://Scripts/Cabinets/CaptureIdleScreen.cs" id="11_idle"]
+[ext_resource type="Texture2D" uid="uid://cj2r1f4ugthjp" path="res://Images/CanvasBG.png" id="12_idletex"]
+[ext_resource type="Script" path="res://Scripts/GameState/GameStateSource.cs" id="13_gamestate"]
+[ext_resource type="Shape3D" path="res://Scenes/Ring/ring_solid_body.tres" id="14_solidbody"]
+[ext_resource type="Shape3D" path="res://Scenes/Ring/ring_solid_ring.tres" id="15_solidring"]
+[ext_resource type="Shape3D" path="res://Scenes/Ring/ring_solid_screen.tres" id="16_solidscreen"]
+[ext_resource type="Shape3D" path="res://Scenes/Ring/ring_air_wall.tres" id="17_airwall"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingReflections.cs" id="18_reflections"]
+[ext_resource type="Material" path="res://Scenes/Ring/ring_body_material.tres" id="19_body"]
+[ext_resource type="Material" path="res://Scenes/Ring/ring_parts_material.tres" id="20_parts"]
+[ext_resource type="Material" path="res://Scenes/Ring/ring_cover_material.tres" id="21_cover"]
+[ext_resource type="Script" path="res://Scripts/Cabinets/GameCircleFit.cs" id="14_fit"]
+[ext_resource type="Script" path="res://Scripts/Cabinets/ScoreBanner.cs" id="15_banner"]
+[ext_resource type="Shader" path="res://Scripts/Cabinets/score_banner.gdshader" id="16_bannershader"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingMirror.cs" id="22_mirror"]
+[ext_resource type="Shader" path="res://Scenes/Ring/ring_picture.gdshader" id="23_picture"]
+[ext_resource type="Material" path="res://Scenes/Ring/ring_glass_material.tres" id="24_glass"]
+[ext_resource type="Script" path="res://Scenes/Ring/Scripts/RingPanelLight.cs" id="25_panel"]
+[ext_resource type="Script" path="res://Scripts/IoBoard/GameIoBoard.cs" id="26_board"]
+[ext_resource type="Script" path="res://Scripts/Cards/CardReader.cs" id="cards_reader"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_glass"]
+material = ExtResource("24_glass")
+size = Vector2(0.594, 0.594)
+
+[sub_resource type="Resource" id="Resource_right"]
+script = ExtResource("7_endpoint")
+GameProcess = ""
+GamePort = "COM3"
+LegacyPort = "COM5"
+
+[sub_resource type="Resource" id="Resource_left"]
+script = ExtResource("7_endpoint")
+GameProcess = ""
+GamePort = "COM4"
+LegacyPort = "COM6"
+
+[node name="RingCab" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Solid" type="StaticBody3D" parent="."]
+collision_layer = 2097152
+collision_mask = 0
+
+[node name="Body" type="CollisionShape3D" parent="Solid"]
+shape = ExtResource("14_solidbody")
+
+[node name="Ring" type="CollisionShape3D" parent="Solid"]
+shape = ExtResource("15_solidring")
+
+[node name="Screen" type="CollisionShape3D" parent="Solid"]
+shape = ExtResource("16_solidscreen")
+
+[node name="AirWall" type="StaticBody3D" parent="."]
+collision_layer = 0
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AirWall"]
+shape = ExtResource("17_airwall")
+disabled = true
+
+[node name="GameCapture" type="Node" parent="."]
+script = ExtResource("3_capture")
+target = ""
+apply_to_material = ExtResource("2_display")
+material_property = &"emission_texture"
+
+[node name="IdleScreen" type="Node" parent="." node_paths=PackedStringArray("Capture", "ScreenRoot")]
+script = ExtResource("11_idle")
+Capture = NodePath("../GameCapture")
+ScreenRoot = NodePath("../Model")
+DisplayMaterial = ExtResource("2_display")
+IdleTexture = ExtResource("12_idletex")
+
+[node name="Opening" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 1.2631, -0.0838)
+
+[node name="CircleFit" type="Node" parent="." node_paths=PackedStringArray("Capture", "Screen", "Opening")]
+script = ExtResource("14_fit")
+Capture = NodePath("../GameCapture")
+Screen = NodePath("../Model/Body/Screen")
+Material = ExtResource("2_display")
+Opening = NodePath("../Opening")
+OpeningRadius = 0.2965
+
+[node name="ScoreBanner" type="MeshInstance3D" parent="." node_paths=PackedStringArray("Capture", "Fit", "GameState")]
+transform = Transform3D(1, 0, 0, 0, 0.965926, -0.258819, 0, 0.258819, 0.965926, 0, 2.03, 0.0)
+script = ExtResource("15_banner")
+Width = 0.68
+MaxHeight = 0.32
+Capture = NodePath("../GameCapture")
+Fit = NodePath("../CircleFit")
+GameState = NodePath("../GameState")
+BannerShader = ExtResource("16_bannershader")
+
+[node name="TouchSerial" type="Node" parent="."]
+script = ExtResource("4_touchserial")
+RightEndpoint = SubResource("Resource_right")
+LeftEndpoint = SubResource("Resource_left")
+
+[node name="RingLights" type="Node" parent="." node_paths=PackedStringArray("ModelRoot", "GameState")]
+script = ExtResource("6_lights")
+ModelRoot = NodePath("../Model")
+LedShader = ExtResource("6_ledshader")
+GameState = NodePath("../GameState")
+
+[node name="TouchRing" type="Node" parent="." node_paths=PackedStringArray("ModelRoot", "TouchSerial", "Lights")]
+script = ExtResource("5_touchring")
+ModelRoot = NodePath("../Model")
+TouchSerial = NodePath("../TouchSerial")
+Lights = NodePath("../RingLights")
+
+[node name="CabinetLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 0.6)
+light_energy = 0.4
+omni_range = 2.0
+
+[node name="Reflections" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.9)
+script = ExtResource("18_reflections")
+Materials = [ExtResource("19_body"), ExtResource("20_parts"), ExtResource("21_cover"), ExtResource("24_glass")]
+
+[node name="Glass" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 1.26257, -0.08589)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_glass")
+
+[node name="Mirror" type="Node" parent="." node_paths=PackedStringArray("ModelRoot", "Lights", "Capture")]
+script = ExtResource("22_mirror")
+ModelRoot = NodePath("../Model")
+Lights = NodePath("../RingLights")
+Capture = NodePath("../GameCapture")
+PictureShader = ExtResource("23_picture")
+Materials = [ExtResource("20_parts"), ExtResource("21_cover"), ExtResource("24_glass")]
+
+[node name="IoBoard" type="Node" parent="."]
+script = ExtResource("26_board")
+
+[node name="PanelLight" type="Node" parent="." node_paths=PackedStringArray("Board")]
+script = ExtResource("25_panel")
+Material = ExtResource("19_body")
+Board = NodePath("../IoBoard")
+
+[node name="Settings" type="Node" parent="." node_paths=PackedStringArray("PanelLight", "TouchRing", "RingLights", "TouchSerial", "CabinetLight", "Capture", "CircleFit", "Banner")]
+script = ExtResource("9_settings")
+CircleFit = NodePath("../CircleFit")
+Banner = NodePath("../ScoreBanner")
+PanelLight = NodePath("../PanelLight")
+TouchRing = NodePath("../TouchRing")
+RingLights = NodePath("../RingLights")
+TouchSerial = NodePath("../TouchSerial")
+CabinetLight = NodePath("../CabinetLight")
+Capture = NodePath("../GameCapture")
+
+[node name="CardReader" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.67984, 0.73336, 0, -0.73336, 0.67984, -0.2811, 0.76663, 0.20884)
+script = ExtResource("cards_reader")
+
+[node name="GameState" type="Node" parent="."]
+script = ExtResource("13_gamestate")
+CabinetId = "ring"

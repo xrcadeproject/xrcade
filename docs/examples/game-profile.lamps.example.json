@@ -1,0 +1,12 @@
+{
+  "$schema": "../game-profile.schema.json",
+  "version": 1,
+  "description": "Made-up game that sends all its lamps through one function. Command 7 sets two LEDs, one per player.",
+  "leds": {
+    "module": "lamps.dll", "function": "SetLamps", "argument": 3, "offset": 2, "count": 2, "layout": "planar",
+    "when": { "argument": 2, "value": 7, "bits": 8 }
+  },
+  "rules": [
+    { "match": "*/Levels/Title.level", "phase": "Attract" }
+  ]
+}

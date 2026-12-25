@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Settings/PlayerSettings.cs" id="1_player"]
+[ext_resource type="Script" path="res://Scripts/Settings/SpectatorCamera.cs" id="2_spectator"]
+[ext_resource type="Script" path="res://Scripts/Settings/GraphicsSettings.cs" id="3_graphics"]
+[ext_resource type="Script" path="res://Scripts/Cards/CardPage.cs" id="4_cards"]
+
+[node name="XrcadeSettings" type="Node"]
+
+[node name="PlayerSettings" type="Node" parent="."]
+script = ExtResource("1_player")
+
+[node name="SpectatorCamera" type="Node" parent="."]
+script = ExtResource("2_spectator")
+
+[node name="GraphicsSettings" type="Node" parent="."]
+script = ExtResource("3_graphics")
+
+[node name="CardPage" type="Node" parent="."]
+script = ExtResource("4_cards")

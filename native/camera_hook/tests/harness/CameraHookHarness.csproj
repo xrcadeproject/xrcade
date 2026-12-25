@@ -1,0 +1,19 @@
+<!--
+  End-to-end test of the camera hook without Godot or a real game: CameraLink loads the DLL into
+  camera_test_app.exe, which opens cameras on command. Run it with native/camera_hook/tests/run-tests.ps1.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../../../Scripts/GameCamera/CameraBlock.cs" />
+    <Compile Include="../../../../Scripts/GameCamera/CameraLink.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookInjector.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookNames.cs" />
+  </ItemGroup>
+</Project>

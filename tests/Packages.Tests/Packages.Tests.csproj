@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Package manifest, zip checks and builder, no Godot needed: dotnet run -project tests/Packages.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/Packages/SettingSpec.cs" Link="Linked/SettingSpec.cs" />
+    <Compile Include="../../Scripts/Packages/PackageManifest.cs" Link="Linked/PackageManifest.cs" />
+    <Compile Include="../../Scripts/Packages/PackageCatalog.cs" Link="Linked/PackageCatalog.cs" />
+    <Compile Include="../../Scripts/Packages/PackageFile.cs" Link="Linked/PackageFile.cs" />
+    <Compile Include="../../Scripts/Packages/PackageBuilder.cs" Link="Linked/PackageBuilder.cs" />
+    <None Include="../../docs/package-manifest.schema.json" CopyToOutputDirectory="PreserveNewest" Link="schema.json" />
+  </ItemGroup>
+</Project>

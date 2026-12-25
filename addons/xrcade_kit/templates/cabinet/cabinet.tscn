@@ -1,0 +1,176 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://mods/__ID__/cabinet.gd" id="1_cabinet"]
+[ext_resource type="Script" path="res://Scripts/Api/GameScreen.cs" id="2_screen"]
+[ext_resource type="Script" path="res://Scripts/Api/PressArea.cs" id="3_press"]
+[ext_resource type="Script" path="res://Scripts/Api/CabinetSettings.cs" id="4_settings"]
+[ext_resource type="Script" path="res://Scripts/GameState/GameStateSource.cs" id="5_state"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseEffects.cs" id="6_effects"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseLook.cs" id="7_look"]
+[ext_resource type="Texture2D" path="res://Images/CanvasBG.png" id="8_idle"]
+
+[sub_resource type="StandardMaterial3D" id="mat_body"]
+albedo_color = Color(0.13, 0.14, 0.15, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="mat_side"]
+albedo_color = Color(0.72, 0.36, 0.12, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="mat_sign"]
+albedo_color = Color(0.9, 0.55, 0.2, 1)
+emission_enabled = true
+emission = Color(1, 0.5, 0.12, 1)
+emission_energy_multiplier = 0.8
+
+[sub_resource type="StandardMaterial3D" id="mat_start"]
+albedo_color = Color(0.75, 0.12, 0.1, 1)
+emission_enabled = true
+emission = Color(0.8, 0.1, 0.06, 1)
+emission_energy_multiplier = 0.5
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="mat_select"]
+albedo_color = Color(0.85, 0.85, 0.82, 1)
+emission_enabled = true
+emission = Color(0.7, 0.7, 0.66, 1)
+emission_energy_multiplier = 0.3
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="mesh_base"]
+material = SubResource("mat_body")
+size = Vector3(0.74, 0.88, 0.6)
+
+[sub_resource type="BoxMesh" id="mesh_back"]
+material = SubResource("mat_body")
+size = Vector3(0.74, 0.92, 0.3)
+
+[sub_resource type="BoxMesh" id="mesh_side"]
+material = SubResource("mat_side")
+size = Vector3(0.03, 1.8, 0.4)
+
+[sub_resource type="BoxMesh" id="mesh_sign"]
+material = SubResource("mat_sign")
+size = Vector3(0.74, 0.16, 0.12)
+
+[sub_resource type="CylinderMesh" id="mesh_start"]
+material = SubResource("mat_start")
+top_radius = 0.034
+bottom_radius = 0.036
+height = 0.03
+
+[sub_resource type="CylinderMesh" id="mesh_select"]
+material = SubResource("mat_select")
+top_radius = 0.034
+bottom_radius = 0.036
+height = 0.03
+
+[sub_resource type="BoxShape3D" id="shape_base"]
+size = Vector3(0.74, 0.88, 0.6)
+
+[sub_resource type="BoxShape3D" id="shape_back"]
+size = Vector3(0.8, 0.92, 0.3)
+
+[sub_resource type="CylinderShape3D" id="shape_button"]
+height = 0.05
+radius = 0.036
+
+[sub_resource type="Resource" id="look_playing"]
+script = ExtResource("7_look")
+Phase = 5
+LightEnergy = 0.4
+Neon = 0.6
+FadeSeconds = 0.6
+
+[sub_resource type="Resource" id="look_result"]
+script = ExtResource("7_look")
+Phase = 6
+LightEnergy = 2.0
+Neon = 2.0
+FadeSeconds = 0.5
+HoldSeconds = 6.0
+
+[node name="Cabinet" type="Node3D"]
+script = ExtResource("1_cabinet")
+
+[node name="Base" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+mesh = SubResource("mesh_base")
+
+[node name="Back" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.34, -0.15)
+mesh = SubResource("mesh_back")
+
+[node name="SideLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.385, 0.9, -0.1)
+mesh = SubResource("mesh_side")
+
+[node name="SideRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.385, 0.9, -0.1)
+mesh = SubResource("mesh_side")
+
+[node name="Sign" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0.04)
+mesh = SubResource("mesh_sign")
+
+[node name="SignLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0.3)
+light_color = Color(1, 0.75, 0.5, 1)
+light_energy = 0.5
+omni_range = 1.6
+
+[node name="Solid" type="StaticBody3D" parent="."]
+collision_layer = 2097152
+collision_mask = 0
+
+[node name="Base" type="CollisionShape3D" parent="Solid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+shape = SubResource("shape_base")
+
+[node name="Back" type="CollisionShape3D" parent="Solid"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.34, -0.15)
+shape = SubResource("shape_back")
+
+[node name="Screen" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.36, 0.004)
+script = ExtResource("2_screen")
+ScreenSize = Vector2(0.68, 0.3825)
+IdlePicture = ExtResource("8_idle")
+
+[node name="Start" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 0.895, 0.17)
+script = ExtResource("3_press")
+KeySetting = "start_key"
+
+[node name="Shape" type="CollisionShape3D" parent="Start"]
+shape = SubResource("shape_button")
+
+[node name="Cap" type="MeshInstance3D" parent="Start"]
+mesh = SubResource("mesh_start")
+
+[node name="Select" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.09, 0.895, 0.17)
+script = ExtResource("3_press")
+KeySetting = "select_key"
+
+[node name="Shape" type="CollisionShape3D" parent="Select"]
+shape = SubResource("shape_button")
+
+[node name="Cap" type="MeshInstance3D" parent="Select"]
+mesh = SubResource("mesh_select")
+
+[node name="CabinetSettings" type="Node" parent="."]
+script = ExtResource("4_settings")
+
+[node name="GameState" type="Node" parent="."]
+script = ExtResource("5_state")
+CabinetId = "__ID__"
+
+[node name="PhaseEffects" type="Node" parent="." node_paths=PackedStringArray("Lights")]
+script = ExtResource("6_effects")
+Follow = 1
+CabinetId = "__ID__"
+ObeyRoomSetting = false
+Lights = [NodePath("../SignLight")]
+NeonMaterials = [SubResource("mat_sign")]
+Looks = [SubResource("look_playing"), SubResource("look_result")]

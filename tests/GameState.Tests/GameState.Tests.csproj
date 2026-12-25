@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Game profiles and phases, no Godot and no game needed: dotnet run -project tests/GameState.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/GameState/GamePhase.cs" Link="Linked/GamePhase.cs" />
+    <Compile Include="../../Scripts/GameState/GameProfile.cs" Link="Linked/GameProfile.cs" />
+    <Compile Include="../../Scripts/GameState/LedHook.cs" Link="Linked/LedHook.cs" />
+    <Compile Include="../../Scripts/GameState/LedLayout.cs" Link="Linked/LedLayout.cs" />
+    <Compile Include="../../Scripts/GameState/WatchSpec.cs" Link="Linked/WatchSpec.cs" />
+    <Compile Include="../../Scripts/GameState/WatchHook.cs" Link="Linked/WatchHook.cs" />
+    <Compile Include="../../Scripts/GameState/LedReader.cs" Link="Linked/LedReader.cs" />
+    <Compile Include="../../Scripts/GameState/PhaseTracker.cs" Link="Linked/PhaseTracker.cs" />
+    <Compile Include="../../Scripts/GameState/SignalRing.cs" Link="Linked/SignalRing.cs" />
+    <Compile Include="../../Scenes/WashingMachine/Scripts/WasherTopLight.cs" Link="Linked/WasherTopLight.cs" />
+    <None Include="../../docs/examples/game-profile.lamps.example.json" CopyToOutputDirectory="PreserveNewest" Link="lamps.json" />
+    <None Include="../../docs/examples/game-profile.example.json" CopyToOutputDirectory="PreserveNewest" Link="example.json" />
+    <None Include="../../docs/game-profile.schema.json" CopyToOutputDirectory="PreserveNewest" Link="schema.json" />
+    <None Include="../../Scripts/GameState/game_phase.gd" CopyToOutputDirectory="PreserveNewest" Link="game_phase.gd" />
+  </ItemGroup>
+</Project>

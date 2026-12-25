@@ -1,0 +1,22 @@
+<!--
+  End-to-end test of the touch hook without Godot or a real game: TouchLink loads the DLL into
+  touch_test_app.exe, which notes the input it gets. Run it with native/touch_hook/tests/run-tests.ps1.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../../../Scripts/Touch/TouchMode.cs" />
+    <Compile Include="../../../../Scripts/Touch/TouchBlock.cs" />
+    <Compile Include="../../../../Scripts/Touch/TouchLink.cs" />
+    <Compile Include="../../../../Scripts/Touch/HookTouchLink.cs" />
+    <Compile Include="../../../../Scripts/Touch/SystemTouchLink.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookInjector.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookNames.cs" />
+  </ItemGroup>
+</Project>

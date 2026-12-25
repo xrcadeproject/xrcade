@@ -1,0 +1,95 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="xrcade"
+config/version="0.1.0"
+run/main_scene="res://Scenes/Main/main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Mobile")
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
+
+[audio]
+
+driver/enable_input=true
+
+[autoload]
+
+MaterialIconsDB="*res://addons/material-design-icons/icons/icons.gd"
+GameStates="*res://Scripts/GameState/GameStates.cs"
+XRCade="*res://Scripts/Api/XRCadeApi.cs"
+PlayRoom="*res://Scripts/Play/PlayRoom.cs"
+AvatarShare="*res://Scripts/Avatars/AvatarShare.cs"
+InStoreConnect="*res://Scripts/InStore/InStoreConnect.cs"
+AddOns="*res://Scripts/Api/AddOns.cs"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[dotnet]
+
+project/assembly_name="xrcade"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/material-design-icons/plugin.cfg", "res://addons/usd/plugin.cfg", "res://addons/xrcade_kit/plugin.cfg")
+
+[filesystem]
+
+import/fbx/enabled=false
+
+[gui]
+
+theme/custom="res://Themes/default_theme.tres"
+
+[layer_names]
+
+3d_render/layer_21="Game cameras only"
+3d_physics/layer_1=" Static World"
+3d_physics/layer_2="Dynamic World"
+3d_physics/layer_3="Pickable Objects"
+3d_physics/layer_4="Wall Walking Surface"
+3d_physics/layer_17="Held Objects"
+3d_physics/layer_18="Player Hand"
+3d_physics/layer_20="Player Body"
+3d_physics/layer_21="Pointable"
+3d_physics/layer_22="Solid For Hands"
+
+[physics]
+
+3d/run_on_separate_thread=true
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=4
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+
+[shader_globals]
+
+reflection_strength={
+"type": "float",
+"value": 1.0
+}
+
+[xr]
+
+openxr/enabled=true
+openxr/reference_space=1
+openxr/foveation_level=3
+openxr/foveation_dynamic=true
+shaders/enabled=true

@@ -1,0 +1,7 @@
+[configuration]
+entry_symbol = "xrcade_stream_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+windows.x86_64 = "res://addons/xrcade_stream/bin/xrcade_stream.windows.x86_64.dll"

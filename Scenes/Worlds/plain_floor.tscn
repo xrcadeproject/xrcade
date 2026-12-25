@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Environment" path="res://Environments/DefautEnvironment.tres" id="1_DefautEnvironment"]
+
+[sub_resource type="PlaneMesh" id="plane_5"]
+size = Vector2(5, 5)
+
+[sub_resource type="WorldBoundaryShape3D" id="floor_shape"]
+
+[node name="PlainFloor" type="Node3D" unique_id=993962299]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=232041771]
+environment = ExtResource("1_DefautEnvironment")
+
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=1266507198]
+mesh = SubResource("plane_5")
+
+[node name="Collision" type="StaticBody3D" parent="." unique_id=1607172577]
+
+[node name="Floor" type="CollisionShape3D" parent="Collision" unique_id=1677157134]
+shape = SubResource("floor_shape")

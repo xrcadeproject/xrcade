@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://Scenes/WashingMachine/washer_cab.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://Models/WasherCab/WasherCab_Baked.png" id="2_baked"]
+[ext_resource type="CompressedTexture2DArray" path="res://Models/WasherCab/WasherCab_Detail.png" id="3_detail"]
+[ext_resource type="Texture2D" path="res://Models/WasherCab/WasherCab_BodyP2Texture.png" id="4_art"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/artwork = ExtResource("4_art")
+shader_parameter/detail = ExtResource("3_detail")
+shader_parameter/baked = ExtResource("2_baked")
+shader_parameter/body_light = Vector2(1, 1)
+shader_parameter/ring_light = Vector2(1, 1)
+shader_parameter/side_light = Vector2(1, 1)
+shader_parameter/top_light = 1.0
+shader_parameter/top_color_p1 = Vector3(1, 1, 1)
+shader_parameter/top_color_p2 = Vector3(1, 1, 1)
+shader_parameter/ring_centre = Vector3(0, 0.168096, 0.25355)

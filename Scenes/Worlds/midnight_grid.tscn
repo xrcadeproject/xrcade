@@ -1,0 +1,92 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://Scenes/Worlds/textures/grid.png" id="1_grid"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseEffects.cs" id="20_effects"]
+[ext_resource type="Script" path="res://Scripts/GameState/PhaseLook.cs" id="21_look"]
+[ext_resource type="Script" path="res://Scripts/Api/CabinetSpot.cs" id="cabinet_spot"]
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 1
+background_color = Color(0.008, 0.01, 0.025, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.65, 0.95, 1)
+ambient_light_energy = 0.6
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.008, 0.01, 0.025, 1)
+fog_density = 0.11
+fog_sky_affect = 0
+
+[sub_resource type="PlaneMesh" id="plane_80"]
+size = Vector2(80, 80)
+
+[sub_resource type="StandardMaterial3D" id="mat_grid"]
+shading_mode = 0
+albedo_texture = ExtResource("1_grid")
+uv1_scale = Vector3(40, 40, 1)
+uv1_offset = Vector3(0.5, 0.5, 0)
+texture_filter = 5
+
+[sub_resource type="WorldBoundaryShape3D" id="floor_shape"]
+
+[sub_resource type="Resource" id="look_playing"]
+script = ExtResource("21_look")
+Phase = 5
+LightEnergy = 0.5
+Ambient = 0.6
+Neon = 1.7
+FadeSeconds = 2.5
+
+[sub_resource type="Resource" id="look_result"]
+script = ExtResource("21_look")
+Phase = 6
+LightEnergy = 1.1
+LightColor = Color(1, 0.75, 0.5, 1)
+LightColorAmount = 0.4
+Neon = 2.2
+FadeSeconds = 0.8
+HoldSeconds = 5
+
+[node name="MidnightGrid" type="Node3D" unique_id=1100576814]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=761912602]
+environment = SubResource("environment")
+
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=1917082469]
+mesh = SubResource("plane_80")
+surface_material_override/0 = SubResource("mat_grid")
+
+[node name="KeyLight" type="OmniLight3D" parent="." unique_id=1126788585]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0.4)
+light_color = Color(0.85, 0.9, 1, 1)
+light_energy = 2
+light_specular = 0.2
+omni_range = 6
+
+[node name="Collision" type="StaticBody3D" parent="." unique_id=538790662]
+
+[node name="Floor" type="CollisionShape3D" parent="Collision" unique_id=1665594799]
+shape = SubResource("floor_shape")
+
+[node name="PhaseEffects" type="Node" parent="." node_paths=PackedStringArray("Lights", "Environment")]
+script = ExtResource("20_effects")
+Lights = [NodePath("../KeyLight")]
+NeonMaterials = [SubResource("mat_grid")]
+Environment = NodePath("../WorldEnvironment")
+Looks = [SubResource("look_playing"), SubResource("look_result")]
+
+[node name="Spots" type="Node3D" parent="."]
+
+[node name="Middle" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.52163)
+script = ExtResource("cabinet_spot")
+
+
+[node name="Right" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 0, -1.52163)
+script = ExtResource("cabinet_spot")
+
+
+[node name="Left" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0, -1.52163)
+script = ExtResource("cabinet_spot")

@@ -1,0 +1,31 @@
+{
+  "$schema": "../game-profile.schema.json",
+  "version": 1,
+  "description": "Made-up game that keeps one level file per screen and one folder per song.",
+  "starting_seconds": 60,
+  "leds": { "module": "led_driver.dll", "function": "SetLeds", "argument": 2, "offset": 4, "count": 480, "format": "rgbx" },
+  "watches": [
+    {
+      "description": "Made-up lamp function: a number, six bytes of colour and a mode name.",
+      "name": "lamp", "module": "lamps.dll", "function": "SetLamp",
+      "arguments": [
+        { "name": "id", "index": 1, "type": "u8" },
+        { "name": "colours", "index": 2, "type": "bytes", "size": 6 },
+        { "name": "mode", "index": 3, "type": "text", "size": 32 }
+      ]
+    }
+  ],
+  "rules": [
+    { "match": "*/Levels/Title.level", "phase": "Attract", "clear": ["song", "difficulty", "stage"] },
+    { "match": "*/Levels/Demo.level", "phase": "Attract" },
+    { "match": "*/Levels/Login.level", "phase": "Menu" },
+    { "match": "*/Levels/SongList.level", "phase": "SongSelect" },
+    {
+      "description": "The song list loads the same level for its preview, so it only counts from there on.",
+      "match": "*/Levels/Stage.level", "when": ["SongSelect"], "phase": "Playing", "count": "stage"
+    },
+    { "match": "*/Levels/Score.level", "phase": "Result" },
+    { "match": "*/Songs/*/{song}_{difficulty}.chart", "when": ["SongSelect", "Playing"] },
+    { "match": "*/Levels/ServiceMenu.level", "phase": "Unknown" }
+  ]
+}

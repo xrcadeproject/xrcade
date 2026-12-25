@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Input, bandwidth, room announcements and rooms over the internet, no Godot needed (but node, for the room
+       service): dotnet run -project tests/Play.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/Play/InputHistory.cs" Link="Linked/InputHistory.cs" />
+    <Compile Include="../../Scripts/Play/PicturePlan.cs" Link="Linked/PicturePlan.cs" />
+    <Compile Include="../../Scripts/Play/PictureFlow.cs" Link="Linked/PictureFlow.cs" />
+    <Compile Include="../../Scripts/Play/RoomFinder.cs" Link="Linked/RoomFinder.cs" />
+    <Compile Include="../../Scripts/Play/RepairCode.cs" Link="Linked/RepairCode.cs" />
+    <Compile Include="../../Scripts/Play/PictureLine.cs" Link="Linked/PictureLine.cs" />
+    <Compile Include="../../Scripts/Play/Route.cs" Link="Linked/Route.cs" />
+    <Compile Include="../../Scripts/Play/WebRoute.cs" Link="Linked/WebRoute.cs" />
+    <Compile Include="../../Scripts/Play/WebLink.cs" Link="Linked/WebLink.cs" />
+    <Compile Include="../../Scripts/Play/Invitation.cs" Link="Linked/Invitation.cs" />
+    <Compile Include="../../Scripts/Play/RoomService.cs" Link="Linked/RoomService.cs" />
+    <Compile Include="../../Scripts/Play/InternetRooms.cs" Link="Linked/InternetRooms.cs" />
+    <PackageReference Include="DataChannelDotnet" Version="1.3.1" />
+  </ItemGroup>
+</Project>

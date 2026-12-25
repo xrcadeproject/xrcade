@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://Scenes/Ring/ring_body.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_cab_diffuse.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_cab_emission.png" id="3_tex"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_cab_normal.png" id="4_tex"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_cab_orm.png" id="5_tex"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_grain_normal.png" id="6_tex"]
+[ext_resource type="Texture2D" path="res://Scenes/Ring/Models/textures/ring_cab_ao.png" id="7_tex"]
+
+[resource]
+resource_name = "RingBody"
+shader = ExtResource("1_shader")
+shader_parameter/artwork = ExtResource("2_tex")
+shader_parameter/glow = ExtResource("3_tex")
+shader_parameter/artwork_normal = ExtResource("4_tex")
+shader_parameter/orm = ExtResource("5_tex")
+shader_parameter/grain_normal = ExtResource("6_tex")
+shader_parameter/baked_light = ExtResource("7_tex")

@@ -1,0 +1,11 @@
+[configuration]
+entry_symbol = "gpu_capture_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+windows.x86_64 = "res://addons/gpu_capture/bin/gpu_capture.windows.x86_64.dll"
+
+[dependencies]
+; Exported next to the game's executable: ProcessCapture loads one of them into the target application.
+windows.x86_64 = { "res://addons/gpu_capture/bin/gpu_capture_hook.windows.x86_64.dll": "", "res://addons/gpu_capture/bin/gpu_capture_hook.windows.x86_32.dll": "" }

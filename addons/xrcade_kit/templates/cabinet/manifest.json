@@ -1,0 +1,18 @@
+{
+  "$schema": "../../docs/package-manifest.schema.json",
+  "format": 1,
+  "type": "cabinet",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "author": "__AUTHOR__",
+  "version": "1.0.0",
+  "min_api": __API__,
+  "scene": "cabinet.tscn",
+  "thumbnail": "thumbnail.png",
+  "width": 0.9,
+  "settings": [
+    { "name": "light", "label": "Sign brightness", "type": "number", "default": 1, "min": 0, "max": 2, "step": 0.1, "unit": "x" },
+    { "name": "start_key", "label": "Start", "type": "key", "default": "Enter" },
+    { "name": "select_key", "label": "Select", "type": "key", "default": "Space" }
+  ]
+}

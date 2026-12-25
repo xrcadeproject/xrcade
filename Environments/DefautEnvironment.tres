@@ -1,0 +1,13 @@
+[gd_resource type="Environment" format=3 uid="uid://bk0d4y3ll7te5"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_unv72"]
+
+[sub_resource type="Sky" id="Sky_xjjar"]
+sky_material = SubResource("ProceduralSkyMaterial_unv72")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_xjjar")
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 1.2

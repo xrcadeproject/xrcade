@@ -1,0 +1,120 @@
+[gd_scene format=3 uid="uid://beac62q2a6gp2"]
+
+[ext_resource type="Script" path="res://Scripts/XR/XRStartup.cs" id="1_xrstart"]
+[ext_resource type="Script" path="res://Scripts/Worlds/WorldLoader.cs" id="2_world"]
+[ext_resource type="Script" path="res://Scripts/XR/XRPlayerBody.cs" id="2_xrbody"]
+[ext_resource type="Script" path="res://Scripts/Cabinets/CabinetLoader.cs" id="3_cabload"]
+[ext_resource type="PackedScene" path="res://Scenes/Settings/xrcade_settings.tscn" id="4_xrset"]
+[ext_resource type="PackedScene" path="res://Scenes/Settings/settings_panel.tscn" id="5_panel"]
+[ext_resource type="Script" uid="uid://bfvuhglm63gcf" path="res://Scripts/XRHaptic.cs" id="6_beiyi"]
+[ext_resource type="Script" path="res://Scripts/UI/UiPointer.cs" id="7_pointer"]
+[ext_resource type="Script" path="res://Scripts/XR/SolidHand.cs" id="8_solid"]
+[ext_resource type="Script" path="res://Scripts/GameCamera/PlayerAvatar.cs" id="9_avatar"]
+[ext_resource type="Script" path="res://Scripts/Play/RemotePlayers.cs" id="10_players"]
+[ext_resource type="Script" path="res://Scripts/Play/GameViews.cs" id="12_views"]
+[ext_resource type="Script" path="res://Scripts/Cards/CardRack.cs" id="11_cards"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_hy7gp"]
+radius = 0.035
+height = 0.07
+radial_segments = 32
+rings = 16
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_0lqkd"]
+margin = 0.001
+radius = 0.035
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.3
+height = 1.8
+
+[node name="Main" type="Node3D" unique_id=1194559703]
+
+[node name="XRStartup" type="Node" parent="." unique_id=1380430575]
+script = ExtResource("1_xrstart")
+
+[node name="XROrigin3D" type="XROrigin3D" parent="." unique_id=1113720641]
+
+[node name="PlayerBody" type="CharacterBody3D" parent="XROrigin3D" unique_id=867171910 node_paths=PackedStringArray("Origin", "Camera", "Collider", "MoveController", "TurnController")]
+input_ray_pickable = false
+top_level = true
+collision_layer = 524288
+script = ExtResource("2_xrbody")
+Origin = NodePath("..")
+Camera = NodePath("../XRCamera3D")
+Collider = NodePath("CollisionShape3D")
+MoveController = NodePath("../RightHand")
+TurnController = NodePath("../LeftHand")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="XROrigin3D/PlayerBody" unique_id=867171911]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="XRCamera3D" type="XRCamera3D" parent="XROrigin3D" unique_id=481881011]
+transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 1, 0)
+fov = 60.0
+
+[node name="LeftHand" type="XRController3D" parent="XROrigin3D" unique_id=1213114479]
+tracker = &"left_hand"
+
+[node name="LHandBall" type="MeshInstance3D" parent="XROrigin3D/LeftHand" unique_id=191126294]
+mesh = SubResource("SphereMesh_hy7gp")
+
+[node name="LArea3D" type="Area3D" parent="XROrigin3D/LeftHand/LHandBall" unique_id=766303316]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="XROrigin3D/LeftHand/LHandBall/LArea3D" unique_id=847086327]
+shape = SubResource("SphereShape3D_0lqkd")
+
+[node name="SolidHand" type="Node" parent="XROrigin3D/LeftHand/LHandBall"]
+script = ExtResource("8_solid")
+
+[node name="UiPointer" type="Node3D" parent="XROrigin3D/LeftHand"]
+script = ExtResource("7_pointer")
+
+[node name="RightHand" type="XRController3D" parent="XROrigin3D" unique_id=855104728]
+tracker = &"right_hand"
+
+[node name="RHandBall" type="MeshInstance3D" parent="XROrigin3D/RightHand" unique_id=1359492517]
+mesh = SubResource("SphereMesh_hy7gp")
+
+[node name="RArea3D" type="Area3D" parent="XROrigin3D/RightHand/RHandBall" unique_id=2123648190]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="XROrigin3D/RightHand/RHandBall/RArea3D" unique_id=1871327447]
+shape = SubResource("SphereShape3D_0lqkd")
+
+[node name="SolidHand" type="Node" parent="XROrigin3D/RightHand/RHandBall"]
+script = ExtResource("8_solid")
+
+[node name="UiPointer" type="Node3D" parent="XROrigin3D/RightHand"]
+script = ExtResource("7_pointer")
+
+[node name="XRHaptic" type="Node" parent="XROrigin3D" unique_id=1092812688]
+script = ExtResource("6_beiyi")
+
+[node name="PlayerAvatar" type="Node3D" parent="."]
+script = ExtResource("9_avatar")
+
+[node name="RemotePlayers" type="Node3D" parent="." node_paths=PackedStringArray("Origin")]
+script = ExtResource("10_players")
+Origin = NodePath("../XROrigin3D")
+
+[node name="SceneRoot" type="Node3D" parent="." unique_id=110404181]
+
+[node name="WorldRoot" type="Node3D" parent="SceneRoot" unique_id=1735631475]
+script = ExtResource("2_world")
+
+[node name="CabinetRoot" type="Node3D" parent="SceneRoot" unique_id=858260988 node_paths=PackedStringArray("SidePanel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.52163)
+script = ExtResource("3_cabload")
+SidePanel = NodePath("../SettingsPanel")
+
+[node name="GameViews" type="Node3D" parent="SceneRoot"]
+script = ExtResource("12_views")
+
+[node name="SettingsPanel" parent="SceneRoot" unique_id=377114956 instance=ExtResource("5_panel")]
+transform = Transform3D(0.766044, 0, 0.642788, 0, 1, 0, -0.642788, 0, 0.766044, -1.45, 1.35, -1.17)
+
+[node name="CardRack" type="Node3D" parent="SceneRoot"]
+script = ExtResource("11_cards")
+
+[node name="XrcadeSettings" parent="." unique_id=1520638817 instance=ExtResource("4_xrset")]
