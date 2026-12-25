@@ -153,6 +153,7 @@ public partial class WorldLoader : Node3D, ISettingsPage
         ApplyBrightness();
         GD.Print($"[{DateTime.Now:HH:mm:ss}] World '{info.DisplayName}' loaded");
         EmitSignal(SignalName.WorldLoaded, info.Id);
+        Xrcade.Api.XRCadeApi.Instance?.RoomChanged(info.Id);
     }
 
     private void Collect(Node node)

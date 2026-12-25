@@ -23,6 +23,8 @@ public partial class XRCadeApi : Node
     [Signal] public delegate void cabinet_addedEventHandler(string cabinet_id);
     /// <summary>A cabinet was taken out of the room.</summary>
     [Signal] public delegate void cabinet_removedEventHandler(string cabinet_id);
+    /// <summary>Another room was loaded around the cabinets, also at the start.</summary>
+    [Signal] public delegate void room_changedEventHandler(string room_id);
 
     /// <summary>The autoload, null in tools that run without it.</summary>
     public static XRCadeApi Instance { get; private set; }
@@ -152,6 +154,8 @@ public partial class XRCadeApi : Node
         _cabinets[id] = root;
         EmitSignal(SignalName.cabinet_added, id);
     }
+
+    internal void RoomChanged(string id) => EmitSignal(SignalName.room_changed, id);
 
     internal void CabinetLeft(string id)
     {

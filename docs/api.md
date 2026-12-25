@@ -27,6 +27,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | `Warn(node: Node, message: String)` | The same as a warning |
 | signal `cabinet_added(cabinet_id: String)` | A cabinet was placed in the room |
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
+| signal `room_changed(room_id: String)` | Another room was loaded around the cabinets, also at the start |
 
 Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `cabinet_page`, `shared_game`, `circle_fit`. Ask before you use one that is newer than your `min_api`:
 
@@ -40,7 +41,7 @@ if XRCade.Has("camera"):
 | 1 | The first version |
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
-| 4 | `CabinetPage`, `SharedGame`, `GameCircleFit`, `GameLeds.active_changed`, and of `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint` |
+| 4 | `CabinetPage`, `SharedGame`, `GameCircleFit`, `GameLeds.active_changed`, the signal `room_changed`, and of `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint` |
 
 ## CabinetSpot (Marker3D)
 
