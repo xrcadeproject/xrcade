@@ -6,18 +6,26 @@
   Needs Godot 4.8 .NET and its export templates. Without installed templates, name the folder that
   holds windows_release_x86_64.exe from the official template package with -Templates.
 .EXAMPLE
-  ./tools/build-release.ps1 -Godot C:\Godot\Godot_v4.8-stable_mono_win64_console.exe -Templates C:\templates
+  ./tools/build-release.ps1 -Godot C:\Godot\Godot_v4.8-stable_mono_win64_console.exe -Templates C:\templates -Cabinets C:\packages
 #>
 param(
     [Parameter(Mandatory)][string]$Godot,
     [string]$Templates = '',
     # Another folder than build/XRCade, for example while that one is in use.
-    [string]$Output = ''
+    [string]$Output = '',
+    # A folder with *.xrcade files. Players find these cabinets installed, also without the internet.
+    [string]$Cabinets = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $out = if ($Output) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output) } else { Join-Path $root 'build\XRCade' }
 $presets = Join-Path $root 'export_presets.cfg'
+
+$packages = @()
+if ($Cabinets) {
+    $packages = @(Get-ChildItem -LiteralPath $Cabinets -Filter *.xrcade -File)
+    if (-not $packages) { throw "There is no .xrcade file in $Cabinets" }
+}
 
 if (-not (Test-Path -LiteralPath $presets)) {
     $template = if ($Templates) { (Join-Path (Resolve-Path -LiteralPath $Templates) 'windows_release_x86_64.exe') -replace '\\', '/' } else { '' }
@@ -29,7 +37,7 @@ platform="Windows Desktop"
 runnable=true
 export_filter="all_resources"
 include_filter="*.json"
-exclude_filter="tests/*, docs/*, native/*, tools/*, build/*, server/*, catalog/*"
+exclude_filter="tests/*, docs/*, native/*, tools/*, build/*, server/*, catalog/*, mods/*"
 export_path="build/XRCade/XRCade.exe"
 script_export_mode=2
 
@@ -41,6 +49,11 @@ binary_format/embed_pck=false
 texture_format/s3tc_bptc=true
 binary_format/architecture="x86_64"
 "@
+}
+
+# Cabinets that are worked on in mods/ must not end up in the program.
+if (-not (Select-String -LiteralPath $presets -Pattern '^exclude_filter=.*mods/\*' -Quiet)) {
+    throw 'export_presets.cfg does not leave out mods/*. Add it to exclude_filter, or delete the file'
 }
 
 New-Item -ItemType Directory -Force -Path $out | Out-Null
@@ -56,6 +69,13 @@ $cross = Join-Path $root 'addons\xrcade_cross_connect\game'
 if (Test-Path -LiteralPath $cross) {
     New-Item -ItemType Directory -Force -Path (Join-Path $out 'xrcade_cross_connect') | Out-Null
     Copy-Item -Path (Join-Path $cross '*.dll') -Destination (Join-Path $out 'xrcade_cross_connect') -Force
+}
+# Always the ones of this build, also when the folder was used before.
+$bundled = Join-Path $out 'cabinets'
+if (Test-Path -LiteralPath $bundled) { Get-ChildItem -LiteralPath $bundled -Filter *.xrcade -File | Remove-Item }
+if ($packages) {
+    New-Item -ItemType Directory -Force -Path $bundled | Out-Null
+    $packages | Copy-Item -Destination $bundled -Force
 }
 $notices = Join-Path $out 'licenses'
 New-Item -ItemType Directory -Force -Path $notices | Out-Null
