@@ -45,6 +45,7 @@ try {
         foreach ($project in Get-ChildItem tests -Directory -Filter *.Tests | Where-Object { $_.Name -ne 'InStore.Tests' -and (Test-Path (Join-Path $_.FullName '*.csproj')) }) {
             Test-Step $project.Name { dotnet run --project $project.FullName }
         }
+        Test-Step 'release tools' { pwsh -NoProfile -File tests/Release.Tools/run.ps1 }
     }
     if ($Only -contains 'rooms') {
         Test-Step 'room service' { node --no-warnings --test server/rooms/test/rooms.test.mjs server/rooms/test/limits.test.mjs }

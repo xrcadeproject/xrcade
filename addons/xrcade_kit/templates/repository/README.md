@@ -13,7 +13,6 @@ In XRCade, open **__PAGE__**, choose **Add from GitHub** and type the address of
 
 ## Publish a version
 
-1. Raise `version` in `manifest.json` and commit it.
-2. Tag the commit with the same number and push the tag: `git tag v1.0.0`, `git push origin v1.0.0`.
+Every push to `main` makes a preview for players on the preview channel. For a release, open **Actions**, **Release**, **Run workflow**, choose **release** and type the version.
 
 GitHub then exports the package and makes the release. XRCade finds it from there.

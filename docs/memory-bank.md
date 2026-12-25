@@ -70,6 +70,8 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Packages without C# and DLLs, scripts only in GDScript | A finished XRCade cannot load new C#. DLLs would be worse to check | Full plugins |
 | Scripts of packages are checked against a list before anything is loaded, and the player is told what a package can do | Godot has no sandbox for scripts. A list of allowed names fails closed, a list of forbidden ones does not | Only a warning, an "install anyway" |
 | A package takes updates only from the repository it was installed from, and goes back when an update does not load | A stranger cannot take over an installed id, and a bad release does not leave the player without a cabinet | Any source, or the catalog as the source of updates |
+| Previews are pre-releases, and a fixed pre-release `preview` names the newest one | XRCade finds it without an account and without the GitHub API and its limits. The files of a version never change | The GitHub API, one preview that is overwritten |
+| XRCade tells about a new version of itself and opens its page | A program that replaces itself needs a second program, which security software stops | An updater |
 | Cabinets come beside the program as packages | They are updated without a new XRCade, and nobody needs the internet for the first start | Loading them at the first start |
 | Rooms place spots, players fill them | The creator knows where a cabinet looks good, the player knows what they want to play | Fixed row, or free placing by the player |
 | A cabinet stands in the room once | Each has one game, one capture and one set of ports | Copies |

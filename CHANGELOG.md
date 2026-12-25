@@ -7,6 +7,8 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 ### Added
 
 - Cabinets and rooms can be installed from a GitHub link and update themselves.
+- **Update channel**: get releases, or previews of every change, for XRCade and for each cabinet.
+- XRCade says when a newer version of itself is out.
 - Scripts of cabinets and rooms are checked before they are loaded.
 - Room passwords, a page for microphone and voice, settings on the PC screen (**F8**).
 - A room service everyone can run on their own, with limits against misuse.

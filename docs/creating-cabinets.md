@@ -223,7 +223,7 @@ Players can add your cabinet with the address of its repository, and get new ver
    git remote add origin https://github.com/<you>/my-cabinet.git
    git push -u origin main
    ```
-3. For every version, raise `version` in `manifest.json`, commit it, and push a tag with the same number:
+3. Every push to `main` now makes a preview, for players who chose that channel. For a release, open **Actions**, **Release**, **Run workflow** on GitHub, choose **release** and type the version. Or raise `version` in `manifest.json`, commit it, and push a tag with the same number:
 
    ```
    git tag v1.0.0

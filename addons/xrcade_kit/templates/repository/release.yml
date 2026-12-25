@@ -1,9 +1,29 @@
 name: Release
+
+# Every push to main becomes a preview. "Run workflow" on the Actions page makes a release or a preview by hand,
+# and a tag such as v1.2.0 makes a release too.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ['**.md']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel
+        type: choice
+        options: [preview, release]
+        default: preview
+      version:
+        description: Version of a release, such as 1.2.0. Empty takes the one in manifest.json
+        type: string
+
 permissions:
   contents: write
+
 jobs:
   package:
     uses: xrcadeproject/xrcade/.github/workflows/package-release.yml@main
+    with:
+      channel: ${{ inputs.channel || (github.event_name == 'push' && github.ref_type == 'branch' && 'preview') || '' }}
+      version: ${{ inputs.version || '' }}

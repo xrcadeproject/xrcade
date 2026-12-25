@@ -1,36 +1,90 @@
 name: Release
 
-# A tag such as v0.2.0 builds XRCade and prepares a draft on the releases page. See docs/releasing.md.
+# Publishes XRCade, see docs/releasing.md. Every commit on main that passes CI becomes a preview. "Run workflow"
+# makes a release or a preview by hand, and a tag such as v0.2.0 makes a release too.
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel
+        type: choice
+        options: [preview, release]
+        default: preview
+      version:
+        description: Version of a release, such as 0.2.0. Empty takes the one in project.godot
+        type: string
+      draft:
+        description: Keep a release as a draft, to try it before it is public
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# One after the other for each channel, or two previews get the same number.
+concurrency:
+  group: release-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion == 'success' && 'preview' || github.run_id) || inputs.channel || github.ref_name }}
+
+env:
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 jobs:
   build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: windows-latest
     timeout-minutes: 40
     outputs:
+      channel: ${{ steps.version.outputs.channel }}
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
       - id: version
-        name: Check the version and take its part of the changelog
+        name: Choose the version and take its part of the changelog
         shell: pwsh
+        env:
+          CHANNEL: ${{ github.event_name == 'workflow_run' && 'preview' || inputs.channel || 'release' }}
+          WANTED: ${{ inputs.version }}
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
-          ./tools/release-notes.ps1 -Tag $env:GITHUB_REF_NAME | Set-Content release/notes.md
-          "version=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+              $version = $env:GITHUB_REF_NAME.Substring(1)
+          }
+          else {
+              if ($env:GITHUB_REF_NAME -cne 'main') { throw 'Releases and previews are made from main' }
+              $current = [regex]::Match((Get-Content project.godot -Raw), '(?m)^config/version="([^"]+)"').Groups[1].Value
+              $version = ./tools/next-version.ps1 -Current $current -Channel $env:CHANNEL -Wanted $env:WANTED
+              ./tools/set-version.ps1 -Version $version -Project project.godot -Changelog CHANGELOG.md
+          }
+          if ($env:CHANNEL -eq 'preview') { $notes = ./tools/release-notes.ps1 -Unreleased }
+          else { $notes = ./tools/release-notes.ps1 -Tag "v$version" }
+          $notes | Set-Content release/notes.md
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "channel=$env:CHANNEL" >> $env:GITHUB_OUTPUT
+          "$env:CHANNEL $version" >> $env:GITHUB_STEP_SUMMARY
       - uses: ./.github/actions/build
       - name: Pack
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $name = "XRCade-${{ steps.version.outputs.version }}-windows-x64.zip"
-          Compress-Archive -Path build/XRCade -DestinationPath "release/$name"
-          $hash = (Get-FileHash "release/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $name" | Set-Content release/SHA256SUMS.txt
+          New-Item -ItemType Directory release/files | Out-Null
+          $name = "XRCade-$env:VERSION-windows-x64.zip"
+          Compress-Archive -Path build/XRCade -DestinationPath "release/files/$name"
+          $hash = (Get-FileHash "release/files/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content release/files/SHA256SUMS.txt
+          # XRCade reads this one to find updates of itself, see Scripts/Packages/AppRelease.cs.
+          [ordered]@{ format = 1; version = $env:VERSION } | ConvertTo-Json | Set-Content release/files/xrcade-app.json
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -39,26 +93,39 @@ jobs:
 
   publish:
     needs: build
+    # Without this, a job after a workflow_run that was skipped would run with nothing to publish.
+    if: needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       id-token: write
       attestations: write
+    env:
+      CHANNEL: ${{ needs.build.outputs.channel }}
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/download-artifact@v8
         with:
           name: release
-          path: release
+          path: ${{ runner.temp }}/release
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: release/*.zip
-      - name: Prepare the draft
+          subject-path: ${{ runner.temp }}/release/files/*.zip
+      - name: Write the version into the project
+        if: env.CHANNEL == 'release' && github.ref_type != 'tag'
+        shell: pwsh
+        run: ./tools/set-version.ps1 -Version $env:VERSION -Project project.godot -Changelog CHANGELOG.md
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          extra=()
-          case "$VERSION" in *-*) extra+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" release/*.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "XRCade $VERSION" --notes-file release/notes.md "${extra[@]}"
+          TITLE: XRCade
+          FILES: ${{ runner.temp }}/release/files
+          POINTER: xrcade-app.json
+          NOTES: ${{ runner.temp }}/release/notes.md
+          # A tag pushed by hand waits for a look at the draft, as docs/releasing.md says.
+          DRAFT: ${{ inputs.draft || github.ref_type == 'tag' }}
+        run: bash tools/publish-release.sh

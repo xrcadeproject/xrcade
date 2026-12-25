@@ -29,6 +29,9 @@ if ($Cabinets) {
 
 if (-not (Test-Path -LiteralPath $presets)) {
     $template = if ($Templates) { (Join-Path (Resolve-Path -LiteralPath $Templates) 'windows_release_x86_64.exe') -replace '\\', '/' } else { '' }
+    # Windows only takes numbers. Godot would write 1.0.0.0 into the .exe of a preview.
+    $number = [regex]::Match((Get-Content -LiteralPath (Join-Path $root 'project.godot') -Raw), '(?m)^config/version="(\d+\.\d+\.\d+)').Groups[1].Value
+    $number = if ($number) { "$number.0" } else { '' }
     Set-Content -LiteralPath $presets -Value @"
 [preset.0]
 
@@ -44,6 +47,8 @@ script_export_mode=2
 [preset.0.options]
 
 custom_template/release="$template"
+application/file_version="$number"
+application/product_version="$number"
 debug/export_console_wrapper=0
 binary_format/embed_pck=false
 texture_format/s3tc_bptc=true
