@@ -11,7 +11,7 @@
     <Compile Remove="tests/**" />
     <Compile Include="tests/Avatars.Api/*.cs" Condition="'$(Configuration)' != 'ExportRelease'" />
     <Compile Include="tests/Play.Api/*.cs" Condition="'$(Configuration)' != 'ExportRelease'" />
-    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <PackageReference Include="System.IO.Ports" Version="11.0.1" />
     <!-- Voice codec, in C#. -->
     <PackageReference Include="Concentus" Version="2.2.2" />
     <PackageReference Include="YellowDogMan.RRNoise.NET" Version="0.1.9" />
