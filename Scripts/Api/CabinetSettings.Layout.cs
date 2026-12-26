@@ -203,6 +203,7 @@ public partial class CabinetSettings
         _picture = null;
         _layout = null;
         _buttons.Clear();
+        _vibrations.Clear();
         _placed.Clear();
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Xrcade.Api;
 
 /// <summary>
 /// Vibration of both controllers. Touches come in through <see cref="Feel"/>, the notes of the game through
@@ -55,8 +56,18 @@ public partial class XRHaptic : Node
 	{
 		public XRNode3D Controller;
 		public readonly HapticMixer Mixer = new();
-		// How many areas of the hand are on each button or cell.
-		public readonly Dictionary<Area3D, int> On = new();
+		public readonly Dictionary<Area3D, Contact> On = new();
+		// Strength of the held note the hand is on. Null: on none.
+		public double? Held;
+		public float Level;
+	}
+
+	// A button or cell with a hand on it.
+	private sealed class Contact
+	{
+		/// <summary>How many areas of the hand are on it.</summary>
+		public int Count;
+		public CabinetSettings Cabinet;
 	}
 
 	private readonly Side[] _sides = { new(), new() };
@@ -94,37 +105,76 @@ public partial class XRHaptic : Node
 			return;
 		foreach (var gone in side.On.Keys.Where(a => !IsInstanceValid(a) || !a.IsInsideTree()).ToArray())
 			side.On.Remove(gone);
-		int count = side.On.GetValueOrDefault(area);
+		side.On.TryGetValue(area, out var contact);
+		string name = surface == Surface.Button ? CabinetSettings.ButtonVibration : CabinetSettings.GlassVibration;
 		if (!touched)
 		{
-			if (count > 1)
-				side.On[area] = count - 1;
-			else if (side.On.Remove(area) && (surface == Surface.Button || side.On.Count == 0))
-				side.Mixer.Play(surface == Surface.Button ? HapticMixer.Effect.ButtonLeave : HapticMixer.Effect.GlassLeave, 1, Now);
+			if (contact == null || --contact.Count > 0)
+				return;
+			side.On.Remove(area);
+			if (surface == Surface.Button || side.On.Count == 0)
+				side.Mixer.Play(surface == Surface.Button ? HapticMixer.Effect.ButtonLeave : HapticMixer.Effect.GlassLeave, 1, Now, StrengthOf(contact.Cabinet, name));
 			return;
 		}
-		side.On[area] = count + 1;
-		if (count > 0)
+		if (contact != null)
+		{
+			contact.Count++;
 			return;
+		}
+		var cabinet = CabinetSettings.Around(area);
+		side.On[area] = new Contact { Count = 1, Cabinet = cabinet };
 		bool first = side.On.Count == 1;
 		side.Mixer.Play(surface == Surface.Button ? HapticMixer.Effect.ButtonPress
-			: first ? HapticMixer.Effect.GlassTouch : HapticMixer.Effect.Crossing, SolidHand.SpeedOf(handArea) / HardestHit, Now);
-		if (FollowGame && HandNotes.Of(area) != HandNotes.Kind.None && !side.Mixer.Holding)
-			side.Mixer.Play(HapticMixer.Effect.NoteHit, 1, Now);
+			: first ? HapticMixer.Effect.GlassTouch : HapticMixer.Effect.Crossing, SolidHand.SpeedOf(handArea) / HardestHit, Now, StrengthOf(cabinet, name));
+		if (!FollowGame)
+			return;
+		var kind = HandNotes.Of(area);
+		if (kind == HandNotes.Kind.Swipe)
+			side.Mixer.Play(HapticMixer.Effect.SwipeTick, 1, Now, NoteStrength(cabinet, area));
+		else if (kind is HandNotes.Kind.Tap or HandNotes.Kind.Hold && side.Held == null)
+			side.Mixer.Play(HapticMixer.Effect.NoteHit, 1, Now, NoteStrength(cabinet, area));
 	}
 
-	/// <summary>How far a hand pulls at what it sticks to, from 0 to 1.</summary>
-	public void SetPull(Node3D controller, float pull)
+	private static double StrengthOf(CabinetSettings cabinet, string name) => IsInstanceValid(cabinet) ? cabinet.VibrationOf(name) ?? 1 : 1;
+
+	private static double NoteStrength(CabinetSettings cabinet, Area3D area) => IsInstanceValid(cabinet)
+		? cabinet.VibrationOf(HandNotes.TypeOf(area)) ?? cabinet.VibrationOf(HandNotes.Of(area).ToString().ToLowerInvariant()) ?? 1 : 1;
+
+	private static double PullStrength(Side side, Area3D note) =>
+		NoteStrength(side.On.TryGetValue(note, out var contact) ? contact.Cabinet : CabinetSettings.Around(note), note);
+
+	/// <summary>How far a hand pulls at the note it sticks to, from 0 to 1.</summary>
+	public void SetPull(Node3D controller, float pull, Area3D note)
 	{
-		if (Array.Find(_sides, s => s.Controller == controller) is { } side)
-			side.Mixer.Pull = pull;
+		if (Array.Find(_sides, s => s.Controller == controller) is not { } side)
+			return;
+		side.Mixer.Pull = pull;
+		if (note != null)
+			side.Mixer.PullStrength = PullStrength(side, note);
 	}
 
-	/// <summary>A hand was pulled off what it stuck to.</summary>
-	public void SnapOff(Node3D controller)
+	/// <summary>How strong a controller vibrates in this frame, before the player's settings. 0: not at all.</summary>
+	public float LevelOf(Node3D controller) => Array.Find(_sides, s => s.Controller == controller)?.Level ?? 0f;
+
+	/// <summary>A hand was pulled off the note it stuck to.</summary>
+	public void SnapOff(Node3D controller, Area3D note)
 	{
 		if (Array.Find(_sides, s => s.Controller == controller) is { } side)
-			side.Mixer.Play(HapticMixer.Effect.SnapOff, 1, Now);
+			side.Mixer.Play(HapticMixer.Effect.SnapOff, 1, Now, PullStrength(side, note));
+	}
+
+	/// <summary>The strength of the notes of a kind that the hand is on. Null: none.</summary>
+	private static double? Strongest(Side side, HandNotes.Kind kind)
+	{
+		double? strongest = null;
+		if (!FollowGame)
+			return null;
+		foreach (var (area, contact) in side.On)
+		{
+			if (IsInstanceValid(area) && HandNotes.Of(area) == kind)
+				strongest = Math.Max(strongest ?? 0, NoteStrength(contact.Cabinet, area));
+		}
+		return strongest;
 	}
 
 	public override void _Process(double delta)
@@ -132,12 +182,16 @@ public partial class XRHaptic : Node
 		double frame = Math.Clamp(delta, 0.005, 0.03);
 		foreach (var side in _sides)
 		{
-			bool holding = FollowGame && side.On.Keys.Any(a => IsInstanceValid(a) && HandNotes.Of(a) == HandNotes.Kind.Hold);
-			if (side.Mixer.Holding && !holding && side.On.Count > 0)
-				side.Mixer.Play(HapticMixer.Effect.HoldEnd, 1, Now);
-			side.Mixer.Holding = holding;
+			double? held = Strongest(side, HandNotes.Kind.Hold);
+			if (side.Held is { } before && held == null && side.On.Count > 0)
+				side.Mixer.Play(HapticMixer.Effect.HoldEnd, 1, Now, before);
+			side.Held = held;
+			side.Mixer.Holding = held ?? 0;
+			side.Mixer.Tracing = Strongest(side, HandNotes.Kind.Trace) ?? 0;
 			side.Mixer.DurationScale = DurationScale;
-			if (side.Mixer.Next(Now, frame) is not { } output || !Enabled || AmplitudeScale <= 0f || side.Controller == null)
+			var next = side.Mixer.Next(Now, frame);
+			side.Level = (float)(next?.Amplitude ?? 0);
+			if (next is not { } output || !Enabled || AmplitudeScale <= 0f || side.Controller == null)
 				continue;
 			side.Controller.TriggerHapticPulse("haptic", output.Frequency, Math.Min(1.0, output.Amplitude * AmplitudeScale), output.Seconds, 0);
 		}

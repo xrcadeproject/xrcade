@@ -17,8 +17,8 @@ public partial class GameNotes : Node
     [Export] public string GameProgramOverride { get; set; } = "";
 
     /// <summary>
-    /// Notes came or went, or a held one moved. Every note is a Dictionary with id, player (1 or 2), kind ("tap" or
-    /// "hold"), area, place and width.
+    /// Notes came or went, or a held one moved. Every note is a Dictionary with id, player (1 or 2), kind ("tap",
+    /// "hold", "swipe" or "trace"), type, area, place and width.
     /// </summary>
     [Signal] public delegate void changedEventHandler(Array<Dictionary> notes);
 
@@ -77,7 +77,7 @@ public partial class GameNotes : Node
 
     private static Dictionary ToDictionary(LiveNote note) => new()
     {
-        ["id"] = note.Id, ["player"] = note.Player, ["kind"] = note.Hold ? "hold" : "tap",
+        ["id"] = note.Id, ["player"] = note.Player, ["kind"] = note.Kind.ToString().ToLowerInvariant(), ["type"] = note.Type,
         ["area"] = note.Area, ["place"] = note.Place, ["width"] = note.Width,
     };
 }

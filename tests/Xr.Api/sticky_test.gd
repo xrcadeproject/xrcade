@@ -23,6 +23,8 @@ var _world: Node3D
 var _panel: Control
 var _api: Node
 var _hand: Node3D
+var _origin: XROrigin3D
+var _haptic: Node
 var _ball: MeshInstance3D
 var _area: Area3D
 var _spot: Area3D
@@ -171,6 +173,29 @@ func _run() -> void:
 	_check(pull_released and pull_returned,
 		"pulling 3 cm straight away releases the tap, released %s, return error %.3f mm" % [pull_released, pull_return_error * 1000.0])
 
+	for kind: String in ["tap", "hold"]:
+		await _new_case()
+		_api.SetNote(_cell, kind)
+		await _press(CONTACT_X)
+		await _move_to(_hand.global_position + SIDE * (0.015 if kind == "tap" else 0.04), 4)
+		await create_timer(0.3).timeout
+		var pull_level: float = _haptic.LevelOf(_hand)
+		_api.SetNote(_cell, "")
+		await _move_to(_hand.global_position + OUT * 0.1, 6)
+		await create_timer(0.3).timeout
+		_check(pull_level > 0.0 and _haptic.LevelOf(_hand) == 0.0,
+			"no vibration after the %s ended and the hand left, %.3f while pulling, %.3f after" % [kind, pull_level, _haptic.LevelOf(_hand)])
+
+		await _new_case()
+		_api.SetNote(_cell, kind)
+		await _press(CONTACT_X)
+		await _move_to(_hand.global_position + OUT * 0.1, 6)
+		await create_timer(0.3).timeout
+		_check(_haptic.LevelOf(_hand) == 0.0,
+			"no vibration after the hand came off a %s that goes on, %.3f" % [kind, _haptic.LevelOf(_hand)])
+
+	await _strengths()
+
 	_set_bool("Hands stick to notes (experimental)", false)
 	load("res://Scripts/XR/SolidHand.cs").SetSolid(_world, false)
 	await _settle()
@@ -225,6 +250,53 @@ func _run() -> void:
 	_finish()
 
 
+# Each type of note as strong as the page of the cabinet says.
+func _strengths() -> void:
+	var page := CabinetSettings.new()
+	_world.add_child(page)
+	page.owner = _world
+	for type: String in ["glass", "tap", "hold", "star", "chain", "swipe"]:
+		page.AddVibration(type, type)
+	page.SetValue("vibration_glass", 0.0)
+	var full: float = await _peak("tap", "star")
+	page.SetValue("vibration_star", 0.5)
+	var half: float = await _peak("tap", "star")
+	page.SetValue("vibration_star", 0.0)
+	var off: float = await _peak("tap", "star")
+	var other: float = await _peak("tap", "tap")
+	var unnamed: float = await _peak("tap", "unknown")
+	_check(full > 0.0 and absf(half - full / 2.0) < 0.02 and off == 0.0, "strength of one type: %.3f at 100 %%, %.3f at 50 %%, %.3f off" % [full, half, off])
+	_check(absf(other - full) < 0.02 and absf(unnamed - full) < 0.02, "the other types keep theirs, %.3f, %.3f without a row" % [other, unnamed])
+
+	page.SetValue("vibration_hold", 0.0)
+	var held: float = await _peak("hold", "hold")
+	_check(held == 0.0 and _solid.StuckTo == _cell, "a hold that is off sticks without vibration, %.3f" % held)
+	var swiped: float = await _peak("swipe", "slide")
+	_check(swiped > 0.0 and _solid.StuckTo == null, "a note to swipe is felt and does not stick, %.3f" % swiped)
+	await create_timer(0.3).timeout
+	_check(_haptic.LevelOf(_hand) == 0.0, "a swipe is a short tick, %.3f later" % _haptic.LevelOf(_hand))
+	var traced: float = await _peak("trace", "chain")
+	await create_timer(0.3).timeout
+	_check(traced > 0.0 and _haptic.LevelOf(_hand) > 0.0 and _solid.StuckTo == null, "a chain hums while the hand is on it and does not stick, %.3f" % traced)
+	_api.SetNote(_cell, "")
+	await _settle()
+	_check(_haptic.LevelOf(_hand) == 0.0, "the hum ends with the chain")
+	page.queue_free()
+	await process_frame
+
+
+# The strongest vibration while a hand comes onto a note.
+func _peak(kind: String, type: String) -> float:
+	await _new_case()
+	_api.SetTypedNote(_cell, kind, type)
+	var peak := [0.0]
+	var watch := func() -> void: peak[0] = maxf(peak[0], _haptic.LevelOf(_hand))
+	process_frame.connect(watch)
+	await _press(CONTACT_X)
+	process_frame.disconnect(watch)
+	return peak[0]
+
+
 func _make_wall() -> void:
 	var wall := StaticBody3D.new()
 	wall.name = "Wall"
@@ -241,8 +313,8 @@ func _make_wall() -> void:
 
 
 func _new_case(center_x: float = 0.0, cell_width: float = 0.08) -> Area3D:
-	if is_instance_valid(_hand):
-		_hand.queue_free()
+	if is_instance_valid(_origin):
+		_origin.queue_free()
 	if is_instance_valid(_cell):
 		_cell.queue_free()
 	await process_frame
@@ -262,10 +334,18 @@ func _new_case(center_x: float = 0.0, cell_width: float = 0.08) -> Area3D:
 	cell_collision.shape = cell_box
 	cell_collision.position = Vector3(0, 0, -CELL_THICKNESS / 2.0)
 	_cell.add_child(cell_collision)
+	_cell.area_entered.connect(_api.HandTouched.bind(_cell, "glass"))
+	_cell.area_exited.connect(_api.HandLeft.bind(_cell, "glass"))
 	_world.add_child(_cell)
 
-	_hand = Node3D.new()
-	_hand.name = "Hand"
+	_origin = XROrigin3D.new()
+	var other_hand := XRController3D.new()
+	other_hand.name = "LeftHand"
+	other_hand.tracker = "left_hand"
+	_origin.add_child(other_hand)
+	_hand = XRController3D.new()
+	_hand.name = "RightHand"
+	_hand.tracker = "right_hand"
 	_hand.position = Vector3(0, 0, START_DISTANCE)
 	_ball = MeshInstance3D.new()
 	_ball.name = "Ball"
@@ -291,7 +371,10 @@ func _new_case(center_x: float = 0.0, cell_width: float = 0.08) -> Area3D:
 	_solid = load("res://Scripts/XR/SolidHand.cs").new()
 	_solid.name = "SolidHand"
 	_ball.add_child(_solid)
-	_world.add_child(_hand)
+	_origin.add_child(_hand)
+	_haptic = load("res://Scripts/XRHaptic.cs").new()
+	_origin.add_child(_haptic)
+	_world.add_child(_origin)
 	await _settle()
 	_spot = _ball.get_node_or_null("RSpot")
 	await _settle()

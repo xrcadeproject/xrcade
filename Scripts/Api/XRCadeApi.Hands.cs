@@ -14,18 +14,24 @@ public partial class XRCadeApi
 
     /// <summary>
     /// The game waits for this button or cell now: "tap" to be hit, "hold" to be held, "" for not any more.
-    /// Hands stick to it when the player switched that on, and feel it.
+    /// Hands stick to it when the player switched that on, and feel it. They only feel "swipe", to be moved over, and
+    /// "trace", where a hand has to be.
     /// </summary>
-    public void SetNote(Area3D area, string kind)
+    public void SetNote(Area3D area, string kind) => SetTypedNote(area, kind, "");
+
+    /// <summary>The same with the type of the note, which vibrates as strong as the player chose, see <see cref="CabinetSettings.AddVibration"/>.</summary>
+    public void SetTypedNote(Area3D area, string kind, string type)
     {
         if (!IsInstanceValid(area))
             return;
         switch (kind)
         {
-            case "tap": HandNotes.Set(area, HandNotes.Kind.Tap); break;
-            case "hold": HandNotes.Set(area, HandNotes.Kind.Hold); break;
-            case "" or null: HandNotes.Set(area, HandNotes.Kind.None); break;
-            default: Write(area, $"SetNote: \"{kind}\" is not \"tap\", \"hold\" or \"\"", true); break;
+            case "tap": HandNotes.Set(area, HandNotes.Kind.Tap, type ?? ""); break;
+            case "hold": HandNotes.Set(area, HandNotes.Kind.Hold, type ?? ""); break;
+            case "swipe": HandNotes.Set(area, HandNotes.Kind.Swipe, type ?? ""); break;
+            case "trace": HandNotes.Set(area, HandNotes.Kind.Trace, type ?? ""); break;
+            case "" or null: HandNotes.Set(area, HandNotes.Kind.None, ""); break;
+            default: Write(area, $"SetNote: \"{kind}\" is not \"tap\", \"hold\", \"swipe\", \"trace\" or \"\"", true); break;
         }
     }
 

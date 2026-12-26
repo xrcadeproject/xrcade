@@ -23,7 +23,8 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | `GetGameProgram(node: Node) -> String` | Program of the cabinet's game, `""` when none is chosen |
 | `IsGameRunning(node: Node) -> bool` | Whether the cabinet's game runs. Up to a second old. You may ask every frame |
 | `HapticPulse(hand: String, strength: String)` | Vibrates a controller. Hand `"left"` or `"right"`. Strength `"touch"`, `"light"`, `"medium"` or `"heavy"` |
-| `SetNote(area: Area3D, kind: String)` | Marks a button or cell as a note to hit (`"tap"`), hold (`"hold"`) or clear (`""`). Hands can stick to it and feel it |
+| `SetNote(area: Area3D, kind: String)` | Marks a button or cell as a note to hit (`"tap"`), hold (`"hold"`), move over (`"swipe"`), be on (`"trace"`) or clear (`""`). Hands feel it, and can stick to the first two |
+| `SetTypedNote(area: Area3D, kind: String, type: String)` | The same with the name of the note's type, for the strength of `AddVibration` |
 | `HandTouched(hand: Area3D, area: Area3D, surface: String)` | Tells XRCade that a hand area came onto a button or touch cell |
 | `HandLeft(hand: Area3D, area: Area3D, surface: String)` | Tells XRCade that the hand left it |
 | `HandSpotMask: int` | Physics layer 23 for the round spot of a touching hand. Add it to the `collision_mask` of touch cells. Buttons leave it out |
@@ -33,7 +34,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
 | signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`, `hands_row`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`, `hands_row`, `vibration`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -46,7 +47,7 @@ if XRCade.Has("camera"):
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
 | 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
-| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: the rows `hands`. Features `notes`, `hands_row` |
+| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: the rows `hands`, `AddVibration`. Features `notes`, `hands_row`, `vibration` |
 
 ## CabinetSpot (Marker3D)
 
@@ -182,6 +183,7 @@ Without these methods the page has the tabs Game, Options, Button keys and Ports
 | `AddRows(group)` | Rows that XRCade has already, see below |
 | `AddButton(name, label, default_key, board_button)` | A button that the player presses in the menu. One for the operator, such as Test, has a [name](io-board.md) on the I/O board and is sent as a key or, if the player chose so, by the board. With `""` it is always the key |
 | `AddNumberedChoice(name, label, options, default)` | A list whose value is the number of the option, from 0. You can rename options later |
+| `AddVibration(type, label)` | A vibration strength from 0 to 200 % for one type of note, or for the touch itself with `"glass"` and `"button"`. It multiplies the player's strength for all cabinets. Saved as `vibration_<type>`. A note whose type has no row uses the row `tap`, `hold`, `swipe` or `trace`, and 100 % without that |
 | `SetHint(name, text)` | Help behind the **?** of a setting |
 | `SetMinText(name, text)` | Text in place of the lowest value of a number, such as `"Off"` |
 | `SetNeeds(name, switch_name)` | The setting is greyed out while the switch is off |
@@ -235,7 +237,7 @@ One entry of the `Settings` list of CabinetSettings and RoomSettings. It has `Se
 
 ## GameNotes (Node)
 
-Gives a cabinet the notes that its game waits for now. The separate notes file is described in [game-state.md](game-state.md#notes). A cabinet passes the notes to its buttons and cells with `XRCade.SetNote`.
+Gives a cabinet the notes that its game waits for now. The separate notes file is described in [game-state.md](game-state.md#notes). A cabinet passes the notes to its buttons and cells with `XRCade.SetTypedNote`.
 
 | Member | What it does |
 |---|---|
@@ -245,7 +247,7 @@ Gives a cabinet the notes that its game waits for now. The separate notes file i
 | `ShowNotes(notes: Array[Dictionary])` | Shows made-up notes for a test. An empty list goes back to the game |
 | signal `changed(notes: Array[Dictionary])` | Notes came or went, or a held note moved |
 
-Every note has `id`, `player` (1 or 2), `kind` (`"tap"` or `"hold"`), `area`, `place` and `width`. `place` starts at 0. `width` is how many places the note covers.
+Every note has `id`, `player` (1 or 2), `kind` (`"tap"`, `"hold"`, `"swipe"` or `"trace"`), `type` (such as `"star"`), `area`, `place` and `width`. `place` starts at 0. `width` is how many places the note covers.
 
 For `HandTouched` and `HandLeft`, pass on what `area_entered` and `area_exited` give. `surface` is `"glass"` or `"button"`. Anything that is not a hand is ignored.
 

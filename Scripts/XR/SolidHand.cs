@@ -166,7 +166,11 @@ public partial class SolidHand : Node
         All.Add(this);
     }
 
-    public override void _ExitTree() => All.Remove(this);
+    public override void _ExitTree()
+    {
+        LetGo();
+        All.Remove(this);
+    }
 
     public override void _PhysicsProcess(double delta)
     {
@@ -221,12 +225,12 @@ public partial class SolidHand : Node
     {
         if (_stuckTo == null)
             return false;
-        var kind = IsInstanceValid(_stuckTo) ? HandNotes.Of(_stuckTo) : HandNotes.Kind.None;
+        var kind = IsInstanceValid(_stuckTo) ? HandNotes.StickyOf(_stuckTo) : HandNotes.Kind.None;
         if (kind == HandNotes.Kind.None)
         {
             // A hold may move on to the next cell under the hand.
             _stuckTo = HandNotes.Under(_area, _spotArea);
-            kind = HandNotes.Of(_stuckTo);
+            kind = HandNotes.StickyOf(_stuckTo);
         }
         float limit = kind == HandNotes.Kind.Hold ? HoldStickDistance : StickDistance;
         Vector3 pull = target - _position;
@@ -236,11 +240,11 @@ public partial class SolidHand : Node
         {
             _touching = true;
             Place(_position);
-            XRHaptic.instance?.SetPull(_hand, pull.Length() / Mathf.Max(limit, 0.001f));
+            XRHaptic.instance?.SetPull(_hand, pull.Length() / Mathf.Max(limit, 0.001f), _stuckTo);
             return true;
         }
         if (kind != HandNotes.Kind.None)
-            XRHaptic.instance?.SnapOff(_hand);
+            XRHaptic.instance?.SnapOff(_hand, _stuckTo);
         LetGo();
         _returning = true;
         return false;
@@ -248,10 +252,8 @@ public partial class SolidHand : Node
 
     private void LetGo()
     {
-        if (_stuckTo is null)
-            return;
         _stuckTo = null;
-        XRHaptic.instance?.SetPull(_hand, 0f);
+        XRHaptic.instance?.SetPull(_hand, 0f, null);
     }
 
     private void ShowSpot(bool on)

@@ -19,6 +19,8 @@ public sealed class HapticMixer
         ButtonLeave,
         /// <summary>On top of a touch: there was a note.</summary>
         NoteHit,
+        /// <summary>The hand moved over a part of a note that is swiped. Comes again with every part.</summary>
+        SwipeTick,
         /// <summary>A held note ended while the hand was on it.</summary>
         HoldEnd,
         /// <summary>The hand was pulled off something it stuck to.</summary>
@@ -41,6 +43,7 @@ public sealed class HapticMixer
         [Effect.ButtonPress] = new Part[] { new(0, 0.008, 240, 0.40, 0, false), new(0.016, 0.014, 110, 1.0, 0, true), new(0.030, 0.045, 80, 0.5, 2, true) },
         [Effect.ButtonLeave] = new Part[] { new(0, 0.010, 200, 0.40, 0, false), new(0.014, 0.018, 130, 0.18, 1, false) },
         [Effect.NoteHit] = new Part[] { new(0, 0.014, 190, 0.85, 0, false), new(0.014, 0.050, 140, 0.45, 2, false) },
+        [Effect.SwipeTick] = new Part[] { new(0, 0.012, 220, 0.65, 0, false), new(0.012, 0.020, 170, 0.25, 2, false) },
         [Effect.HoldEnd] = new Part[] { new(0, 0.012, 210, 0.55, 0, false), new(0.045, 0.014, 240, 0.35, 0, false) },
         [Effect.SnapOff] = new Part[] { new(0, 0.012, 200, 1.0, 0, false), new(0.026, 0.040, 90, 0.4, 2, false) },
     };
@@ -57,21 +60,28 @@ public sealed class HapticMixer
     /// <summary>Multiplies the length of impacts.</summary>
     public double DurationScale = 1;
 
-    /// <summary>A note is held: the controller hums.</summary>
-    public bool Holding;
+    /// <summary>How strong the hum of a held note is. 1: as designed, 0: none is held.</summary>
+    public double Holding;
+
+    /// <summary>The same for the finer hum of notes that a hand only has to be on.</summary>
+    public double Tracing;
 
     /// <summary>How far the hand pulls at what it sticks to, 0 to 1 where it comes off. Adds resistance.</summary>
     public double Pull;
 
+    /// <summary>How strong the resistance is. 1: as designed.</summary>
+    public double PullStrength = 1;
+
     /// <param name="force">How hard, 0 to 1. Only impacts of the hand itself get weaker with it.</param>
-    public void Play(Effect effect, double force, double now)
+    /// <param name="strength">What the player chose. 1: as designed, 0: nothing is played.</param>
+    public void Play(Effect effect, double force, double now, double strength = 1)
     {
-        if (_last.TryGetValue(effect, out double before) && now - before < SameTouch)
+        if (strength <= 0 || _last.TryGetValue(effect, out double before) && now - before < SameTouch)
             return;
         _last[effect] = now;
-        double strength = Weakest + (1 - Weakest) * Math.Clamp(force, 0, 1);
+        double byForce = Weakest + (1 - Weakest) * Math.Clamp(force, 0, 1);
         foreach (var part in Effects[effect])
-            Add(part.Delay, part.Seconds, part.Frequency, part.Amplitude * (part.ByForce ? strength : 1), part.Curve, now);
+            Add(part.Delay, part.Seconds, part.Frequency, part.Amplitude * strength * (part.ByForce ? byForce : 1), part.Curve, now);
     }
 
     /// <summary>A plain vibration.</summary>
@@ -87,8 +97,7 @@ public sealed class HapticMixer
     public void Clear()
     {
         _voices.Clear();
-        Holding = false;
-        Pull = 0;
+        Holding = Tracing = Pull = 0;
     }
 
     /// <summary>What to play from now until the next call, <paramref name="frame"/> seconds later. Null: nothing.</summary>
@@ -112,13 +121,15 @@ public sealed class HapticMixer
             double left = 1 - (at - voice.Start) / (voice.End - voice.Start);
             Mix(voice.Amplitude * Math.Pow(left, voice.Curve), voice.Frequency, voice.End);
         }
-        if (Holding || Pull > 0)
+        if (Holding > 0 || Pull > 0)
         {
             // A slow swell keeps a long hold alive, the skin stops feeling an even hum.
-            double hum = Holding ? 0.13 + 0.04 * Math.Sin(now * 2 * Math.PI * 5) : 0;
+            double hum = Holding * (0.13 + 0.04 * Math.Sin(now * 2 * Math.PI * 5));
             double pull = Math.Clamp(Pull, 0, 1);
-            Mix(hum + 0.5 * pull * pull, 90 + 90 * pull, double.PositiveInfinity);
+            Mix(hum + 0.5 * pull * pull * PullStrength, 90 + 90 * pull, double.PositiveInfinity);
         }
+        if (Tracing > 0)
+            Mix(Tracing * (0.11 + 0.05 * Math.Sin(now * 2 * Math.PI * 12)), 200, double.PositiveInfinity);
         double amplitude = Math.Min(1, Math.Sqrt(power));
         // A little longer than the frame, so that a late one leaves no gap.
         return amplitude < Silence ? null : new Output(frequency, amplitude, Math.Clamp(until - now, 0.005, Math.Max(0.005, frame * 1.5)));

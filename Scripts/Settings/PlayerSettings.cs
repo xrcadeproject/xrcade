@@ -104,6 +104,7 @@ public partial class PlayerSettings : Node, ISettingsPage
     {
         Path = "player.haptic_strength", Label = "Vibration strength", Percent = true,
         Min = 0f, Max = 2f, Step = 0.05f, Default = 1f, Enabled = () => HapticsOn.Value,
+        Hint = "The default for every cabinet. The page of a cabinet can make each type of note stronger or weaker.",
     };
     public static readonly FloatSetting HapticDuration = new()
     {
@@ -113,7 +114,7 @@ public partial class PlayerSettings : Node, ISettingsPage
     public static readonly BoolSetting HapticsFromGame = new()
     {
         Path = "player.haptics_from_game", Label = "Feel the notes", Default = true, Enabled = () => HapticsOn.Value,
-        Hint = "Hits and holds of the game have a vibration of their own.",
+        Hint = "The notes of the game have a vibration of their own. How strong each type is, is on the page of the cabinet.",
     };
     public static readonly ChoiceSetting PhysicsRate = new()
     {

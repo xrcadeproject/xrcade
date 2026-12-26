@@ -7,7 +7,7 @@ namespace Xrcade.GameState;
 /// <summary>A note as the game has it now. The times are ms from now, negative for the past.</summary>
 /// <param name="End">When a held note ends; the same as <paramref name="Start"/> for others.</param>
 /// <param name="Done">The game has judged it.</param>
-public readonly record struct NoteView(double Start, double End, bool Done, bool Hold, string Area, int Place, int Width);
+public readonly record struct NoteView(double Start, double End, bool Done, NoteKind Kind, string Area, int Place, int Width, string Type);
 
 /// <summary>The notes of one player's song: their addresses. The same array as long as they stay the same.</summary>
 public readonly record struct NoteList(int Player, long Start, long[] Notes);
@@ -82,10 +82,10 @@ public sealed class NoteScan
                 song.NextLook[i] = now + Math.Min(LookAgainMs, (note.Start - EarlyMs) / 2);
                 continue;
             }
-            if (note.Hold ? note.End < 0 : note.Start < -LateMs)
+            if (note.Kind == NoteKind.Hold ? note.End < 0 : note.Start < -LateMs)
                 continue;
             song.NextLook[i] = now;
-            _due.Add(new LiveNote(((long)list.Player << 32) + i, list.Player, note.Hold, note.Area, note.Place, note.Width));
+            _due.Add(new LiveNote(((long)list.Player << 32) + i, list.Player, note.Kind, note.Area, note.Place, note.Width, note.Type));
         }
     }
 }

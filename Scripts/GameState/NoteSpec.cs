@@ -14,9 +14,8 @@ namespace Xrcade.GameState;
 /// </summary>
 public abstract class NoteSpec
 {
-    /// <summary>What the game calls a note that is hit once, and one that is held. Other kinds are left out.</summary>
-    public IReadOnlySet<int> Taps { get; private init; }
-    public IReadOnlySet<int> Holds { get; private init; }
+    /// <summary>The game's numbers for its notes, what to do for each, and the name of the type. Other notes are left out.</summary>
+    public IReadOnlyDictionary<int, (NoteKind Kind, string Type)> Kinds { get; private init; }
 
     /// <summary>File a program's notes are described in, e.g. "game.notes.json" for "game.exe".</summary>
     public static string FileName(string program) => Path.GetFileNameWithoutExtension(program) + ".notes.json";
@@ -52,7 +51,7 @@ public abstract class NoteSpec
         }
         return new ScriptNoteSpec
         {
-            Taps = ToKinds(json.Taps, json.Holds), Holds = json.Holds.ToHashSet(),
+            Kinds = ToKinds(json),
             Assembly = json.Assembly, Class = json.Class, Players = json.Players, Time = json.Time, Running = json.Running, List = json.List,
             Start = json.Start, End = json.End, Kind = json.Kind, Place = json.Place, Area = json.Area, Done = json.Done, Areas = json.Areas ?? new(),
         };
@@ -79,21 +78,42 @@ public abstract class NoteSpec
             throw new FormatException($"notes: \"position\", \"speed\", \"state\", \"kind\", \"place\", \"width\" and \"next\" must be 1 to {ObjectNoteSpec.MaxOffset}");
         return new ObjectNoteSpec
         {
-            Taps = ToKinds(json.Taps, json.Holds), Holds = json.Holds.ToHashSet(),
+            Kinds = ToKinds(json),
             Module = json.Module, Pointer = json.Pointer, Path = json.Path ?? new(), Objects = json.Objects, Types = json.Types.Select(t => (long)t).ToHashSet(),
             List = json.List, StepMs = json.StepMs, Places = json.Places, Position = json.Position, Speed = json.Speed, State = json.State,
             Waiting = json.Waiting.ToHashSet(), Kind = json.Kind, Place = json.Place, Width = json.Width, Next = json.Next,
         };
     }
 
-    private static HashSet<int> ToKinds(List<int> taps, List<int> holds)
+    private static Dictionary<int, (NoteKind, string)> ToKinds(KindsJson json)
     {
-        if (taps == null || holds == null || taps.Count + holds.Count == 0)
+        if (json.Taps == null || json.Holds == null || json.Taps.Count + json.Holds.Count == 0)
             throw new FormatException("notes: \"taps\" and \"holds\" must list the kinds of notes");
-        if (taps.Intersect(holds).Any())
-            throw new FormatException("notes: a kind is in \"taps\" and in \"holds\"");
-        return taps.ToHashSet();
+        var kinds = new Dictionary<int, (NoteKind, string)>();
+        foreach (var (list, kind) in new[] { (json.Taps, NoteKind.Tap), (json.Holds, NoteKind.Hold), (json.Swipes, NoteKind.Swipe), (json.Traces, NoteKind.Trace) })
+        {
+            foreach (int number in list ?? new())
+            {
+                if (!kinds.TryAdd(number, (kind, kind.ToString().ToLowerInvariant())))
+                    throw new FormatException($"notes: the kind {number} is listed twice");
+            }
+        }
+        foreach (var (type, numbers) in json.Names ?? new())
+        {
+            if (!IsType(type))
+                throw new FormatException($"notes: the name \"{type}\" may only have a-z, 0-9 and _");
+            foreach (int number in numbers ?? new())
+            {
+                if (!kinds.TryGetValue(number, out var known))
+                    throw new FormatException($"notes: \"names\" has the kind {number}, which is in no list of kinds");
+                kinds[number] = (known.Item1, type);
+            }
+        }
+        return kinds;
     }
+
+    /// <summary>True for a name that a type of note can have.</summary>
+    public static bool IsType(string name) => name is { Length: > 0 and <= 24 } && name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
 
     private static readonly JsonSerializerOptions Options = new(GameProfile.Options) { Converters = { new OffsetConverter() } };
 
@@ -113,7 +133,16 @@ public abstract class NoteSpec
         public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
     }
 
-    private sealed class ScriptJson
+    private abstract class KindsJson
+    {
+        public List<int> Taps { get; set; }
+        public List<int> Holds { get; set; }
+        public List<int> Swipes { get; set; }
+        public List<int> Traces { get; set; }
+        public Dictionary<string, List<int>> Names { get; set; }
+    }
+
+    private sealed class ScriptJson : KindsJson
     {
         [JsonPropertyName("$schema")] public string Schema { get; set; }
         public string Description { get; set; }
@@ -131,11 +160,9 @@ public abstract class NoteSpec
         public string Area { get; set; }
         public string Done { get; set; }
         public Dictionary<string, string> Areas { get; set; }
-        public List<int> Taps { get; set; }
-        public List<int> Holds { get; set; }
     }
 
-    private sealed class ObjectJson
+    private sealed class ObjectJson : KindsJson
     {
         [JsonPropertyName("$schema")] public string Schema { get; set; }
         public string Description { get; set; }
@@ -156,8 +183,6 @@ public abstract class NoteSpec
         public int Place { get; set; }
         public int Width { get; set; }
         public int Next { get; set; }
-        public List<int> Taps { get; set; }
-        public List<int> Holds { get; set; }
     }
 }
 

@@ -13,6 +13,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - Put a player card down on a cabinet's card reader: it stays there and logs you in, also when the game asks for a card a little later.
 - Read notes from a separate `.notes.json` file and pass them to cabinets.
 - Sticky hands, a configurable touch area and haptics for notes.
+- A vibration strength for each type of note, on the page of each cabinet. The strength under **Player > Hands** is the default for all of them.
 - API 5 with `GameNotes` and the new hand methods.
 - **Start game** on the page of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
 

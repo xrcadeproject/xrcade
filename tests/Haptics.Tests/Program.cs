@@ -23,7 +23,7 @@ Check(soft is { } softOutput && hard is { } hardOutput && hardOutput.Amplitude >
 var all = new HapticMixer();
 foreach (HapticMixer.Effect effect in Enum.GetValues<HapticMixer.Effect>())
     all.Play(effect, 1, 0);
-all.Holding = true;
+all.Holding = all.Tracing = 1;
 all.Pull = 1;
 bool bounded = true, any = false;
 for (int frame = 0; frame < 200; frame++)
@@ -35,7 +35,7 @@ for (int frame = 0; frame < 200; frame++)
 }
 Check(any && bounded, "all effects at once keep amplitude within 0..1");
 
-var holding = new HapticMixer { Holding = true };
+var holding = new HapticMixer { Holding = 1 };
 Check(holding.Next(0, 0.016) is { Amplitude: > 0 }, "Holding produces a hum");
 Check(new HapticMixer().Next(0, 0.016) == null, "a silent mixer returns null");
 
@@ -59,7 +59,23 @@ twice.Play(HapticMixer.Effect.NoteHit, 1, 0.034);
 var actual = twice.Next(0.034, Frame);
 Check(expected.HasValue && expected == actual, "the same effect twice within 35 ms counts once");
 
-var cleared = new HapticMixer { Holding = true, Pull = 1 };
+double Hit(double strength)
+{
+    var mixer = new HapticMixer();
+    mixer.Play(HapticMixer.Effect.NoteHit, 1, 0, strength);
+    return mixer.Next(0, Frame)?.Amplitude ?? 0;
+}
+Check(Hit(0) == 0 && Hit(0.5) > 0 && Hit(0.5) < Hit(1), "the strength of a note scales its hit, 0 is silent");
+double Hum(double hold, double trace) => new HapticMixer { Holding = hold, Tracing = trace }.Next(0, 0.016)?.Amplitude ?? 0;
+Check(Hum(0.5, 0) < Hum(1, 0) && Hum(0, 0.5) < Hum(0, 1) && Hum(0, 0.5) > 0, "the strength of a held or traced note scales its hum");
+var silenced = new HapticMixer { Pull = 1, PullStrength = 0 };
+Check(silenced.Next(0, 0.016) == null, "a pull at a note of strength 0 is silent");
+var second = new HapticMixer();
+second.Play(HapticMixer.Effect.NoteHit, 1, 0, 0);
+second.Play(HapticMixer.Effect.NoteHit, 1, 0.010, 1);
+Check(second.Next(0.010, Frame) != null, "a silent note does not swallow the next one");
+
+var cleared = new HapticMixer { Holding = 1, Tracing = 1, Pull = 1 };
 cleared.Play(HapticMixer.Effect.SnapOff, 1, 0);
 cleared.Clear();
 Check(cleared.Next(0, 0.016) == null, "Clear silences the mixer");

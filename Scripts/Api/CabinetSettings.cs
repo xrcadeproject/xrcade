@@ -97,6 +97,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         _game = new GameProgram(id, EnglishNumbers);
         Open(id, id);
         AddToGroup(ISettingsPage.Group);
+        Placed.Add(this);
         Apply();
         // The cabinet's bodies are not in the tree yet.
         Callable.From(ApplyHands).CallDeferred();
@@ -105,6 +106,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
     public override void _ExitTree()
     {
         base._ExitTree();
+        Placed.Remove(this);
         _game.Release();
         if (_handsOf != null)
             SolidHand.SetSolid(_handsOf, true);

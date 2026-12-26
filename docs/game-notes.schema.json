@@ -18,6 +18,12 @@
       "type": "array",
       "items": { "type": "integer" }
     },
+    "names": {
+      "description": "Name of a type of note, and its kinds. Players choose a vibration strength for each name.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9_]{1,24}$" },
+      "additionalProperties": { "$ref": "#/$defs/kinds" }
+    },
     "mono": {
       "type": "object",
       "additionalProperties": false,
@@ -47,7 +53,10 @@
           "additionalProperties": { "type": "string" }
         },
         "taps": { "$ref": "#/$defs/kinds" },
-        "holds": { "$ref": "#/$defs/kinds" }
+        "holds": { "$ref": "#/$defs/kinds" },
+        "swipes": { "description": "Kinds that a hand moves over.", "$ref": "#/$defs/kinds" },
+        "traces": { "description": "Kinds that a hand only has to be on.", "$ref": "#/$defs/kinds" },
+        "names": { "$ref": "#/$defs/names" }
       },
       "allOf": [
         {
@@ -100,7 +109,10 @@
         "width": { "description": "Offset of the width of a note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
         "next": { "description": "Offset of the pointer to the next part of a held note.", "allOf": [ { "$ref": "#/$defs/offset" } ], "minimum": 1, "maximum": 4096 },
         "taps": { "$ref": "#/$defs/kinds" },
-        "holds": { "$ref": "#/$defs/kinds" }
+        "holds": { "$ref": "#/$defs/kinds" },
+        "swipes": { "description": "Kinds that a hand moves over.", "$ref": "#/$defs/kinds" },
+        "traces": { "description": "Kinds that a hand only has to be on.", "$ref": "#/$defs/kinds" },
+        "names": { "$ref": "#/$defs/names" }
       },
       "allOf": [
         {

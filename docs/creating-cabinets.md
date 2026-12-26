@@ -87,7 +87,7 @@ Add these nodes with **Ctrl+A** and set them in the inspector.
 | A round play field in a round opening | `GameCircleFit` | `Opening`, `OpeningRadius` |
 | Players on several PCs at one cabinet | `SharedGame` | `Capture`, `SetTouches`, `LightsSource` |
 | To know what the game is doing | `GameStateSource` | `CabinetId` is your id |
-| The notes the game waits for | `GameNotes` | the signal `changed`, then `XRCade.SetNote` on each button or cell |
+| The notes the game waits for | `GameNotes` | the signal `changed`, then `XRCade.SetTypedNote` on each button or cell |
 | Light and animation that follow the game | `PhaseEffects` with `PhaseLook` | `Looks` |
 | Vibration, log, is the game running | the autoload `XRCade` | [api.md](api.md) |
 
@@ -103,10 +103,11 @@ What the game is doing comes from a profile on the player's PC. See [game-state.
 
 ### Notes and hand feel
 
-1. Add a **GameNotes** node and connect its `changed` signal. For each note, find the button or cell for its `player`, `area`, `place` and `width`. Call `XRCade.SetNote(area, note.kind)`. Clear an area with `""` when it no longer has a note.
+1. Add a **GameNotes** node and connect its `changed` signal. For each note, find the button or cell for its `player`, `area`, `place` and `width`. Call `XRCade.SetTypedNote(area, note.kind, note.type)`. Clear an area with `""` when it no longer has a note.
 2. Add `XRCade.HandSpotMask` to the `collision_mask` of each touch cell. This lets the hand touch with the width chosen under **Touch area size**. Buttons do not need this mask.
 3. Call `XRCade.HandTouched(hand, area, surface)` when a hand enters, and `XRCade.HandLeft(hand, area, surface)` when it leaves. Use `"glass"` for touch cells and `"button"` for buttons.
-4. Put `<program>.notes.json` beside `<program>.json` in `game_profiles`. Notes work without a phase profile. See [game-state.md](game-state.md#notes) for both file formats.
+4. Add a strength for each type of note to the page, in `_ready`: `page.AddVibration("tap", "Tap")`. `"glass"` and `"button"` are the touch itself.
+5. Put `<program>.notes.json` beside `<program>.json` in `game_profiles`. Notes work without a phase profile. See [game-state.md](game-state.md#notes) for both file formats.
 
 ## 6. An example with a script
 

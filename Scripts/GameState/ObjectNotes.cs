@@ -70,16 +70,16 @@ public sealed class ObjectNotes : INoteSource
         if (note == 0)
             return false;
         int kind = _memory.Read<byte>(note + _spec.Kind);
-        bool hold = _spec.Holds.Contains(kind);
-        if (!hold && !_spec.Taps.Contains(kind) || TimeOf(note) is not { } start)
+        if (!_spec.Kinds.TryGetValue(kind, out var known) || TimeOf(note) is not { } start)
             return false;
+        bool hold = known.Kind == NoteKind.Hold;
         bool done = !_spec.Waiting.Contains(_memory.Read<byte>(note + _spec.State));
         double end = start;
         double place = _memory.Read<byte>(note + _spec.Place), width = _memory.Read<byte>(note + _spec.Width);
         if (hold && !done && start <= NoteScan.EarlyMs)
             FollowHold(note, start, ref end, ref place, ref width);
         int first = (int)Math.Round(place);
-        view = new NoteView(start, end, done, hold, "", (first % _spec.Places + _spec.Places) % _spec.Places, (int)Math.Round(width));
+        view = new NoteView(start, end, done, known.Kind, "", (first % _spec.Places + _spec.Places) % _spec.Places, (int)Math.Round(width), known.Type);
         return true;
     }
 

@@ -66,15 +66,14 @@ public sealed class ScriptNotes : INoteSource
         if (note == 0 || !Resolve(_runtime.ClassOf(note)))
             return false;
         int kind = _memory.Read<int>(note + _kind);
-        bool hold = _spec.Holds.Contains(kind);
-        if (!hold && !_spec.Taps.Contains(kind))
+        if (!_spec.Kinds.TryGetValue(kind, out var known))
             return false;
         string area = "";
         if (_area >= 0 && !_spec.Areas.TryGetValue(_memory.Read<int>(note + _area).ToString(CultureInfo.InvariantCulture), out area))
             return false;
         double start = _memory.Read<float>(note + _start) - _now;
-        view = new NoteView(start, hold ? _memory.Read<float>(note + _end) - _now : start, _memory.Read<byte>(note + _done) != 0,
-            hold, area, _memory.Read<int>(note + _place), 1);
+        view = new NoteView(start, known.Kind == NoteKind.Hold ? _memory.Read<float>(note + _end) - _now : start, _memory.Read<byte>(note + _done) != 0,
+            known.Kind, area, _memory.Read<int>(note + _place), 1, known.Type);
         return true;
     }
 

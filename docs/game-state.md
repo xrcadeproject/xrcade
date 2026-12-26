@@ -89,7 +89,7 @@ While running: `GameStates.ForcePhase("ring", "Result")`, and `GameStates.ClearF
 
 ## Notes
 
-Notes are the taps and holds that the game waits for now. A cabinet can pass them to its buttons and touch cells with `XRCade.SetNote`. Sticky hands and note haptics use the same notes.
+Notes are the taps, holds, swipes and traces that the game waits for now. A cabinet can pass them to its buttons and touch cells with `XRCade.SetTypedNote`. Sticky hands and note haptics use the same notes.
 
 The description is a separate file next to the phase profile: `game_profiles/<program>.notes.json` (`game.notes.json` for `game.exe`). It works with or without a profile. An older XRCade rejects a profile with unknown keys. Offsets also change between builds, while phase rules usually do not. Separate files let those changes happen on their own.
 
@@ -115,7 +115,9 @@ Use `"runtime": "mono"` when the notes are objects of the game's scripts. XRCade
 | `area` | Optional field with the integer area of a note |
 | `done` | Field that is nonzero when the game has judged the note |
 | `areas` | Names for the values of `area`, for example `"0": "left"`. Notes with another value are left out |
-| `taps`, `holds` | Kind values for notes to hit once and notes to hold. At least one value is needed across both lists, and a value cannot be in both |
+| `taps`, `holds` | Kind values for notes to hit once and notes to hold. At least one value is needed across both lists, and a value can only be in one list |
+| `swipes`, `traces` | Optional kind values for notes that a hand moves over, and for notes it only has to be on. Hands feel them and never stick to them |
+| `names` | Optional names of types with their kind values, for example `"star": [2, 10]`. Only a-z, 0-9 and `_`. Cabinets give each name a vibration strength of its own. A kind without a name is called `tap`, `hold`, `swipe` or `trace` |
 
 ### `native`
 
@@ -140,13 +142,15 @@ Use `"runtime": "native"` when the notes are objects of a compiled program. XRCa
 | `width` | Offset of the number of places a note covers |
 | `next` | Offset of the pointer to the next part of a held note. Null means the end |
 | `places` | Number of places in a full circle. It must be at least 1 |
-| `taps`, `holds` | Kind values for notes to hit once and notes to hold. At least one value is needed across both lists, and a value cannot be in both |
+| `taps`, `holds` | Kind values for notes to hit once and notes to hold. At least one value is needed across both lists, and a value can only be in one list |
+| `swipes`, `traces` | Optional kind values for notes that a hand moves over, and for notes it only has to be on. Hands feel them and never stick to them |
+| `names` | Optional names of types with their kind values, for example `"star": [2, 10]`. Only a-z, 0-9 and `_`. Cabinets give each name a vibration strength of its own. A kind without a name is called `tap`, `hold`, `swipe` or `trace` |
 
 Offsets are integers or strings such as `"0x1f0"`. The fields `objects`, `list`, `position`, `speed`, `state`, `kind`, `place`, `width` and `next` must be from 1 to 4096.
 
 ### When a note is due
 
-A tap is due from 150 ms before its start until 150 ms after it. A hold is due from 150 ms before its start until its end. Notes that the game has judged done are left out, as are kinds that are not in `taps` or `holds`.
+A tap, swipe or trace is due from 150 ms before its start until 150 ms after it. A hold is due from 150 ms before its start until its end. Notes that the game has judged done are left out, as are kinds that are in none of the lists.
 
 ## Watch a function
 
