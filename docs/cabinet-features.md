@@ -37,7 +37,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Avatar | `Scripts/Avatars/`: Player page, saved in section `avatar`. `AvatarBody` shows it to game cameras and other players | done |
 | Size and distance of the menu | Player > Menu, applied by `SettingsPanel3D` | done |
 | Snap / smooth turn, move speed | `XRPlayerBody` exports, Player tab | done |
-| Lights on / off | Cabinet page > Visuals, "Cabinet lights" | done |
+| Lights on / off | Cabinet page > Visuals, "Cabinet lights". Off by default at both cabinets, the game picture stays on | done |
 | Picture brightness and warmth, reflections | Cabinet page > Visuals, for each cabinet: `PictureLook`, `ring.reflections`, `washer.reflections` | done |
 | Light brightness | "Button brightness" (`light_board.gd`) and "Body and screen brightness" | done |
 | Touch sensitivity | Cabinet page > Touch and buttons, "Touch height" moves the sensor planes along the screen normal; hand size is on Player > Hands | done |
