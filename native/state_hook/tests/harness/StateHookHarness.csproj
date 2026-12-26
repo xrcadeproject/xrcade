@@ -7,6 +7,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
@@ -21,6 +22,15 @@
     <Compile Include="../../../../Scripts/GameState/PhaseTracker.cs" />
     <Compile Include="../../../../Scripts/GameState/SignalRing.cs" />
     <Compile Include="../../../../Scripts/GameState/GameStateWatcher.cs" />
+    <Compile Include="../../../../Scripts/GameState/AddressList.cs" />
+    <Compile Include="../../../../Scripts/GameState/LiveNote.cs" />
+    <Compile Include="../../../../Scripts/GameState/MonoRuntime.cs" />
+    <Compile Include="../../../../Scripts/GameState/NoteReader.cs" />
+    <Compile Include="../../../../Scripts/GameState/NoteScan.cs" />
+    <Compile Include="../../../../Scripts/GameState/NoteSpec.cs" />
+    <Compile Include="../../../../Scripts/GameState/ObjectNotes.cs" />
+    <Compile Include="../../../../Scripts/GameState/ProcessMemory.cs" />
+    <Compile Include="../../../../Scripts/GameState/ScriptNotes.cs" />
     <Compile Include="../../../../Scripts/Serial/SerialHookInjector.cs" />
     <Compile Include="../../../../Scripts/Serial/SerialHookNames.cs" />
   </ItemGroup>
