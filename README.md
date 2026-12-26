@@ -19,7 +19,7 @@ XRCade puts arcade cabinets into a room around you. It shows the picture of a ga
 ## What it can do
 
 - **Cabinets:** [WACVR](https://github.com/xrcadeproject/wacvr-cabinet) and [MaiDXR](https://github.com/xrcadeproject/maidxr-cabinet) come with it. Add others by pasting a GitHub link; they update inside XRCade.
-- **No changes to the game:** picture, touch, serial ports, I/O board and camera are connected while it runs. No virtual serial ports to install.
+- **No changes to the game:** picture, touch, serial ports, I/O board and camera are connected while it runs. No virtual serial ports to install. The picture comes through [GPU Capture](https://github.com/xiaopeng12138/godot-gpu-capture), an open-source Godot add-on of its own.
 - **Rooms** that react to the song, and rooms made by others.
 - **Playing together** in the local network or over the internet, with voice and passwords. Everybody plays their own game, or one PC shares its cabinet.
 - **Avatars:** built-in figures or your own VRM file, with body trackers.
