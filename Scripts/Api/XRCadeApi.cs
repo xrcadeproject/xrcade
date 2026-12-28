@@ -37,6 +37,7 @@ public partial class XRCadeApi : Node
         ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings", ["led_texture"] = "LedTexture",
         ["shared_game"] = "SharedGame", ["circle_fit"] = "GameCircleFit", ["notes"] = "GameNotes",
         ["hands_row"] = "CabinetSettings", ["vibration"] = "CabinetSettings", ["play_page"] = "CabinetSettings",
+        ["game_resolution"] = "CabinetSettings",
     };
 
     private const double RunningSeconds = 1;

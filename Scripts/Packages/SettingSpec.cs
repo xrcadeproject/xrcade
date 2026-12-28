@@ -14,6 +14,7 @@ public sealed record SettingSpec
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
         "game_program", "game_path", "start_file", "english_numbers", "experimental_baud_override", "capture_fps_limit",
+        "custom_resolution", "resolution_scale",
     };
 
     public string Name { get; init; } = "";

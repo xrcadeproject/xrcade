@@ -816,6 +816,22 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     private Control FloatRow(FloatSetting f)
     {
         var (row, c) = Row(f);
+        Label detail = null;
+        if (f.Detail != null)
+        {
+            var line = (HBoxContainer)row.GetChild(0);
+            var name = (Label)line.GetChild(0);
+            line.RemoveChild(name);
+            var texts = VBox(2);
+            texts.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            texts.AddChild(name);
+            detail = new Label { ThemeTypeVariation = VrTheme.Hint };
+            texts.AddChild(detail);
+            line.AddChild(texts);
+            line.MoveChild(texts, 0);
+            if (f.Enabled != null)
+                _availability.Add(() => detail.AddThemeColorOverride("font_color", f.Enabled() ? VrTheme.TextDim : VrTheme.TextDisabled));
+        }
         var value = new Label
         {
             CustomMinimumSize = new Vector2(ValueWidth, 0),
@@ -843,6 +859,8 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         {
             slider.SetValueNoSignal(f.Value);
             value.Text = f.Display(f.Value);
+            if (detail != null)
+                detail.Text = f.Detail(f.Value);
         });
         return row;
     }

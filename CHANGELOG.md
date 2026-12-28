@@ -24,6 +24,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - API 5 with `GameNotes`, the new hand methods, `AddFold`, the rows `play` and `advanced`, and the feature `play_page`.
 - **Start game** on the tab **Play** of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
 - **Stop game** asks first, then closes the game's window and ends its program after four seconds. The batch file that started it goes on, so it can close its helpers.
+- **Custom resolution** on the tab **Setup** of a cabinet sizes the game's window, also when the game was started from Windows. Off keeps the game's own size.
 
 ### Fixed
 

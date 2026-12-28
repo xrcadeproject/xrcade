@@ -30,11 +30,14 @@ public sealed class GameProgram
     private readonly BoolSetting _englishNumbers;
     private GameNumberFormat _numberFormat;
     private readonly GameStart _start;
+    private readonly GameResolution _resolution;
 
     /// <param name="section">Settings section of the cabinet, e.g. "ring".</param>
     /// <param name="englishNumbers">Default of the number format setting: true for games that misread their
     /// own files where Windows writes numbers with a decimal comma.</param>
-    public GameProgram(string section, bool englishNumbers = false)
+    /// <param name="gameResolution">Size of the game's picture in its own pixels, zero for none.</param>
+    /// <param name="minResolutionScale">Smallest factor of that size the player can choose.</param>
+    public GameProgram(string section, bool englishNumbers = false, Vector2I gameResolution = default, float minResolutionScale = 0.1f)
     {
         _setting = new TextSetting
         {
@@ -55,6 +58,7 @@ public sealed class GameProgram
             Path = section + ".english_numbers", Label = "English number format", Default = englishNumbers,
             Hint = "Stops games from freezing when Windows writes numbers with a decimal comma. Takes effect the next time the game starts.",
         };
+        _resolution = new GameResolution(section, gameResolution, minResolutionScale);
     }
 
     /// <summary>Executable name, e.g. "game.exe". Empty: not chosen yet.</summary>
@@ -71,13 +75,17 @@ public sealed class GameProgram
     public SettingDef PlayRow => _start.PlayRow;
 
     /// <summary>What is set once: the program and the file that starts it.</summary>
-    public IEnumerable<SettingDef> SetupRows() => new[] { _setting, _start.FileRow };
+    public IEnumerable<SettingDef> SetupRows() => new[] { _setting, _start.FileRow }.Concat(_resolution.Rows);
 
     public SettingDef EnglishNumbersRow => _englishNumbers;
     public SettingDef BaudRow => _baud;
 
     /// <summary>Call every frame.</summary>
-    public void Tick(double delta) => _start.Tick(delta);
+    public void Tick(double delta)
+    {
+        _start.Tick(delta);
+        _resolution.Tick(delta, _start.Pid);
+    }
 
     /// <summary>Points the capture node and the serial endpoints at the chosen program.</summary>
     public void Apply(Node capture, params SerialEndpoint[] endpoints)

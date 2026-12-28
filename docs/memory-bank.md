@@ -57,6 +57,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Decision | Reason | Instead of |
 |---|---|---|
 | Hook the running game | Nothing in its folder changes, no setup for the player | Files next to the game, virtual COM ports, virtual devices |
+| Custom resolution resizes the window of the running game, and not its files or start file | A game that asks for a bigger window than Windows allows gets the shape it asks for, and the game's folder stays as it is | Changing a setting file of the game |
 | Picture stays in video memory | No copy through main memory, no delay | Reading back the picture |
 | Own serial hook | The PC needs no COM port software. Works for any port number | com0com. Still possible with `ComPort` |
 | Hooks work next to an existing loader | Many games run with one. A button counts as pressed when either side holds it | Replacing the loader's functions |
@@ -162,6 +163,8 @@ Each of these cost time once.
 - **Shared functions.** A function that sends LED colours may send other commands too. Use `when` in the profile.
 - **Restart of the game.** Windows can give the new process the old id. Compare the start time as well.
 - **Administrator.** A game that runs as administrator can only be hooked by an XRCade that does too.
+- **Windows caps a window with a frame near the desktop size.** WACVR at 2160 × 3840 became 2160 × 1940, so the picture had another shape. `SetWindowPos` with `SWP_NOSENDCHANGING` skips the limit; `GameWindow.Fit` uses it.
+- **WACVR does not draw smaller than about 480 pixels wide.** Below that the window only shows the top left part of the picture, at 108 × 192 it is black. Its slider starts at 45% (`MinResolutionScale`).
 
 **Godot**
 

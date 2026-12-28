@@ -97,6 +97,8 @@ void Manifest()
     Wrong(With("spawn_offset", "[1, 2]"), "spawn_offset must be a list of 3 numbers");
     Wrong(With("settings", "[ { \"name\": \"game_program\", \"label\": \"x\", \"type\": \"bool\" } ]"), "is a setting XRCade has already");
     Wrong(With("settings", "[ { \"name\": \"start_file\", \"label\": \"x\", \"type\": \"choice\", \"options\": [ \"a.bat\", \"b.bat\" ], \"default\": \"a.bat\" } ]"), "is a setting XRCade has already");
+    Wrong(With("settings", "[ { \"name\": \"custom_resolution\", \"label\": \"x\", \"type\": \"bool\" } ]"), "is a setting XRCade has already");
+    Wrong(With("settings", "[ { \"name\": \"resolution_scale\", \"label\": \"x\", \"type\": \"number\", \"min\": 0.1, \"max\": 4, \"step\": 0.05, \"default\": 1 } ]"), "is a setting XRCade has already");
     Wrong(With("settings", "[ { \"name\": \"a\", \"label\": \"x\", \"type\": \"key\", \"default\": \"Wheel\" } ]"), "there is no key 'Wheel'");
     Wrong(With("settings", "[ { \"name\": \"a\", \"label\": \"x\", \"type\": \"number\", \"min\": 2, \"max\": 1 } ]"), "min must be less than max");
     Wrong(With("settings", "[ { \"name\": \"a\", \"label\": \"x\", \"type\": \"choice\", \"options\": [\"b\"] } ]"), "at least two");

@@ -105,9 +105,24 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 
 ### Cabinet page
 
-A cabinet's page leads with **Play**: whether its game is off, starting, running or stopping, the button to start or stop it, and the game's buttons. **Look** sets the picture and the lights, **Touch** the touch cells, hands and vibration. **Setup** holds the program and the start file, then groups that open when pressed: **Card reader**, **Button keys**, **I/O board** and **Advanced**, with the English number format, the capture frame limit and the serial port speed.
+A cabinet's page leads with **Play**: whether its game is off, starting, running or stopping, the button to start or stop it, and the game's buttons. **Look** sets the picture and the lights, **Touch** the touch cells, hands and vibration. **Setup** holds the program, the start file and the custom resolution, then groups that open when pressed: **Card reader**, **Button keys**, **I/O board** and **Advanced**, with the English number format, the capture frame limit and the serial port speed.
 
 Settings that few players need are in such groups on the Player, Graphics, Voice, Play together and Cabinets pages too. A group opens with a press and stays as you left it while XRCade runs.
+
+### Custom resolution
+
+A cabinet can resize the game's window. The rows are on the cabinet's page, tab **Setup**, directly below **Start file**.
+
+| Cabinet | 50% | 75% | 100% | 200% | 400% |
+|---|---|---|---|---|---|
+| WACVR | 540 × 960 | 810 × 1440 | 1080 × 1920 | 2160 × 3840 | 4320 × 7680 |
+| MaiDXR | 1080 × 960 | 1620 × 1440 | 2160 × 1920 | 4320 × 3840 | 8640 × 7680 |
+
+**Custom resolution** is off at first: the game keeps the size its own files or start file give it. With it on, **Resolution** is a slider up to 400%, from 10% for MaiDXR and from 45% for WACVR, which cuts its picture off when it is smaller, and the row shows the size the game gets. 50% and 75% suit a slow PC. 200% and 400% need a strong graphics card.
+
+XRCade resizes the window of the running game and leaves its files and start file alone. It sets the size about a second after the game's window appears, also when you started the game from Windows. While the game runs, the size changes once the slider has rested for a moment, never while it moves. Switched off, the game gets its own size the next time it starts.
+
+For MaiDXR, use **Screen layout** *Automatic* or *Split*, so each player keeps their own half.
 
 ### Touch
 
