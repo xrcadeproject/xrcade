@@ -89,6 +89,7 @@ try {
             Test-Script 'hands' 'Xr.Api/hands_test.gd' '--world=plain', '--cabinets=washer,ring'
             Test-Shell 'cards' 'Cards.Api'
             Test-Shell 'game start' 'GameStart.Api'
+            Test-Script 'circle fit' 'CircleFit.Api/fit_test.gd'
             Test-Script 'MaiDXR protocols' '../mods/washer/tests/serial_test.gd'
             Test-Script 'WACVR protocols' '../mods/ring/tests/touch_test.gd'
             Test-Script 'MaiDXR notes' '../mods/washer/tests/notes_test.gd'

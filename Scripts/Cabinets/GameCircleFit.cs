@@ -23,6 +23,13 @@ public partial class GameCircleFit : Node
     [Export] public Node3D Opening;
     /// <summary>Radius of the opening in metres.</summary>
     [Export] public float OpeningRadius = 0.28f;
+    /// <summary>
+    /// Play field of the game's usual layout, in units of <see cref="Region"/>'s width: x and y of the
+    /// middle, z the radius. Zero: the layout is not known, the circle is looked for as before.
+    /// </summary>
+    [Export] public Vector3 KnownCircle = Vector3.Zero;
+    /// <summary>Height of <see cref="Region"/> in units of its width that <see cref="KnownCircle"/> belongs to.</summary>
+    [Export] public float KnownAspect;
 
     /// <summary>The circle or the part of the window it was looked for in changed; the picture moves for a moment.</summary>
     public event Action Changed;
@@ -85,6 +92,12 @@ public partial class GameCircleFit : Node
         }
     }
 
+    /// <summary>The play field of the usual layout while <see cref="Region"/> has the shape it belongs to.</summary>
+    private PixelCircle? Known =>
+        KnownCircle.Z > 0f && KnownAspect > 0f && Math.Abs(RegionAspect - KnownAspect) < KnownAspect * 0.01f
+            ? new PixelCircle(KnownCircle.X, KnownCircle.Y, KnownCircle.Z)
+            : null;
+
     private const int SampleWidth = 270;
     private const int FramesUntilRead = 3;
     private const double SearchSeconds = 0.5;
@@ -116,7 +129,8 @@ public partial class GameCircleFit : Node
     {
         get
         {
-            if (!_enabled || _found is not { } to) return null;
+            if (!_enabled) return Known;
+            if (_found is not { } to) return null;
             if (_blend >= 1f || _blendFrom is not { } from) return to;
             float t = 1f - (1f - _blend) * (1f - _blend) * (1f - _blend);
             return new PixelCircle(Mathf.Lerp(from.X, to.X, t), Mathf.Lerp(from.Y, to.Y, t), Mathf.Lerp(from.Radius, to.Radius, t));
@@ -141,11 +155,15 @@ public partial class GameCircleFit : Node
         _viewport.AddChild(_picture);
         AddChild(_viewport);
         Listen(Capture);
-        Refresh();
+        Forget();
     }
 
-    private void Listen(Node capture) =>
+    private void Listen(Node capture)
+    {
         capture.Connect("frame_received", Callable.From(() => { _frames |= Capture == capture; }));
+        if (capture.HasSignal("frame_size_changed"))
+            capture.Connect("frame_size_changed", Callable.From((Vector2I size) => OnSizeChanged(capture, size)));
+    }
 
     private Node _firstCapture;
 
@@ -259,12 +277,22 @@ public partial class GameCircleFit : Node
     private void Forget()
     {
         _generation++;
-        _found = _candidate = _blendFrom = null;
+        _candidate = _blendFrom = null;
+        _found = Known;
         Below = null;
         _agreed = 0;
         _blend = 1f;
         _untilSample = SearchSeconds;
         Refresh();
+    }
+
+    // The capture has a signal for the picture size: react at once, without looking every quarter second.
+    private void OnSizeChanged(Node capture, Vector2I size)
+    {
+        if (Capture != capture || _knownSize == size)
+            return;
+        _knownSize = size;
+        Forget();
     }
 
     private void TakeSample()

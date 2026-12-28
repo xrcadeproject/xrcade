@@ -123,7 +123,7 @@ The **Touch** rows are on the **Player** page. Whether hands stop at a cabinet i
 
 Sticky hands also add resistance while you pull and a pulse when the hand comes off. All of these need **Controller vibration** on.
 
-**Fit to the opening** finds the round play field in the captured picture and places it in the cabinet's opening, whatever window size or scaling the game uses. The **statistics banner** above the WACVR cabinet shows what a game draws below its play field while a song plays; it stays closed when the game draws nothing there.
+**Fit to the opening** finds the round play field in the captured picture and places it in the cabinet's opening, whatever window size or scaling the game uses. The cabinet knows where the play field sits in a 9:16 picture, so it is in place from the first frame and after each change of the window size; the search only corrects a game that uses another layout. Off, the picture keeps its fixed place. The **statistics banner** above the WACVR cabinet shows what a game draws below its play field while a song plays; it stays closed when the game draws nothing there.
 
 To change a button's key, press it on the PC keyboard while the key dialog is open, or pick it there.
 

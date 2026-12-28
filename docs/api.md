@@ -268,13 +268,14 @@ All members and button names: [io-board.md](io-board.md).
 
 ## GameCircleFit (Node)
 
-Finds a round play field in the game's picture and moves the picture so that it sits in a round opening of the model.
+Finds a round play field in the game's picture and moves the picture so that it sits in a round opening of the model. A cabinet that knows the game's usual layout places the picture correctly from the first frame, and looks for the circle only as a precaution.
 
 | Member | What it does |
 |---|---|
 | `Capture`, `Screen`, `Material`, `Opening`, `OpeningRadius` | The ProcessCapture, the screen's mesh, its material, a node in the middle of the opening, its radius in metres |
+| `KnownCircle: Vector3`, `KnownAspect: float` | The play field of the usual layout: x and y of the middle, z the radius, in units of the region's width, and the height of the region by its width it belongs to. Zero: not known. It applies while the region has that shape within 1% |
 | `Region: Rect2` | Part of the picture to look in, from 0 to 1 |
-| `Enabled: bool` | Off: the picture fills the screen |
+| `Enabled: bool` | Off: the picture keeps the known place when there is one, else it fills the screen |
 | `HasCircle: bool`, `GetCircle() -> Vector3` | The play field: x and y of the middle, z the radius |
 | `SetCapture(capture: Node)` | Looks at another picture |
 | `PlaceMaterial(material, screen, opening, region)` | Places the picture on another screen. Without an opening the region fills it |
