@@ -102,6 +102,7 @@ dotnet run --project tests/Packages.Tests             # manifest, checks of pack
 dotnet run --project tests/GameState.Tests            # profiles and phases
 dotnet run --project tests/Cards.Tests                # card numbers, the loader's card file
 dotnet run --project tests/GameStart.Tests            # which file starts a game
+dotnet run --project tests/GameWindow.Tests           # the game's main window and its size
 dotnet run --project tests/CircleDetector.Tests       # play field in the picture
 dotnet run --project tests/InStore.Tests              # three machines linked, after native/relay_hook/build.ps1
 dotnet run --project tests/Play.Tests                 # plan of the pictures, flow over the internet
@@ -127,7 +128,7 @@ godot --xr-mode off --path . --script res://tests/Xr.Api/spectator_test.gd -- --
 godot --headless --xr-mode off --path . --script res://tests/Xr.Api/hands_test.gd -- --world=plain --cabinets=washer,ring   # hands stop at each cabinet
 ```
 
-`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. `GODOT=<godot> sh tests/GameStart.Api/run.sh <empty folder>` starts a test game from the menu. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first.
+`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. `GODOT=<godot> sh tests/GameStart.Api/run.sh <empty folder>` starts a test game from the menu. `GODOT=<godot> sh tests/Resolution.Api/run.sh <empty folder>` opens a test window for the custom resolution. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first.
 
 - The program ends with 0 when all checks passed. Read the output as well: a script error does not always change the exit code.
 - No test starts a real game. For a test with one, ask the owner, use a copy of its folder and mute the PC.

@@ -32,6 +32,10 @@ public partial class CabinetSettings
     [Export] public int PageOrder { get; set; } = 120;
     /// <summary>Default of "English number format": on for games that misread their own files where Windows writes a decimal comma.</summary>
     [Export] public bool EnglishNumbers { get; set; }
+    /// <summary>Size of the game's picture in its own pixels, zero for no resolution rows: off, 1080 x 1920, or 2160 x 1920 for two screens.</summary>
+    [Export] public Vector2I GameResolution { get; set; }
+    /// <summary>Smallest factor of <see cref="GameResolution"/> the player can choose, for games that cut off a small picture.</summary>
+    [Export(PropertyHint.Range, "0.1,1,0.05")] public float MinResolutionScale { get; set; } = 0.1f;
 
     // A row, or rows that are asked for when the page is built.
     private List<Func<IEnumerable<SettingDef>>> _layout;

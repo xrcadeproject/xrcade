@@ -96,7 +96,7 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
         string id = CabinetContext.IdOf(this);
         if (id.Length == 0)
             id = TestSection;
-        _game = new GameProgram(id, EnglishNumbers);
+        _game = new GameProgram(id, EnglishNumbers, GameResolution, MinResolutionScale);
         Open(id, id);
         AddToGroup(ISettingsPage.Group);
         Placed.Add(this);

@@ -34,7 +34,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
 | signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`, `hands_row`, `vibration`, `play_page`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`, `hands_row`, `vibration`, `play_page`, `game_resolution`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -47,7 +47,7 @@ if XRCade.Has("camera"):
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
 | 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
-| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: `AddFold`, `AddVibration`, the row `hands`, the row groups `play` and `advanced`; changed groups `program`, `card_reader`, `serial_ports`, `io_board` and `buttons`. Features `notes`, `hands_row`, `vibration`, `play_page` |
+| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: `AddFold`, `AddVibration`, `GameResolution`, `MinResolutionScale`, the row `hands`, the row groups `play` and `advanced`; changed groups `program`, `card_reader`, `serial_ports`, `io_board` and `buttons`. Features `notes`, `hands_row`, `vibration`, `play_page`, `game_resolution` |
 
 ## CabinetSpot (Marker3D)
 
@@ -169,6 +169,8 @@ The cabinet's page on the settings panel. The player's values are saved as `<id>
 | `Capture`, `Endpoints` | For your own ProcessCapture and serial nodes that shall follow the chosen game |
 | `PageIcon: String`, `PageOrder: int` | Icon in the menu, and the place among the cabinets, low first. At least 100 |
 | `EnglishNumbers: bool` | Default of **English number format**: on for games that misread their own files where Windows writes a decimal comma. It comes with the groups `program` and `advanced` |
+| `GameResolution: Vector2I` | The game's own window size in the pixels the game counts. `(0, 0)`: no resolution rows on the page. WACVR `1080 × 1920`, MaiDXR `2160 × 1920` |
+| `MinResolutionScale: float` | Lowest value of the **Resolution** slider, 0.1 to 1. Raise it for a game that cuts its picture off when the window is small. WACVR 0.45 |
 
 The method is `GetValue` and not `Get`, because every Godot object already has a `get`.
 
@@ -194,7 +196,7 @@ Without these methods the page has the tab **Play**, a tab **Options** for rows 
 | Group | Rows |
 |---|---|
 | `play` | The card that shows whether the game runs, with **Start game** and **Stop game** |
-| `program` | The program and Start file. Also the Play card and English number format, when the page does not place those |
+| `program` | The program and Start file, and the **Custom resolution** switch with its **Resolution** slider (`MinResolutionScale` to 400%). Also the Play card and English number format, when the page does not place those |
 | `advanced` | A group that opens: English number format, capture frame limit and serial port speed, whatever the page does not place elsewhere |
 | `frame_limit` | Capture frame limit |
 | `card_reader` | A group that opens: card file and card key |

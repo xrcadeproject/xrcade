@@ -47,6 +47,8 @@ public sealed class FloatSetting : SettingDef
     public string Format = "0.00";
     /// <summary>Optional: shown instead of the number at <see cref="Min"/>, e.g. "Never".</summary>
     public string MinText = "";
+    /// <summary>Optional: a second line under the label that says what the value means, e.g. a size in pixels.</summary>
+    public Func<float, string> Detail;
 
     public float Value
     {
