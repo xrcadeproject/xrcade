@@ -7,6 +7,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 ### Changed
 
 - **Hands stop at the cabinet** is a setting of each cabinet, no longer one for all (Player > Hands). Your choice is kept.
+- The play field fits the cabinet's opening from the first frame and after each change of the game's window size. The search only corrects a game that uses another layout.
 
 ### Added
 

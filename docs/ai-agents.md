@@ -119,6 +119,7 @@ godot --headless --xr-mode off --path . --script res://mods/washer/tests/serial_
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/effects_test.gd
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/watch_test.gd
 godot --headless --xr-mode off --path . --script res://tests/Docs.Api/docs_test.gd      # links and GDScript examples in docs/
+godot --headless --xr-mode off --path . --script res://tests/CircleFit.Api/fit_test.gd      # play field in a cabinet's picture
 godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd      # touch protocol of WACVR
 godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring   # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
