@@ -42,7 +42,7 @@ godot --headless --xr-mode off --path . --import
 
 Start XRCade from the editor. Cabinets below `mods/` are in the list at once, without an export. Choose yours on the **Cabinets** page: pick a spot, pick the cabinet, press **Update room**.
 
-Open the settings panel, go to the page of your cabinet and choose the program of your game under **Game**. The screen shows the game when it runs.
+Open the settings panel, go to the page of your cabinet, tab **Setup**, and choose the program of your game. The screen shows the game when it runs.
 
 To test the light without a game, start with a phase. Put this into **Project Settings > Editor > Run > Main Run Args**, or on the command line:
 
@@ -83,7 +83,7 @@ Add these nodes with **Ctrl+A** and set them in the inspector.
 | The game's LED colours | `GameLeds` | the signal `frame` |
 | To react to a function that the game calls | `FunctionWatch` | `WatchDefinition`, the signal `called` |
 | Settings for the player | `CabinetSettings` | `Settings`, or `settings` in the manifest |
-| A page with tabs and headers | `CabinetSettings` | `AddTab`, `AddHeader`, `AddRows` in `_ready` |
+| A page with tabs, headers and groups | `CabinetSettings` | `AddTab`, `AddHeader`, `AddFold`, `AddRows` in `_ready` |
 | A round play field in a round opening | `GameCircleFit` | `Opening`, `OpeningRadius` |
 | Players on several PCs at one cabinet | `SharedGame` | `Capture`, `SetTouches`, `LightsSource` |
 | To know what the game is doing | `GameStateSource` | `CabinetId` is your id |

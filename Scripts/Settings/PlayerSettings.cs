@@ -153,17 +153,18 @@ public partial class PlayerSettings : Node, ISettingsPage
     {
         var none = System.Array.Empty<SettingDef>();
         var avatar = AvatarPage.Instance;
-        return new SettingDef[] { new TabBreak("Avatar") }.Concat(avatar?.Profile ?? new SettingDef[] { Play.PlayRoom.PlayerName })
+        return new SettingDef[]
+            {
+                new TabBreak("Hands"), HandSize, TouchSpot, HapticsOn, HapticStrength, HapticsFromGame,
+                new FoldSetting("Hand position"), HandOffsetX, HandOffsetY, HandOffsetZ,
+                new FoldSetting("Sticky hands"), StickyHands, StickDistance, HoldStickDistance,
+                new FoldSetting("Advanced"), HapticDuration, PhysicsRate,
+                new TabBreak("Movement"), MoveSpeed, SmoothTurn, SnapTurn, TurnSpeed, MoveWithLeft, StickDeadZone,
+                new TabBreak("Avatar"),
+            }.Concat(avatar?.Profile ?? new SettingDef[] { Play.PlayRoom.PlayerName })
             .Concat(avatar == null ? none : avatar.Colours.Prepend(new TabBreak("Colours")))
             .Concat(new SettingDef[] { new TabBreak("Body") }).Concat(avatar?.Body ?? none).Append(HeightOffset)
-            .Concat(new SettingDef[]
-            {
-                new TabBreak("Movement"), MoveSpeed, MoveWithLeft, StickDeadZone, SmoothTurn, SnapTurn, TurnSpeed,
-                new TabBreak("Hands"), HandSize, HandOffsetX, HandOffsetY, HandOffsetZ, PhysicsRate,
-                new HeaderSetting("Touch"), TouchSpot, StickyHands, StickDistance, HoldStickDistance,
-                new HeaderSetting("Vibration"), HapticsOn, HapticStrength, HapticDuration, HapticsFromGame,
-                new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold,
-            });
+            .Concat(new SettingDef[] { new TabBreak("Menu"), MenuSize, MenuDistance, MenuOnHold });
     }
 
     private readonly List<(Node3D ball, Transform3D rest, bool left)> _balls = new();

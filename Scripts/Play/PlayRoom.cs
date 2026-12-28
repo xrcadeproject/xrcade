@@ -728,8 +728,8 @@ public partial class PlayRoom : Node, ISettingsPage
         {
             ServiceAddress, new CustomSetting { Build = BuildServiceStatus },
             new TabBreak("Shared games"), GameViews.ShowOthers, GameViews.ShowMine, GameVolume,
-            new HeaderSetting("Playing on one cabinet"), PictureBandwidth, InternetBandwidth, InternetSize, InternetFrames,
-            new HeaderSetting("Screens beside each other"), GameViews.Size, GameViews.Frames, GameViews.Compression,
+            new FoldSetting("Playing on one cabinet"), PictureBandwidth, InternetBandwidth, InternetSize, InternetFrames,
+            new FoldSetting("Screens beside each other"), GameViews.Size, GameViews.Frames, GameViews.Compression,
         });
 
     private Control BuildStatus()

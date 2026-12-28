@@ -36,7 +36,7 @@ public partial class XRCadeApi : Node
         ["io_board"] = "GameIoBoard", ["touch"] = "GameTouch", ["camera"] = "GameCamera", ["function_watch"] = "FunctionWatch",
         ["spots"] = "CabinetSpot", ["room_settings"] = "RoomSettings", ["led_texture"] = "LedTexture",
         ["shared_game"] = "SharedGame", ["circle_fit"] = "GameCircleFit", ["notes"] = "GameNotes",
-        ["hands_row"] = "CabinetSettings", ["vibration"] = "CabinetSettings",
+        ["hands_row"] = "CabinetSettings", ["vibration"] = "CabinetSettings", ["play_page"] = "CabinetSettings",
     };
 
     private const double RunningSeconds = 1;

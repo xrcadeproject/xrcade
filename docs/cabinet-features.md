@@ -14,11 +14,11 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Touch sensors (34 areas per player) | `touch_cell.gd` + `Touch Hitbox P1/P2` | done |
 | Button LEDs, body / screen / side lights over serial | `light_board.gd` over `GameSerialPort` | done |
 | Ring buttons to keyboard keys | `Scripts/Area3DToKeyPress.cs` + `Scripts/EmulateKeyboard.cs` | done. P2 ring buttons: numpad 8 9 6 3 2 1 4 7 |
-| Test / service / coin / side box buttons with remappable key | Menu: cabinet page > Controls (`HoldKeySetting`, `HoldKeyButton`: the key is down while the button is pressed); key chosen under Touch and buttons > Button keys. The side box `Enter` and `Select` of the MaiDXR can also be touched on the cabinet (`Area3DToKeyPress`) | done |
+| Test / service / coin / side box buttons with remappable key | Menu: cabinet page > Play (`HoldKeySetting`, `HoldKeyButton`: the key is down while the button is pressed); key chosen under Setup > Button keys. The side box `Enter` and `Select` of the MaiDXR can also be touched on the cabinet (`Area3DToKeyPress`) | done |
 | Controller vibration on touch / button | `Scripts/XRHaptic.cs` (light / medium / heavy presets) | done |
-| Buttons over the USB I/O board, beside another emulation | `Scripts/IoBoard/`, Controls > "Send these buttons by". See [io-board.md](io-board.md) | done |
+| Buttons over the USB I/O board, beside another emulation | `Scripts/IoBoard/`, Setup > I/O board > "Send operator buttons by". See [io-board.md](io-board.md) | done |
 | Windows touch for games with a touch monitor | `Scripts/Touch/`. See [touch-injection.md](touch-injection.md) | done |
-| Vibration strength and length settings | `XRHaptic.Enabled/AmplitudeScale/DurationScale`, Player > Vibration tab | done |
+| Vibration strength and length settings | `XRHaptic.Enabled/AmplitudeScale/DurationScale`, Player > Hands, the length in its group Advanced | done |
 | Touch rate (fixed physics step 30-200 Hz) | Player > Hands "Touch checks per second" (`Engine.PhysicsTicksPerSecond`, re-applied after `XRStartup` sets the headset rate) | done |
 | Laser pointer that turns off near the cabinet | `Scripts/UI/UiPointer.cs`: shown only while pointing at a menu, off when the hand is close enough to touch it | done |
 
@@ -30,24 +30,24 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | In-game settings panel with pages and tabs | `Scenes/Settings/settings_panel.tscn` (`SettingsPanel3D` + `SettingsPanel`), one instance in `main.tscn`: SubViewport UI on a quad, touch, laser pointer or mouse, "Reset" with confirmation | done |
 | Import cabinets and rooms from one file | `Scripts/Packages/`, Cabinets and Room page, desktop menu. See [creating-cabinets.md](creating-cabinets.md) | done |
 | Text input in VR | `Scripts/UI/OnScreenKeyboard.cs`, opened by every `TextSetting`: letters, signs, or a number pad (`DigitsOnly`) | done |
-| Player cards | `Scripts/Cards/`, Cards page and Game > "Card reader". See [Using XRCade](using-xrcade.md#player-cards) | done |
-| Hand ball size and position | `PlayerSettings` (Player tab) | done |
-| Player height | `XRPlayerBody.HeightOffset`, Player tab "View height" | done |
-| Play lock | Own area below the navigation of the menu, and `Scripts/UI/LockButton.cs` beside the closed menu (hold to unlock). State saved as `player.locked`; closes the menu, disables `XRPlayerBody` stick movement/turning and the Controls buttons | done |
+| Player cards | `Scripts/Cards/`, Cards page and Setup > "Card reader". See [Using XRCade](using-xrcade.md#player-cards) | done |
+| Hand ball size and position | `PlayerSettings` (Player > Hands) | done |
+| Player height | `XRPlayerBody.HeightOffset`, Player > Body "View height" | done |
+| Play lock | Own area below the navigation of the menu, and `Scripts/UI/LockButton.cs` beside the closed menu (hold to unlock). State saved as `player.locked`; closes the menu, disables `XRPlayerBody` stick movement/turning, the buttons on Play and **Stop game** | done |
 | Avatar | `Scripts/Avatars/`: Player page, saved in section `avatar`. `AvatarBody` shows it to game cameras and other players | done |
 | Size and distance of the menu | Player > Menu, applied by `SettingsPanel3D` | done |
 | Snap / smooth turn, move speed | `XRPlayerBody` exports, Player tab | done |
-| Lights on / off | Cabinet page > Visuals, "Cabinet lights". Off by default at both cabinets, the game picture stays on | done |
-| Picture brightness and warmth, reflections | Cabinet page > Visuals, for each cabinet: `PictureLook`, `ring.reflections`, `washer.reflections` | done |
+| Lights on / off | Cabinet page > Look, "Cabinet lights". On by default at both cabinets; the lights are dark while the game does not run and light up when it runs. The game picture stays on | done |
+| Picture brightness and warmth, reflections | Cabinet page > Look, for each cabinet: `PictureLook`, `ring.reflections`, `washer.reflections` | done |
 | Light brightness | "Button brightness" (`light_board.gd`) and "Body and screen brightness" | done |
-| Touch sensitivity | Cabinet page > Touch and buttons, "Touch height" moves the sensor planes along the screen normal; hand size is on Player > Hands | done |
+| Touch sensitivity | Cabinet page > Touch, "Touch height" moves the sensor planes along the screen normal; hand size is on Player > Hands | done |
 
 ### Screen and camera
 
 | Feature | XRCade | Status |
 |---|---|---|
 | Window capture | GPU Capture addon, `GameCapture` node | done |
-| Capture settings: target, frame rate | Cabinet page > Game: program (`GameProgram`) and capture frame limit (`target_fps_limit`). Capture mode / desktop capture do not apply to GPU Capture | done |
+| Capture settings: target, frame rate | Cabinet page > Setup: program (`GameProgram`), and capture frame limit (`target_fps_limit`) in the group Advanced. Capture mode / desktop capture do not apply to GPU Capture | done |
 | 1P-only / 2P window split | `screens.gd` "Screen layout": same image on both, or left half P1 / right half P2 | done |
 | Idle picture when the game shows nothing | `screens.gd`: idle picture until the first frame and after N s without frames (setting) | done |
 | Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; shown in the main window while in VR, and without a headset too. `DesktopMenu` shows the settings there for the mouse (F8) | done |
@@ -84,8 +84,9 @@ while XRCade is closed. Delete it (or use "Reset") to go back to the defaults.
 A settings page is any node that implements `ISettingsPage` and joins the
 `xrcade_settings_pages` group; each `FloatSetting`/`BoolSetting`/`ChoiceSetting`/`KeySetting`/`HoldKeySetting`/
 `TextSetting`/`ActionSetting` holds its path, label and default; `CustomSetting` lets a page
-build its own control, and `TabBreak` starts a new tab inside the page. `SettingsIcon` and
-`SettingsShortTitle` set its entry in the navigation. The node listens to
+build its own control, `TabBreak` starts a new tab inside the page, and `FoldSetting` a group
+that opens and closes its rows. `SettingsIcon` and `SettingsShortTitle` set its entry in the
+navigation. The node listens to
 `Config.Changed` and applies values. A package uses `CabinetSettings` for its page
 (`mods/washer/scripts/settings.gd`).
 

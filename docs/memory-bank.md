@@ -2,7 +2,7 @@
 
 What someone has to know about XRCade that the code does not say: how it fits together, why it was built this way, what is done, what is open, and which mistakes were already made. Read the part about your topic before you start. Update it when your work changes something here.
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-27.
 
 - [What XRCade is](#what-xrcade-is)
 - [How it fits together](#how-it-fits-together)
@@ -79,8 +79,11 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | The chosen spot is saved per room | A spot id only means something in its room | One list for all rooms |
 | The upper screens of MaiDXR lie on the plane of the round ones, 46 mm behind the front, behind a clear plate | The real cabinet has one monitor for both. The window is the whole printed frame, so an eye at 1.6 m still sees the picture down to its last few lines | A panel right behind the front, which showed everything but looked printed on. A smaller window hid the edges |
 | Each cabinet knows where the game's play field sits in a 9:16 picture (`KnownCircle`, `KnownAspect` on `GameCircleFit`), so the picture is in place from the first frame and after each size change | No visible jump, and the detection is only a precaution for a game with another layout | Detecting the play field again after every start and size change |
-| The menu starts a game through its batch file, minimized, and only the player can do it | The batch file has the loader and its options, the game alone would not run. A package that could start programs could do anything, so `start_file` and `game_path` are reserved names and there is no method for it in the API | Starting the game's program, a method in `XRCade` |
-| Operator buttons (Test, Service, Coin) are in the menu | The real cabinets do not have them on the outside | Buttons on the cabinet |
+| The menu starts a game through its batch file, minimized, and stops the game's program; only the player can do it | The batch file has the loader and its options, the game alone would not run. A package that could start programs could do anything, so `start_file` and `game_path` are reserved names and there is no method for it in the API | Starting and ending the game's program, a method in `XRCade` |
+| Stopping from the menu ends only the game's program, not the batch file that started it | The batch file can close its helpers once the game's window is gone. Ending the whole tree would not let it | Ending the batch file's process tree |
+| Cabinet lights follow the game's phase, not the game's process | They also follow a game on another PC in a shared game, and a phase that a test sets with `--game-phase` | Asking the cabinet whether its game program runs |
+| The cabinet page is ordered by use, with folds for the rest | The game's state and its buttons come first, the program and rarely needed rows sit behind groups that open, so Play and Look are near the top | One tab per topic with every row open |
+| Operator buttons (Test, Service, Coin) are on the Play tab of a cabinet's page | The real cabinets do not have them on the outside | Buttons on the cabinet |
 | The card number is written to the loader's card file, and the card key is held | The loader reads the file again while its key is down, so nothing has to be hooked. The owner asked for this one exception to "nothing in the game's folder changes" | Emulating a card reader |
 | A card lying on the reader is shown for one second every three, for a minute, and not once somebody is logged in | No phase says that the game waits for a card. The key goes to all of Windows, so it must not be held or repeated for long | Holding the key while the card lies there |
 | A cabinet answers its game's setup through `Responder`, not `data_received` | The signal comes with the next frame. While XRCade loads that is seconds, and the game gives up: WACVR had no touch | Answering in `_process` |
@@ -89,6 +92,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | The card file is only overwritten when it is empty or holds a card number, and the old number becomes a card | A wrong path must not destroy a file, and the player's old card must not get lost | Writing blindly |
 | Avatars are VRM, read at runtime by the vendored godot-vrm | Players already have such files, and one file holds body, face and licence. The add-on is unchanged so that it can be updated: `AvatarFile.ForEngine` fills in what it expects | An own format, converting before use |
 | XRCade is GPL-3.0 | The WACVR model comes from a GPL-3.0 project of the owner | Apache-2.0 |
+| `CREDITS.md` of each cabinet names the original project, its people and the parts used, and goes into the package | The originals have other contributors, and the MIT License of MaiDXR has to come with its files | Only a link in the README |
 | Everybody can run the room service: `server/rooms` stands alone, the core knows neither Cloudflare nor Node.js, and a copied code names the service | Nobody should depend on one person's website, and friends should not have to change a setting | One fixed address |
 | On Cloudflare the rooms are in one Durable Object | It is made by the deploy itself and is free. A D1 database would need its id in the settings file | D1, KV |
 | Rooms over the internet use WebRTC data channels and an own small service that only introduces | The game cannot be on Steam. No account, no port to open, nothing to pay for traffic | Steam, a relay for everything |
@@ -108,8 +112,8 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Capture, touch, LEDs of WACVR | Real game, whole songs |
 | Capture, touch, buttons, lamps of MaiDXR, one and two players | Real game, whole songs |
 | Game phases, room effects, statistics banner | Real game |
-| I/O board next to a loader | Real game. WACVR with free play off: every Coin from the Controls menu raised the credit counter by one, Service gave a credit, Test opened the test menu. MaiDXR with free play off: five coins gave one credit, as its settings ask, Service gave a credit, Test opened the test menu and Service moved its cursor |
-| Baud rate override (experimental) | WACVR: starts with it on, touch works on both ports, no serial errors. It makes nothing faster. From touch to picture, 60 touches each: off 41 to 42 ms, 921600 41 ms, 115200 45 ms, 9600 81 ms. MaiDXR: the same, median of 60 touches: off 43 to 45 ms, 921600 43 to 47 ms, 9600 69 ms |
+| I/O board next to a loader | Real game. WACVR with free play off: every Coin from the Play tab raised the credit counter by one, Service gave a credit, Test opened the test menu. MaiDXR with free play off: five coins gave one credit, as its settings ask, Service gave a credit, Test opened the test menu and Service moved its cursor |
+| Serial port speed (experimental) | WACVR: starts with it on, touch works on both ports, no serial errors. It makes nothing faster. From touch to picture, 60 touches each: off 41 to 42 ms, 921600 41 ms, 115200 45 ms, 9600 81 ms. MaiDXR: the same, median of 60 touches: off 43 to 45 ms, 921600 43 to 47 ms, 9600 69 ms |
 | Virtual camera, photo taken and saved | Real game (MaiDXR) |
 | Touch for touch monitors, function watch | Test programs only |
 | Import, update and removal of packages | Automatic test in the project and in the release build (`EXE=`) |
@@ -203,6 +207,7 @@ Each of these cost time once.
 | 2026-12-24 | Both cabinets rebuilt from drawings, lights from the game. I/O board, touch, camera and function hooks. Packages and creator kit. Graphics page, no more stalls. Cabinet spots, this documentation |
 | 2026-12-25 | Player cards with card readers on both cabinets, on-screen keyboard |
 | 2026-12-25 | VRM avatars: import, change during a game, sent to other players |
+| 2026-12-27 | Settings menu: cabinets first, Play / Look / Touch / Setup, groups that open, Start and Stop game, lights that follow the game |
 
 `git log` has the details. The commit bodies say why.
 

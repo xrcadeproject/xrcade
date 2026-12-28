@@ -68,13 +68,14 @@ public partial class SpectatorCamera : Node, ISettingsPage
 
     public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
     {
-        Mode, DesktopMenu.ButtonOn, FollowSpeed, Fov, HeightOffset, FpsLimit,
+        Mode, Fov,
         new ActionSetting
         {
             Label = "Third person position", ButtonText = "Place camera here", DoneText = "Camera placed",
             Hint = "Stand where the camera should be and look at the cabinet, then press.",
             Run = SaveThirdPersonPose,
         },
+        FollowSpeed, HeightOffset, FpsLimit, DesktopMenu.ButtonOn,
     };
 
     private Camera3D _camera;

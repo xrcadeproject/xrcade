@@ -26,18 +26,42 @@ func _run() -> void:
 	_panel = _menu.get_node("Viewport/SettingsPanel")
 	await _wait(1.0)
 
-	_open("MaiDXR / Game")
-	_check(await _until(func() -> bool: return _button("Running") != null), "a game started from Windows shows as running")
-	_check(_button("Running") != null and _button("Running").disabled, "it cannot be started twice")
+	_open("MaiDXR / Play")
+	_check(await _until(func() -> bool: return _label("Running"), 15.0), "a game started from Windows shows as running")
+	_check(_button("Stop game") != null and not _button("Stop game").disabled, "it can be stopped")
 	await _shoot("running")
-	await _end_game()
-	_check(await _until(func() -> bool: return _enabled("Start game")), "after it ended it can be started")
+
+	# ---- stop game asks first ----
+	_press("Stop game")
+	_check(await _until(func() -> bool: return _label("Stop game?") and _button("Cancel") != null and _button("Stop") != null), "Stop game asks first")
+	await _shoot("stop ask")
+	_press("Cancel")
+	_check(await _until(func() -> bool: return _label("Running") and _button("Stop game") != null), "Cancel leaves the game running")
+	_check(_test_game_running(), "the game still runs after Cancel")
+
+	# ---- play lock ----
+	_press("Turn play lock on")
+	await _wait(0.3)
+	_check(not _menu.IsOpen, "the play lock closes the menu")
+	_menu.Open()
+	await _wait(0.3)
+	_check(_button("Stop game") != null and _button("Stop game").disabled, "the play lock keeps the running game from being stopped")
+	await _shoot("play lock")
+	_press("Turn play lock off")
+	_check(_button("Stop game") != null and not _button("Stop game").disabled, "without the play lock it can be stopped")
+
+	# ---- stop game ----
+	_press("Stop game")
+	_check(await _until(func() -> bool: return _label("Stop game?")), "Stop game asks again")
+	_press("Stop")
+	_check(await _until(func() -> bool: return _label("Off") and _enabled("Start game"), 20.0), "stopped from the menu: Off, and it can be started")
+	_check(await _until(func() -> bool: return not _test_game_running(), 10.0), "the test game's process is gone")
 	await _shoot("stopped")
 
 	# ---- one start file ----
 	_press("Start game")
-	_check(_button("Starting") != null and _button("Starting").disabled, "the button says that it starts")
-	_check(await _until(func() -> bool: return _button("Running") != null, 15.0), "the game runs")
+	_check(_label("Starting") and _button("Start game") != null and _button("Start game").disabled, "while it starts the button is 'Start game', disabled")
+	_check(await _until(func() -> bool: return _label("Running") and _button("Stop game") != null, 15.0), "the game runs")
 	_check(await _until(func() -> bool: return _starts().size() == 2) and _last_start() == "-from one|bin", "once, through its batch file, in its folder: '%s'" % _last_start())
 	await _end_game()
 	await _until(func() -> bool: return _enabled("Start game"))
@@ -52,13 +76,13 @@ func _run() -> void:
 	await _shoot("choose")
 	if _ending("two.bat"):
 		_ending("two.bat").pressed.emit()
-	_check(await _until(func() -> bool: return _button("Running") != null, 15.0), "the game runs again")
+	_check(await _until(func() -> bool: return _label("Running"), 15.0), "the game runs again")
 	_check(await _until(func() -> bool: return _starts().size() == 3) and _last_start() == "-from two|bin", "through the chosen file: '%s'" % _last_start())
 	await _end_game()
 	await _until(func() -> bool: return _enabled("Start game"))
 	_press("Start game")
 	_check(await _until(func() -> bool: return _starts().size() == 4, 15.0) and _last_start() == "-from two|bin", "the choice is kept")
-	await _until(func() -> bool: return _button("Running") != null)
+	await _until(func() -> bool: return _label("Running"))
 	await _end_game()
 	await _until(func() -> bool: return _enabled("Start game"))
 
@@ -70,7 +94,7 @@ func _run() -> void:
 
 	# ---- another game that XRCade never saw ----
 	if FileAccess.file_exists("res://mods/ring/manifest.json"):
-		_open("WACVR / Game")
+		_open("WACVR / Play")
 		await _wait(0.2)
 		_press("Start game")
 		await _wait(0.3)
@@ -87,11 +111,16 @@ func _open(tab: String) -> void:
 	_panel.SelectTab(at)
 
 
-func _button(name: String) -> Button:
-	for node: Button in _panel.find_children("*", "Button", true, false):
-		if node.is_visible_in_tree() and node.text == name:
+## The control of the open page with this accessible name or text.
+func _control(name: String) -> Control:
+	for node: Control in _panel.find_children("*", "Control", true, false):
+		if node.is_visible_in_tree() and (node.accessibility_name == name or node is Button and node.text == name):
 			return node
 	return null
+
+
+func _button(name: String) -> Button:
+	return _control(name) as Button
 
 
 func _enabled(name: String) -> bool:
@@ -116,6 +145,13 @@ func _press(name: String) -> void:
 		_button(name).pressed.emit()
 
 
+## Whether a test game runs, as Windows sees it.
+func _test_game_running() -> bool:
+	var out: Array = []
+	OS.execute("tasklist", ["/FI", "IMAGENAME eq xrcade_start_test_game.exe", "/NH"], out, true)
+	return not out.is_empty() and String(out[0]).contains("xrcade_start_test_game")
+
+
 func _starts() -> PackedStringArray:
 	return FileAccess.get_file_as_string(_game.path_join("starts.log")).split("\n", false)
 
@@ -127,7 +163,7 @@ func _last_start() -> String:
 func _end_game() -> void:
 	var stop := _game.path_join("stop")
 	FileAccess.open(stop, FileAccess.WRITE).close()
-	await _until(func() -> bool: return _button("Running") == null)
+	await _until(func() -> bool: return _label("Off"))
 	DirAccess.remove_absolute(stop)
 
 

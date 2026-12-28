@@ -48,22 +48,24 @@ public partial class CabinetSettings : PackageSettings, ISettingsPage
     {
         if (LaidOut() is { } laidOut)
             return laidOut;
-        var list = new List<SettingDef>();
-        if (_buttons.Count > 0)
-            list.AddRange(HoldRows().Concat(ButtonRows()).Prepend(new TabBreak("Controls")));
-        list.Add(new TabBreak("Game"));
-        list.AddRange(_game.Rows());
-        list.Add(FrameLimit(Section));
+        var list = new List<SettingDef> { new TabBreak("Play"), _game.PlayRow };
+        list.AddRange(HoldRows());
+        list.AddRange(ButtonRows());
         var options = Own.Where(o => o.Row is not KeySetting).Select(o => o.Row).Concat(HandRows()).ToList();
         if (options.Count > 0)
             list.AddRange(options.Prepend(new TabBreak("Options")));
+        list.Add(new TabBreak("Setup"));
+        list.AddRange(_game.SetupRows());
         var keys = Own.Select(o => o.Row).OfType<KeySetting>().ToList();
         if (keys.Count > 0)
-            list.AddRange(keys.Prepend<SettingDef>(new TabBreak("Button keys")));
+            list.AddRange(keys.Prepend<SettingDef>(new FoldSetting("Button keys")));
         if (_board != null)
             list.AddRange(_board.BoardRows());
+        list.Add(new FoldSetting("Advanced"));
+        list.Add(_game.EnglishNumbersRow);
+        list.Add(FrameLimit(Section));
         if (Endpoints.Length > 0 || NodeFinder.FindFirst<GameSerialPort>(CabinetContext.RootOf(this)) != null)
-            list.AddRange(_game.SerialRows().Prepend(new TabBreak("Ports")));
+            list.Add(_game.BaudRow);
         return list;
     }
 

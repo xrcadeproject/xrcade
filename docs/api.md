@@ -34,7 +34,7 @@ Names of methods and properties are written `LikeThis`, because the nodes are wr
 | signal `cabinet_removed(cabinet_id: String)` | A cabinet was taken out |
 | signal `room_changed(room_id: String)` | Another room was loaded, or the brightness or colours of this one changed. For pictures taken of the room |
 
-Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`, `hands_row`, `vibration`. Ask before you use one that is newer than your `min_api`:
+Features: `screen`, `keys`, `serial`, `press_area`, `settings`, `phases`, `phase_effects`, `io_board`, `touch`, `camera`, `function_watch`, `spots`, `room_settings`, `led_texture`, `shared_game`, `circle_fit`, `notes`, `hands_row`, `vibration`, `play_page`. Ask before you use one that is newer than your `min_api`:
 
 ```gdscript
 if XRCade.Has("camera"):
@@ -47,7 +47,7 @@ if XRCade.Has("camera"):
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
 | 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
-| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: the rows `hands`, `AddVibration`. Features `notes`, `hands_row`, `vibration` |
+| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: `AddFold`, `AddVibration`, the row `hands`, the row groups `play` and `advanced`; changed groups `program`, `card_reader`, `serial_ports`, `io_board` and `buttons`. Features `notes`, `hands_row`, `vibration`, `play_page` |
 
 ## CabinetSpot (Marker3D)
 
@@ -168,18 +168,19 @@ The cabinet's page on the settings panel. The player's values are saved as `<id>
 | signal `setting_changed(name: String, value: Variant)` | The player or `SetValue` changed it |
 | `Capture`, `Endpoints` | For your own ProcessCapture and serial nodes that shall follow the chosen game |
 | `PageIcon: String`, `PageOrder: int` | Icon in the menu, and the place among the cabinets, low first. At least 100 |
-| `EnglishNumbers: bool` | Default of "English number format": on for games that misread their own files where Windows writes a decimal comma |
+| `EnglishNumbers: bool` | Default of **English number format**: on for games that misread their own files where Windows writes a decimal comma. It comes with the groups `program` and `advanced` |
 
 The method is `GetValue` and not `Get`, because every Godot object already has a `get`.
 
 ### Your own order of the page
 
-Without these methods the page has the tabs Game, Options, Button keys and Ports. With them it shows what you add, in the order of the calls in `_ready`. Settings from the manifest and the inspector come last, on a tab Options.
+Without these methods the page has the tab **Play**, a tab **Options** for rows from the manifest and the inspector and for hands when there are any, and **Setup** with the program and the group **Button keys**. With these methods the page shows what you add, in the order of the calls in `_ready`; settings from the manifest and the inspector come last, on a tab **Options**.
 
 | Member | What it does |
 |---|---|
 | `AddTab(title)` | Starts a tab. What you add next is on it |
 | `AddHeader(title)` | A heading |
+| `AddFold(title)` | A heading that opens and closes the rows below it, up to the next heading or tab. Closed at first, for rows that few players need |
 | `AddRows(group)` | Rows that XRCade has already, see below |
 | `AddButton(name, label, default_key, board_button)` | A button that the player presses in the menu. One for the operator, such as Test, has a [name](io-board.md) on the I/O board and is sent as a key or, if the player chose so, by the board. With `""` it is always the key |
 | `AddNumberedChoice(name, label, options, default)` | A list whose value is the number of the option, from 0. You can rename options later |
@@ -192,28 +193,35 @@ Without these methods the page has the tabs Game, Options, Button keys and Ports
 
 | Group | Rows |
 |---|---|
-| `program` | The game's program, Start game, start file, English number format |
+| `play` | The card that shows whether the game runs, with **Start game** and **Stop game** |
+| `program` | The program and Start file. Also the Play card and English number format, when the page does not place those |
+| `advanced` | A group that opens: English number format, capture frame limit and serial port speed, whatever the page does not place elsewhere |
 | `frame_limit` | Capture frame limit |
-| `card_reader` | Card file and card key |
-| `serial_ports` | Baud rate override |
+| `card_reader` | A group that opens: card file and card key |
+| `serial_ports` | A group that opens: Serial port speed (experimental) |
 | `picture` | `picture_brightness`, `picture_warmth`. `GetValue` and `setting_changed` know them |
 | `hold_keys` | The buttons of `AddButton` without a name on the I/O board |
-| `buttons` | Those with one, and how they are sent |
+| `buttons` | Those with one. The choice how they are sent is here, or in `io_board` when the page places it |
 | `button_keys` | The keys of all of them |
-| `io_board` | Settings of the I/O board |
+| `io_board` | A group that opens: **Send operator buttons by**, **I/O board program**, **Emulate the I/O board** |
 | `hands` | Whether hands stop at the cabinet. Nothing without a body on physics layer 22. A page that does not place it gets it on the tab **Options**. Since API 5, feature `hands_row` |
 
 ```gdscript
 func _ready() -> void:
 	var page: CabinetSettings = $CabinetSettings
-	page.AddTab("Controls")
+	page.AddTab("Play")
+	page.AddRows("play")
+	page.AddButton("key_enter", "Enter", "RETURN", "")
 	page.AddButton("key_test", "Test", "F1", "Test")
+	page.AddRows("hold_keys")
 	page.AddRows("buttons")
-	page.AddTab("Game")
-	page.AddRows("program")
-	page.AddTab("Visuals")
+	page.AddTab("Look")
 	page.AddNumber("glow", "Glow", 1, 0, 2, 0.1, "x")
 	page.SetMinText("glow", "Off")
+	page.AddTab("Setup")
+	page.AddRows("program")
+	page.AddFold("Button keys")
+	page.AddRows("button_keys")
 ```
 
 ## RoomSettings (Node)

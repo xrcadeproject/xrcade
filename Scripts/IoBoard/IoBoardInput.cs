@@ -25,9 +25,9 @@ public sealed class IoBoardInput
         _boardButtons = boardButtons;
         _way = new ChoiceSetting
         {
-            Path = cabinetId + ".button_input", Label = "Send these buttons by",
+            Path = cabinetId + ".button_input", Label = "Send operator buttons by",
             Options = new[] { "Keyboard", "I/O board" }, Default = 0,
-            Hint = "I/O board works without matching keys and while another window is in front.",
+            Hint = "Operator buttons are Test, Service, Coin and volume. I/O board works without matching keys and while another window is in front.",
         };
         _program = new TextSetting
         {
@@ -47,7 +47,7 @@ public sealed class IoBoardInput
     public SettingDef Row => _way;
 
     /// <summary>Rows that are rarely needed.</summary>
-    public IEnumerable<SettingDef> BoardRows() => new SettingDef[] { new HeaderSetting("I/O board"), _program, _virtualBoard };
+    public IEnumerable<SettingDef> BoardRows() => new SettingDef[] { new FoldSetting("I/O board"), _way, _program, _virtualBoard };
 
     /// <summary>A menu button that sends its key or, when the player chose so, the board's button.</summary>
     public HoldKeySetting Button(KeySetting key, string boardButton)

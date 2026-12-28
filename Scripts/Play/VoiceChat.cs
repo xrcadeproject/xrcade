@@ -97,7 +97,8 @@ public sealed partial class VoiceChat : Node, ISettingsPage
 
     public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
     {
-        new TabBreak("Microphone"), MicrophoneOn, Device, Gain, new CustomSetting { Build = () => new MicrophoneTest(this) }, Threshold, NoiseFilterOn, HoldToTalk, ButtonOn, IconOn,
+        new TabBreak("Microphone"), MicrophoneOn, HoldToTalk, Device, Gain, new CustomSetting { Build = () => new MicrophoneTest(this) },
+        new FoldSetting("Advanced"), Threshold, NoiseFilterOn, ButtonOn, IconOn,
         new TabBreak("Other players"), Volume, Range,
     };
 

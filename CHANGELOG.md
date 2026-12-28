@@ -7,6 +7,12 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 ### Changed
 
 - **Hands stop at the cabinet** is a setting of each cabinet, no longer one for all (Player > Hands). Your choice is kept.
+- The menu opens on the first cabinet's page, and the cabinets stand before the other pages.
+- The cabinet page has the tabs **Play**, **Look**, **Touch** and **Setup**. **Play** shows whether the game is off, starting, running or stopping, with **Start game** and **Stop game**, and the game's buttons. Settings that few players need sit in groups that open when pressed.
+- **Cabinet lights** is on by default. The lights are dark while the game does not run and light up when it runs.
+- **Baud rate override** is now **Serial port speed (experimental)**, on **Setup > Advanced**.
+- The operator buttons row is now **Send operator buttons by**, on **Setup > I/O board**.
+- **English number format** is now on **Setup > Advanced**.
 - The play field fits the cabinet's opening from the first frame and after each change of the game's window size. The search only corrects a game that uses another layout.
 
 ### Added
@@ -15,8 +21,9 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - Read notes from a separate `.notes.json` file and pass them to cabinets.
 - Sticky hands, a configurable touch area and haptics for notes.
 - A vibration strength for each type of note, on the page of each cabinet. The strength under **Player > Hands** is the default for all of them.
-- API 5 with `GameNotes` and the new hand methods.
-- **Start game** on the page of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
+- API 5 with `GameNotes`, the new hand methods, `AddFold`, the rows `play` and `advanced`, and the feature `play_page`.
+- **Start game** on the tab **Play** of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
+- **Stop game** asks first, then closes the game's window and ends its program after four seconds. The batch file that started it goes on, so it can close its helpers.
 
 ### Fixed
 
