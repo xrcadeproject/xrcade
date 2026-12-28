@@ -193,6 +193,10 @@ func _channel() -> void:
 	var viewport: SubViewport = current_scene.get_node("SceneRoot/SettingsPanel/Viewport")
 	_menu = viewport.get_node("SettingsPanel")
 	await _tab("Cabinets")
+	for bar: Button in _menu.find_children("*", "Button", true, false):
+		if bar.is_visible_in_tree() and bar.accessibility_name == "Updates":
+			bar.button_pressed = true
+	await _wait(0.1)
 	_check(_find("Update channel") != null, "the channel is on the page")
 	_menu.find_children("*", "ScrollContainer", true, false).filter(func(s: Node) -> bool: return s.is_visible_in_tree()).map(func(s: ScrollContainer) -> void: s.scroll_vertical = 9999)
 	await _picture("channel", viewport)

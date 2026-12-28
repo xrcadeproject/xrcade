@@ -32,7 +32,7 @@ public sealed class CardReaderSettings
     public string File => _file.Value.Trim().Trim('"');
     public VirtualKeyCode Key => _key.Value;
 
-    public IEnumerable<SettingDef> Rows() => new SettingDef[] { new HeaderSetting("Card reader"), _file, _key };
+    public IEnumerable<SettingDef> Rows() => new SettingDef[] { new FoldSetting("Card reader"), _file, _key };
 
     private IReadOnlyList<string> FilesOfRunningGame()
     {

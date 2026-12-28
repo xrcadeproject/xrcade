@@ -52,7 +52,10 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     private readonly List<Action> _availability = new();
     private readonly List<HoldKeyButton> _holdButtons = new();
     private readonly Dictionary<string, string> _lastTab = new();
+    private readonly HashSet<string> _openFolds = new();
     private string _currentId;
+    // The player opened a page. Until then the panel shows the first one, also when that appears later.
+    private bool _picked;
     private bool _rebuildScheduled;
 
     private VBoxContainer _nav;
@@ -292,21 +295,19 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         var nodes = GetTree().GetNodesInGroup(ISettingsPage.Group)
             .Where(n => n.IsInsideTree() && !n.IsQueuedForDeletion() && n is ISettingsPage)
             .OrderBy(n => ((ISettingsPage)n).SettingsOrder).ThenBy(n => ((ISettingsPage)n).SettingsTitle).ToList();
-        foreach (var node in nodes.Where(n => !BelongsToCabinet(n)))
-            BuildPage((ISettingsPage)node);
+        // The cabinets come first: their games are what players open the menu for.
         var cabinets = nodes.Where(BelongsToCabinet).ToList();
-        if (cabinets.Count > 0)
-        {
-            var group = new Label { Text = "In the room", ThemeTypeVariation = VrTheme.Heading };
-            _nav.AddChild(Inset(group, NavInset, 24, 0, 4));
-        }
         foreach (var node in cabinets)
+            BuildPage((ISettingsPage)node);
+        if (cabinets.Count > 0)
+            _nav.AddChild(Inset(new ColorRect { Color = VrTheme.Border, CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Pass }, NavInset, 8, NavInset, 8));
+        foreach (var node in nodes.Except(cabinets))
             BuildPage((ISettingsPage)node);
         UpdateAvailability();
 
         var tabs = _pages.SelectMany(p => p.Content).ToList();
         if (tabs.Count > 0)
-            Select((tabs.Find(t => t.Id == _currentId) ?? tabs[0]).Id, false);
+            Select((tabs.Find(t => _picked && t.Id == _currentId) ?? tabs[0]).Id, false);
         // Rows can change while the player reads them, for example with the room: stay where they were.
         // The new rows have their height only in the next frame.
         GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
@@ -319,7 +320,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         }), (uint)ConnectFlags.OneShot);
     }
 
-    /// <summary>Pages of the cabinets in the room get their own group in the navigation.</summary>
+    /// <summary>Pages of the cabinets in the room are a group of their own in the navigation.</summary>
     private static bool BelongsToCabinet(Node node)
     {
         for (var parent = node.GetParent(); parent != null; parent = parent.GetParent())
@@ -346,8 +347,10 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     public void SelectTab(int index)
     {
         var tabs = _pages.SelectMany(p => p.Content).ToList();
-        if (index >= 0 && index < tabs.Count)
-            Select(tabs[index].Id, false);
+        if (index < 0 || index >= tabs.Count)
+            return;
+        _picked = true;
+        Select(tabs[index].Id, false);
     }
 
     private void Select(string id, bool animate)
@@ -520,15 +523,15 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
             root.AddChild(scroll);
             content.Add(new Tab(id, title, scroll, rows.Select(r => r.Path).Where(path => path.Length > 0).ToArray()));
-            FillList(list, rows);
+            FillList(list, rows, id);
         }
         if (strip != null)
-            strip.Selected += index => Select(content[index].Id, true);
+            strip.Selected += index => { _picked = true; Select(content[index].Id, true); };
 
         var nav = MakeButton(page.SettingsShortTitle, null, VrTheme.NavButton);
         nav.ToggleMode = true;
         nav.Alignment = HorizontalAlignment.Left;
-        nav.CustomMinimumSize = new Vector2(0, ControlHeight + 4);
+        nav.CustomMinimumSize = new Vector2(0, ControlHeight);
         nav.AddThemeConstantOverride("align_to_largest_stylebox", 0);
         nav.Text = "";
         var icon = VrTheme.Icon(page.SettingsIcon, 30);
@@ -546,21 +549,35 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         line.AddChild(name);
         nav.AddChild(line);
         nav.AccessibilityName = nav.TooltipText = page.SettingsTitle;
-        nav.Pressed += () => Select(_lastTab.TryGetValue(page.SettingsTitle, out string last) && content.Exists(t => t.Id == last) ? last : first, true);
+        nav.Pressed += () =>
+        {
+            _picked = true;
+            Select(_lastTab.TryGetValue(page.SettingsTitle, out string last) && content.Exists(t => t.Id == last) ? last : first, true);
+        };
         _nav.AddChild(nav);
 
         _pages.Add(new Page(page.SettingsTitle, page.SettingsSection ?? "", page.SettingsMoreSections, nav, icon, root, strip, content, page.SettingsResetByTab));
     }
 
-    private void FillList(VBoxContainer list, List<SettingDef> rows)
+    private void FillList(VBoxContainer page, List<SettingDef> rows, string id)
     {
+        var list = page;
         list.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12) });
         bool divide = false;
         for (int i = 0; i < rows.Count; i++)
         {
             var def = rows[i];
+            if (def is FoldSetting fold)
+            {
+                divide = false;
+                // Its rows may not be there, for example those of an I/O board that the cabinet does not have.
+                if (i + 1 < rows.Count && rows[i + 1] is not (FoldSetting or HeaderSetting))
+                    list = AddFold(page, fold.Label, id + "/" + fold.Label);
+                continue;
+            }
             if (def is HeaderSetting header)
             {
+                list = page;
                 var label = new Label { Text = header.Label, ThemeTypeVariation = VrTheme.Heading };
                 list.AddChild(Inset(label, 0, i == 0 ? 8 : 28, 0, 4));
                 divide = false;
@@ -582,8 +599,8 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             {
                 var holds = rows.Skip(i).TakeWhile(r => r is HoldKeySetting).Cast<HoldKeySetting>().ToList();
                 i += holds.Count - 1;
-                // Pairs in two columns, anything else in three.
-                var grid = Grid(holds.Count % 2 == 0 ? 2 : 3, 16, 16);
+                // Four or two in two columns, anything else in three.
+                var grid = Grid(holds.Count is 2 or 4 ? 2 : 3, 16, 16);
                 foreach (var hold in holds)
                     grid.AddChild(HoldButton(hold));
                 list.AddChild(Inset(grid, 0, 4, 0, 4));
@@ -610,7 +627,65 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             list.AddChild(row);
             divide = true;
         }
-        list.AddChild(new Control { CustomMinimumSize = new Vector2(0, 24) });
+        page.AddChild(new Control { CustomMinimumSize = new Vector2(0, 24) });
+    }
+
+    /// <summary>A bar that shows and hides what is added to the returned list. It stays as the player left it while XRCade runs.</summary>
+    private VBoxContainer AddFold(VBoxContainer page, string title, string id)
+    {
+        var bar = MakeButton("", null);
+        bar.ToggleMode = true;
+        bar.CustomMinimumSize = new Vector2(0, ControlHeight + 4);
+        bar.AccessibilityName = title;
+        // Open and closed look the same but for the arrow: the fill of a pressed button means something else here.
+        foreach (var (state, like) in new[] { ("pressed", "normal"), ("hover_pressed", "hover") })
+            bar.AddThemeStyleboxOverride(state, GetThemeStylebox(like, "Button"));
+        var line = HBox(12);
+        line.MouseFilter = MouseFilterEnum.Ignore;
+        line.SetAnchorsPreset(LayoutPreset.FullRect);
+        line.OffsetLeft = 20;
+        line.OffsetRight = -14;
+        line.AddChild(new Label { Text = title, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.Fill, VerticalAlignment = VerticalAlignment.Center });
+        var arrow = VrTheme.Icon(Icons.ChevronDown, 28, VrTheme.TextDim);
+        line.AddChild(arrow);
+        bar.AddChild(line);
+        page.AddChild(Inset(bar, 0, 12, 0, 0));
+        var list = VBox(0);
+        page.AddChild(list);
+
+        void Show(bool open)
+        {
+            list.Visible = open;
+            arrow.Text = open ? Icons.ChevronUp : Icons.ChevronDown;
+        }
+        bar.SetPressedNoSignal(_openFolds.Contains(id));
+        Show(bar.ButtonPressed);
+        bar.Toggled += open =>
+        {
+            if (open)
+                _openFolds.Add(id);
+            else
+                _openFolds.Remove(id);
+            Show(open);
+            if (open)
+                ShowOpened(bar, list);
+        };
+        return list;
+    }
+
+    /// <summary>Scrolls so far that the rows of an opened fold can be seen, but not past its bar.</summary>
+    private void ShowOpened(Control bar, Control list)
+    {
+        // The rows have their height only in the next frame.
+        GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
+        {
+            if (!IsInstanceValid(list) || CurrentTab?.Scroll is not { } scroll || !scroll.IsAncestorOf(list))
+                return;
+            Rect2 view = scroll.GetGlobalRect();
+            float below = list.GetGlobalRect().End.Y - view.End.Y, above = bar.GetGlobalRect().Position.Y - view.Position.Y;
+            if (below > 0)
+                scroll.ScrollVertical += (int)Math.Min(below + 16, Math.Max(0, above));
+        }), (uint)ConnectFlags.OneShot);
     }
 
     private static VBoxContainer VBox(int separation)
@@ -1290,7 +1365,8 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         AddDialogButton(DialogButtons(dialog), "Cancel", null);
     }
 
-    private void ShowSuggestions(TextSetting t)
+    /// <summary>The list of <see cref="TextSetting.Suggestions"/>. The picked one is saved.</summary>
+    public void ShowSuggestions(TextSetting t)
     {
         var found = t.Suggestions();
         var dialog = OpenDialog(t.SuggestionsTitle, found.Count == 0 ? t.NoSuggestions : "", 880);

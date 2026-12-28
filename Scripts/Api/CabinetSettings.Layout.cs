@@ -35,7 +35,7 @@ public partial class CabinetSettings
 
     // A row, or rows that are asked for when the page is built.
     private List<Func<IEnumerable<SettingDef>>> _layout;
-    private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _placed = new(StringComparer.Ordinal), _groups = new(StringComparer.Ordinal);
     private readonly List<(KeySetting Key, string BoardButton)> _buttons = new();
     private IoBoardInput _board;
     private PictureLook _picture;
@@ -49,21 +49,31 @@ public partial class CabinetSettings
     public void AddHeader(string title) => Place(new HeaderSetting(title));
 
     /// <summary>
-    /// Rows that XRCade knows: "program", "frame_limit", "card_reader", "serial_ports", "picture", "hold_keys",
-    /// "buttons", "button_keys", "io_board" or "hands".
+    /// A heading that opens and closes what is added next, up to the next heading, fold or tab. Closed at first, for
+    /// settings that few players need.
+    /// </summary>
+    public void AddFold(string title) => Place(new FoldSetting(title));
+
+    /// <summary>
+    /// Rows that XRCade knows: "play", "program", "advanced", "frame_limit", "card_reader", "serial_ports", "picture",
+    /// "hold_keys", "buttons", "button_keys", "io_board" or "hands". "program" also has the rows of "play" and the
+    /// number format of "advanced" when the page does not place those.
     /// </summary>
     public void AddRows(string group)
     {
         _layout ??= new();
+        _groups.Add(group);
         switch (group)
         {
-            case "program": Place(() => _game.Rows()); break;
+            case "play": Place(_game.PlayRow); break;
+            case "program": Place(ProgramRows); break;
+            case "advanced": Place(AdvancedRows); break;
             case "frame_limit": Place(FrameLimit(Section)); break;
             case "card_reader":
                 var cards = new CardReaderSettings(Section);
                 Place(() => cards.Rows());
                 break;
-            case "serial_ports": Place(() => _game.SerialRows()); break;
+            case "serial_ports": Place(() => new[] { new FoldSetting("Serial ports"), _game.BaudRow }); break;
             case "picture":
                 foreach (var row in Picture.Rows())
                     AddRow(new SettingSpec { Name = row.Path[(Section.Length + 1)..], Label = row.Label, Kind = SettingKind.Number }, row);
@@ -171,7 +181,28 @@ public partial class CabinetSettings
     {
         if (_board == null)
             return Array.Empty<SettingDef>();
-        return BoardButtons.Select(b => (SettingDef)_board.Button(b.Key, b.BoardButton)).Append(_board.Row);
+        var buttons = BoardButtons.Select(b => (SettingDef)_board.Button(b.Key, b.BoardButton));
+        return _layout == null || _groups.Contains("io_board") ? buttons : buttons.Append(_board.Row);
+    }
+
+    private IEnumerable<SettingDef> ProgramRows()
+    {
+        if (!_groups.Contains("play"))
+            yield return _game.PlayRow;
+        foreach (var row in _game.SetupRows())
+            yield return row;
+        if (!_groups.Contains("advanced"))
+            yield return _game.EnglishNumbersRow;
+    }
+
+    private IEnumerable<SettingDef> AdvancedRows()
+    {
+        yield return new FoldSetting("Advanced");
+        yield return _game.EnglishNumbersRow;
+        if (!_groups.Contains("frame_limit"))
+            yield return FrameLimit(Section);
+        if (!_groups.Contains("serial_ports"))
+            yield return _game.BaudRow;
     }
 
     /// <summary>Null: no layout was given.</summary>
@@ -205,5 +236,6 @@ public partial class CabinetSettings
         _buttons.Clear();
         _vibrations.Clear();
         _placed.Clear();
+        _groups.Clear();
     }
 }

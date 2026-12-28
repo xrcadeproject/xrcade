@@ -50,6 +50,35 @@ func _slide(name: String, value: float) -> void:
 	await _wait(0.1)
 
 
+func _toggle(name: String) -> void:
+	var toggle := _control(name) as BaseButton
+	_check(toggle != null and not toggle.disabled, "switch '%s'" % name)
+	if toggle:
+		toggle.button_pressed = not toggle.button_pressed
+	await _wait(0.3)
+
+
+## Opens the fold with this bar title.
+func _unfold(title: String) -> void:
+	var bar := _control(title) as Button
+	_check(bar != null and bar.toggle_mode, "the fold '%s'" % title)
+	if bar:
+		bar.button_pressed = true
+	await _wait(0.2)
+
+
+## The lights a cabinet's settings node switches on and off, by the name of its property.
+func _lights_of(main: Node, cabinet_name: String, property: String) -> Array:
+	var cabinet: Node = main.find_child(cabinet_name, true, false)
+	_check(cabinet != null, "there is %s" % cabinet_name)
+	var lights := []
+	if cabinet:
+		for node in cabinet.find_children("*", "Node", true, false):
+			if property in node:
+				lights.append(node.get(property))
+	return lights
+
+
 func _open(tab: String) -> void:
 	var at: int = _panel.TabTitles.find(tab)
 	_check(at >= 0, "tab '%s'" % tab)
@@ -94,7 +123,7 @@ func _run() -> void:
 
 	var tabs: PackedStringArray = _panel.TabTitles
 	print("     ", ", ".join(tabs))
-	for tab in ["Cabinets", "Room / Rooms", "Room / Room settings", "Player / Avatar", "Player / Colours", "Player / Body", "Play together / Friends", "Voice / Microphone", "MaiDXR / Visuals", "WACVR / Visuals", "Player / Menu"]:
+	for tab in ["Cabinets", "Room / Rooms", "Room / Room settings", "Player / Avatar", "Player / Colours", "Player / Body", "Play together / Friends", "Voice / Microphone", "MaiDXR / Look", "WACVR / Look", "Player / Menu"]:
 		if tab.begins_with("WACVR") and not FileAccess.file_exists("res://mods/ring/manifest.json"):
 			continue
 		_check(tab in tabs, "there is a tab '%s'" % tab)
@@ -110,6 +139,7 @@ func _run() -> void:
 			_check(_control("Turn play lock on") != null, "play lock is in reach on '%s'" % tabs[i])
 			await _shoot("%02d %s" % [i, tabs[i].replace(" / ", "-")])
 	if part in ["", "use"]:
+		await _lights(main)
 		await _lock()
 		await _avatar()
 		await _room(main)
@@ -127,6 +157,55 @@ func _click(button: Node3D, down: bool) -> void:
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = down
 	button.get_node("PointerBody").input_event.emit(root.get_camera_3d(), event, button.global_position, Vector3.BACK, 0)
+
+
+## The cabinet lights follow the phase of the game, unless the player switched them off.
+func _lights(main: Node) -> void:
+	var states := root.get_node("GameStates")
+	var washer := _lights_of(main, "WasherCab", "body_light")
+	_check(washer.size() == 2, "MaiDXR has a body light at each player (%d)" % washer.size())
+	_check(washer.all(func(light: Light3D) -> bool: return not light.visible), "MaiDXR: the body lights are dark before any phase")
+	_check(states.ForcePhase("washer", "Attract"), "MaiDXR: Attract can be forced")
+	await _wait(0.3)
+	_check(washer.all(func(light: Light3D) -> bool: return light.visible), "MaiDXR: the body lights come on in Attract")
+	states.ForcePhase("washer", "NotRunning")
+	await _wait(0.3)
+	_check(washer.all(func(light: Light3D) -> bool: return not light.visible), "MaiDXR: they go dark when the game does not run")
+	await _open("MaiDXR / Look")
+	states.ForcePhase("washer", "Attract")
+	await _wait(0.3)
+	_check(washer.all(func(light: Light3D) -> bool: return light.visible), "MaiDXR: they come on again in Attract")
+	await _toggle("Cabinet lights")
+	_check(washer.all(func(light: Light3D) -> bool: return not light.visible), "MaiDXR: switched off, they stay dark in Attract")
+	await _toggle("Cabinet lights")
+	_check(washer.all(func(light: Light3D) -> bool: return light.visible), "MaiDXR: switched on again, they light up")
+	states.ClearForcedPhase("washer")
+	await _wait(0.3)
+	_check(washer.all(func(light: Light3D) -> bool: return not light.visible), "MaiDXR: after the forced phase they are dark")
+
+	if not FileAccess.file_exists("res://mods/ring/manifest.json"):
+		print("SKIPPED: WACVR is not in mods/ring")
+		return
+	var ring := _lights_of(main, "RingCab", "cabinet_light")
+	_check(ring.size() == 1, "WACVR has its cabinet light (%d)" % ring.size())
+	_check(ring.all(func(light: Light3D) -> bool: return not light.visible), "WACVR: the cabinet light is dark before any phase")
+	_check(states.ForcePhase("ring", "Attract"), "WACVR: Attract can be forced")
+	await _wait(0.3)
+	_check(ring.all(func(light: Light3D) -> bool: return light.visible), "WACVR: the cabinet light comes on in Attract")
+	states.ForcePhase("ring", "NotRunning")
+	await _wait(0.3)
+	_check(ring.all(func(light: Light3D) -> bool: return not light.visible), "WACVR: it goes dark when the game does not run")
+	await _open("WACVR / Look")
+	states.ForcePhase("ring", "Attract")
+	await _wait(0.3)
+	_check(ring.all(func(light: Light3D) -> bool: return light.visible), "WACVR: it comes on again in Attract")
+	await _toggle("Cabinet lights")
+	_check(ring.all(func(light: Light3D) -> bool: return not light.visible), "WACVR: switched off, it stays dark in Attract")
+	await _toggle("Cabinet lights")
+	_check(ring.all(func(light: Light3D) -> bool: return light.visible), "WACVR: switched on again, it lights up")
+	states.ClearForcedPhase("ring")
+	await _wait(0.3)
+	_check(ring.all(func(light: Light3D) -> bool: return not light.visible), "WACVR: after the forced phase it is dark")
 
 
 func _lock() -> void:
@@ -195,7 +274,10 @@ func _environment(from: Node) -> Environment:
 
 ## Returns the material of its picture.
 func _wacvr(probe: ReflectionProbe) -> StandardMaterial3D:
-	await _open("WACVR / Visuals")
+	await _open("WACVR / Look")
+	_check(_control("Reflections") == null, "WACVR: Reflections is hidden while its fold is closed")
+	await _unfold("Screen")
+	_check(_control("Reflections") != null, "WACVR: opening the fold shows Reflections")
 	var picture: StandardMaterial3D = load("res://mods/ring/ring_display_material.tres")
 	await _slide("Picture brightness", 0.5)
 	await _slide("Picture warmth", 100)
@@ -215,7 +297,10 @@ func _cabinets(main: Node) -> void:
 		wacvr = await _wacvr(probe)
 	else:
 		print("SKIPPED: WACVR is not in mods/ring")
-	await _open("MaiDXR / Visuals")
+	await _open("MaiDXR / Look")
+	_check(_control("Reflections") == null, "MaiDXR: Reflections is hidden while its fold is closed")
+	await _unfold("Screen")
+	_check(_control("Reflections") != null, "MaiDXR: opening the fold shows Reflections")
 	await _slide("Picture brightness", 1.5)
 	await _slide("Reflections", 0.5)
 	_check(is_equal_approx(probe.intensity, 0.5), "reflections of MaiDXR")

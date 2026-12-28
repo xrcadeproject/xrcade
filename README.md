@@ -34,8 +34,8 @@ You need Windows 10 or 11 with 64 bit, a graphics card that can run VR, a headse
 
 1. Download the zip from the [releases](https://github.com/xrcadeproject/xrcade/releases) and unpack it. If there is none yet, [build it yourself](#build-it-yourself).
 2. Start `XRCade.exe`, choose a room and your cabinets, and enter.
-3. On the cabinet's page of the settings panel, press **Choose…** beside **Program** and pick your game.
-4. Start the game as always, after XRCade. From the next time on, **Start game** on the same page does it from the headset.
+3. The settings panel opens on the first cabinet's page. Press **Choose game…** there and pick your game.
+4. Start the game as always, after XRCade. From the next time on, **Start game** on the tab **Play** does it from the headset.
 
 The menu button opens the settings in VR, **F8** on the PC. Everything else is in the [guide](docs/using-xrcade.md).
 
@@ -75,6 +75,13 @@ XRCade is then in `build/XRCade`. The export template is a download of 1.2 GB. T
 | [Changelog](CHANGELOG.md) | What is new |
 
 Questions and problems: [SUPPORT.md](SUPPORT.md). Security: [SECURITY.md](SECURITY.md).
+
+## Credits
+
+The two cabinets are based on earlier open-source VR arcade simulators, both by [xiaopeng12138](https://github.com/xiaopeng12138) and contributors:
+
+- [WACVR](https://github.com/xiaopeng12138/WACVR) (GPL-3.0), [credits](https://github.com/xrcadeproject/wacvr-cabinet/blob/main/CREDITS.md)
+- [MaiDXR](https://github.com/xiaopeng12138/MaiDXR) (MIT), [credits](https://github.com/xrcadeproject/maidxr-cabinet/blob/main/CREDITS.md)
 
 ## Licence
 

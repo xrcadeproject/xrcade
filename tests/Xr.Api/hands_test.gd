@@ -271,7 +271,7 @@ func _swings(id: String, cabinet: Node3D) -> void:
 
 ## Through the menu, as a player does.
 func _switch(panel: Control, page: String) -> void:
-	panel.SelectTab(panel.TabTitles.find(page + " / Touch and buttons"))
+	panel.SelectTab(panel.TabTitles.find(page + " / Touch"))
 	await create_timer(0.2).timeout
 	for button: BaseButton in panel.find_children("*", "BaseButton", true, false):
 		if button.is_visible_in_tree() and button.accessibility_name == "Hands stop at the cabinet":

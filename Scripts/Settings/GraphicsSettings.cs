@@ -117,8 +117,10 @@ public partial class GraphicsSettings : Node, ISettingsPage
 
     public IEnumerable<SettingDef> GetSettings() => new SettingDef[]
     {
-        new TabBreak("Quality"), Preset, Smoothing, RenderScale, RefreshRate, ModelDetail, Foveation, FoveationDynamic, VSync,
-        new TabBreak("Effects"), Glow, GlowStrength, GlowThreshold, GlowHaze, Shade, ShadeStrength, ShadeSize,
+        new TabBreak("Quality"), Preset, RenderScale, Smoothing, RefreshRate,
+        new FoldSetting("Advanced"), ModelDetail, Foveation, FoveationDynamic, VSync,
+        new TabBreak("Effects"), Glow, GlowStrength, Shade, ShadeStrength,
+        new FoldSetting("Fine tuning"), GlowThreshold, GlowHaze, ShadeSize,
         new TabBreak("Colours"), Look, Exposure, Brightness, Contrast, Saturation,
         new TabBreak("Desktop lens"), VignetteAmount, GrainAmount, FringeAmount,
     };

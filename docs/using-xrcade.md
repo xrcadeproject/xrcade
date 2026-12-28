@@ -9,13 +9,15 @@ XRCade comes with two cabinets. Each has its own repository with a guide to its 
 | `washer` | MaiDXR | [maidxr-cabinet](https://github.com/xrcadeproject/maidxr-cabinet) |
 | `ring` | WACVR | [wacvr-cabinet](https://github.com/xrcadeproject/wacvr-cabinet) |
 
-**Choose the game first.** XRCade does not preset any program. Start your game, open the cabinet's page on the settings panel, press **Choose…** next to **Program** and pick it. The screen and the cabinet's serial ports both use that program. The choice is saved; until there is one the cabinet shows its idle picture.
+**Choose the game first.** XRCade does not preset any program. Start your game, open the cabinet's page on the settings panel, press **Choose game…** and pick it. **Program** on the tab **Setup** changes it later. The screen and the cabinet's serial ports both use that program. The choice is saved; until there is one the cabinet shows its idle picture.
 
-**Start the game from the headset** with **Start game** on the same page, tab **Game**. XRCade opens the file you start the game with, as a double click would. It has to see the game run once: after that it knows the folder and looks there for batch files that start the game. With more than one it asks which, and keeps your choice. **Start file** shows and changes it. The button stays off while the game starts or runs, and is ready again when the game did not start within a minute.
+**Start and stop the game from the headset.** Tab **Play** of the cabinet's page shows whether the game is **Off**, **Starting**, **Running** or **Stopping**, with the buttons for the game. **Start game** opens the file you start the game with, as a double click would. XRCade has to see the game run once: after that it knows the folder and looks there for batch files that start the game. With more than one it asks which, and keeps your choice. **Start file**, on **Setup**, shows and changes it. The button is off while the game starts or stops. When the game does not start within a minute, it is ready again.
+
+**Stop game** asks first. It then asks the game's window to close, as the X of the window does, and after four seconds ends the program. The batch file that started the game goes on, so it can close its helpers. A game that runs as administrator cannot be stopped from here. With play lock on, the button is off.
 
 - The window of a batch file goes to the taskbar, so that it is not in front of the game.
 - If Windows asks for permission to run the file, that question is only on the PC screen.
-- XRCade does not close the game.
+- XRCade closes only the game's program, not the batch file that started it.
 
 Choose on the **Cabinets** page of the settings panel, in VR. At the top are the places of the room: pick a place, pick a cabinet and press **Update room**. Put a cabinet into another place and it moves there; if one was there, the two change places. **Empty spot** takes it out. The choice is saved for each room. In a room without places, such as **Plain floor**, select the cards of the cabinets you want and they stand in a row. A cabinet that stays keeps its running game connected. The desktop start-up menu (`Scenes/UI/start_up_menu.tscn`) sets the same choice, and the world, before entering the room.
 
@@ -33,7 +35,7 @@ Each cabinet captures and talks to its own game, so both games can run at once. 
 2. Your cards hang in a rack below the settings panel. Take one: hand and grip, laser and trigger, or drag it with the mouse.
 3. Hold it to the card reader printed on the cabinet. The reader lights up white while it reads, then green. Let go there and the card stays lying on the reader, until you take it again. Let go anywhere else and it returns to the rack. One card fits on a reader; a second card let go there goes back to the rack.
 
-XRCade writes the number into the text file the game's loader reads the card from, and holds the loader's card key (Enter) for as long as the card is there, for one to five seconds. It looks for that file beside the running game. If it finds none, or more than one, the reader says so: pick it with **Card file** on the cabinet's page, under **Game**. **Card key** is there too. A card left lying is offered again with a one-second press every three seconds, for up to a minute after it was put down, until it is taken or somebody is logged in. If a command window is in front, the reader asks you to click the game's window first and keeps trying.
+XRCade writes the number into the text file the game's loader reads the card from, and holds the loader's card key (Enter) for as long as the card is there, for one to five seconds. It looks for that file beside the running game. If it finds none, or more than one, the reader says so: pick it with **Card file** on the cabinet's page, on **Setup**, group **Card reader**. **Card key** is there too. A card left lying is offered again with a one-second press every three seconds, for up to a minute after it was put down, until it is taken or somebody is logged in. If a command window is in front, the reader asks you to click the game's window first and keeps trying.
 
 - The number that was in the file before is kept as a card of its own, so you do not lose it.
 - A card shows only the last four digits. The whole number is on the **Cards** page and, readable, in the settings file.
@@ -88,22 +90,28 @@ There is one settings panel. It stands beside a cabinet, on its left where there
 
 On the PC screen, click the cog in the corner or press **F8** to open the same settings for the mouse, also while somebody plays in the headset. The × beside the cog hides it, and **F8** brings it back. With a headset they open in the main window together with the spectator, and in a window of its own while the spectator is off.
 
-Without a headset, click it with the mouse and scroll with the wheel. A **?** beside a setting shows help. It has these pages:
+Without a headset, click it with the mouse and scroll with the wheel. A **?** beside a setting shows help. It opens on the first cabinet's page, and the cabinets come before the other pages:
 
-- **Cabinets:** which cabinet stands in which place of the room, and import of new ones.
+- **Cabinets:** which cabinet stands in which place of the room, import of new ones, and the update channel and updates (Updates).
 - **Room:** the room around the cabinets and import of new ones (Rooms); its brightness, ambient light, and whether it reacts to the game, and the settings of an imported room (Room settings). See [Worlds](#worlds).
 - **Cards:** your player cards (see [Player cards](#player-cards)).
-- **Player:** your name, a built-in figure or VRM avatar, avatars of other players (Avatar); its colours and size (Colours); your height, own body, body trackers, view height (Body), see [Avatars](#avatars); walking speed and stick, stick dead zone, turning (Movement); hand ball size and offset, touch checks per second (Hands); the rows below (Touch and Vibration); size and distance of the menu, hold B / Y to open it (Menu).
-- **Together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games). See [docs/playing-together.md](playing-together.md).
-- **Voice:** microphone, device, volume, noise suppression, activation level, talk always or while held (Microphone); volume and hearing distance of the others (Other players).
-- **Graphics:** presets, edge smoothing, resolution, headset refresh rate, detail of distant models, foveated rendering, V-Sync (Quality); glow, contact shadows (Effects); look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](performance.md) lists what each one costs.
+- **Player:** your name, a built-in figure or VRM avatar, avatars of other players (Avatar); its colours and size (Colours); your height, own body, body trackers, view height (Body), see [Avatars](#avatars); walking speed and stick, stick dead zone, turning (Movement); hand ball size, touch area size, controller vibration and feel of the notes, with the hand position, sticky hands and the touch checks per second in groups (Hands); size and distance of the menu, hold B / Y to open it (Menu).
+- **Play together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games), with more rows in the groups **Playing on one cabinet** and **Screens beside each other**. See [docs/playing-together.md](playing-together.md).
+- **Voice:** microphone, device, volume, talk always or while held (Microphone), with the activation level, noise suppression and the button in a group **Advanced**; volume and hearing distance of the others (Other players).
+- **Graphics:** presets, edge smoothing, resolution, headset refresh rate (Quality), with model detail, foveated rendering and V-Sync in a group **Advanced**; glow and contact shadows (Effects), with their fine tuning in a group **Fine tuning**; look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](performance.md) lists what each one costs.
 - **Spectator:** smoothed first- or third-person desktop camera (shown in the main window while in VR), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): see [its repository](https://github.com/xrcadeproject/maidxr-cabinet).
 - **WACVR** (when loaded): see [its repository](https://github.com/xrcadeproject/wacvr-cabinet).
 
+### Cabinet page
+
+A cabinet's page leads with **Play**: whether its game is off, starting, running or stopping, the button to start or stop it, and the game's buttons. **Look** sets the picture and the lights, **Touch** the touch cells, hands and vibration. **Setup** holds the program and the start file, then groups that open when pressed: **Card reader**, **Button keys**, **I/O board** and **Advanced**, with the English number format, the capture frame limit and the serial port speed.
+
+Settings that few players need are in such groups on the Player, Graphics, Voice, Play together and Cabinets pages too. A group opens with a press and stays as you left it while XRCade runs.
+
 ### Touch
 
-The **Touch** rows are on the **Player** page. Whether hands stop at a cabinet is a setting of that cabinet, on its own page.
+These rows are on the **Player** page, tab **Hands**. Whether hands stop at a cabinet is a setting of that cabinet, on its own page.
 
 | Row | Default | What it does |
 |---|---|---|
@@ -112,7 +120,11 @@ The **Touch** rows are on the **Player** page. Whether hands stop at a cabinet i
 | Let go after | 2 cm | How far to pull away from a tap before the hand lets go |
 | Let go of holds after | 6 cm | How far to pull away from a hold before the hand lets go |
 
+The last three rows sit in the group **Sticky hands**.
+
 ### Vibration
+
+**Controller vibration**, **Vibration strength** and **Feel the notes** are on the **Player** page, tab **Hands**. **Vibration length** sits in the group **Advanced** there.
 
 | Row | Default | What it does |
 |---|---|---|
@@ -129,10 +141,10 @@ To change a button's key, press it on the PC keyboard while the key dialog is op
 
 Press a text field to open the **on-screen keyboard**; a field for numbers opens a number pad. The PC keyboard works too. The keyboard has Latin letters, digits and signs.
 
-**English number format** (Game tab of a cabinet) helps games that freeze or misread their songs when Windows writes numbers with a decimal comma. It only changes what the game sees, takes effect the next time the game starts, and is on by default for MaiDXR.
+**English number format** (Setup > Advanced of a cabinet) helps games that freeze or misread their songs when Windows writes numbers with a decimal comma. It only changes what the game sees, takes effect the next time the game starts, and is on by default for MaiDXR.
 
 Everything is saved to `%APPDATA%\Godot\app_userdata\xrcade\settings.json` (sections `player`, `cards`, `avatar`, `play`, `voice`, `graphics`, `spectator`, `world`, `cabinets`, `washer`, `ring`). Only changed values are written; delete the file, or press **Reset** and confirm, to get the defaults back. Edit it by hand only while XRCade is closed.
 
-The cabinets' test, service, coin and side box buttons are in the menu, on the **Controls** tab of the cabinet's page. A key stays down for as long as you hold its button, for service menus that need a long press.
+The cabinets' test, service, coin and side box buttons are in the menu, on the **Play** tab of the cabinet's page. A key stays down for as long as you hold its button, for service menus that need a long press. Their keys are on **Setup > Button keys**.
 
-**Play lock** closes the menu and stops stick movement, and the Controls buttons are off. Its button has its own area below the pages of the menu, in reach from every page. When the menu is closed it stands beside the **Settings** button, and stays there while play lock is on: hold it for a moment to unlock. See [docs/cabinet-features.md](cabinet-features.md) for the full feature list.
+**Play lock** closes the menu and stops stick movement, and the buttons on **Play** that hold a key are off, as is **Stop game**. Its button has its own area below the pages of the menu, in reach from every page. When the menu is closed it stands beside the **Settings** button, and stays there while play lock is on: hold it for a moment to unlock. See [docs/cabinet-features.md](cabinet-features.md) for the full feature list.

@@ -288,6 +288,7 @@ public static class Icons
     public const string ChevronDown = "\U000F0140";      // chevron-down
     public const string ChevronLeft = "\U000F0141";      // chevron-left
     public const string ChevronRight = "\U000F0142";     // chevron-right
+    public const string ChevronUp = "\U000F0143";        // chevron-up
     public const string Close = "\U000F0156";            // close
     public const string Cog = "\U000F08BB";              // cog-outline
     public const string Delete = "\U000F09E7";           // delete-outline
@@ -305,6 +306,7 @@ public static class Icons
     public const string Plus = "\U000F0415";             // plus
     public const string RadioOff = "\U000F043D";         // radiobox-blank
     public const string RadioOn = "\U000F043E";          // radiobox-marked
+    public const string Power = "\U000F0425";            // power
     public const string Reset = "\U000F099B";            // restore
     public const string Ring = "\U000F0E95";             // circle-double
     public const string Shift = "\U000F0636";            // apple-keyboard-shift

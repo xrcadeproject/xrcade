@@ -36,7 +36,6 @@ public sealed class GameProgram
     /// own files where Windows writes numbers with a decimal comma.</param>
     public GameProgram(string section, bool englishNumbers = false)
     {
-        _start = new GameStart(section);
         _setting = new TextSetting
         {
             Path = section + ".game_program", Label = "Program", Placeholder = "None chosen",
@@ -44,9 +43,10 @@ public sealed class GameProgram
             NoSuggestions = "No program with a window is running. Start the game first.",
             PickedText = "Restart the game if touch does not react",
         };
+        _start = new GameStart(section, _setting);
         _baud = new ChoiceSetting
         {
-            Path = section + ".experimental_baud_override", Label = "Baud rate override (experimental)",
+            Path = section + ".experimental_baud_override", Label = "Serial port speed (experimental)",
             Options = BaudRates.Select(rate => rate == 0 ? "Off" : rate.ToString()).ToArray(), Default = 0,
             Hint = "Slows the game's serial ports to this rate. Off is the fastest.",
         };
@@ -67,14 +67,17 @@ public sealed class GameProgram
     public static int BaudOverrideOf(string section) =>
         BaudRates[Math.Clamp(Config.GetInt(section + ".experimental_baud_override", 0), 0, BaudRates.Length - 1)];
 
-    /// <summary>The rows for the cabinet's settings page.</summary>
-    public IEnumerable<SettingDef> Rows() => _start.Rows().Prepend(_setting).Append(_englishNumbers);
+    /// <summary>Starts and stops the game.</summary>
+    public SettingDef PlayRow => _start.PlayRow;
+
+    /// <summary>What is set once: the program and the file that starts it.</summary>
+    public IEnumerable<SettingDef> SetupRows() => new[] { _setting, _start.FileRow };
+
+    public SettingDef EnglishNumbersRow => _englishNumbers;
+    public SettingDef BaudRow => _baud;
 
     /// <summary>Call every frame.</summary>
     public void Tick(double delta) => _start.Tick(delta);
-
-    /// <summary>Rows for rarely needed serial port settings.</summary>
-    public IEnumerable<SettingDef> SerialRows() => new SettingDef[] { new HeaderSetting("Serial ports"), _baud };
 
     /// <summary>Points the capture node and the serial endpoints at the chosen program.</summary>
     public void Apply(Node capture, params SerialEndpoint[] endpoints)

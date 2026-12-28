@@ -27,6 +27,15 @@ public sealed class HeaderSetting : SettingDef
     public HeaderSetting(string label) { Label = label; }
 }
 
+/// <summary>
+/// A heading that opens and closes the rows below it, up to the next heading or tab. Closed at first, for rows that few
+/// players need or that are set once.
+/// </summary>
+public sealed class FoldSetting : SettingDef
+{
+    public FoldSetting(string label) { Label = label; }
+}
+
 public sealed class FloatSetting : SettingDef
 {
     public float Min, Max, Step = 0.01f, Default;

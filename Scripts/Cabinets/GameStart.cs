@@ -14,7 +14,7 @@ using Xrcade.UI;
 namespace Xrcade.Cabinets;
 
 /// <summary>
-/// Starts the game of a cabinet from the menu, so that nobody has to take the headset off. Only the player does that:
+/// Starts and stops the game of a cabinet from the menu, so that nobody has to take the headset off. Only the player does that:
 /// nothing here is open to packages, and <see cref="Packages.SettingSpec"/> reserves both settings.
 /// </summary>
 internal sealed class GameStart
@@ -23,19 +23,24 @@ internal sealed class GameStart
     /// <summary>Loaders and slow drives need a while until the game's program runs.</summary>
     private const ulong StartLimitMs = 60_000;
 
-    private enum State { Stopped, Starting, Running }
+    private enum State { Stopped, Starting, Running, Stopping }
 
     private readonly string _section;
-    private readonly TextSetting _file;
+    private readonly TextSetting _program, _file;
     private State _state;
     private ulong _startedMs;
     private double _sinceLook = LookSeconds;
     private bool _looking;
     private event Action Changed;
 
-    public GameStart(string section)
+    /// <summary>Pid of the running game, 0 when it does not run, is stopping or no program is chosen.</summary>
+    public int Pid { get; private set; }
+
+    /// <param name="program">The setting that says which program the game is.</param>
+    public GameStart(string section, TextSetting program)
     {
         _section = section;
+        _program = program;
         _file = new TextSetting
         {
             Path = section + ".start_file", Label = "Start file", Placeholder = "Automatic",
@@ -49,29 +54,33 @@ internal sealed class GameStart
     private string Program => SerialHookNames.NormalizeExe(GameProgram.Of(_section));
     private string PathSetting => _section + ".game_path";
 
-    public IEnumerable<SettingDef> Rows() => new SettingDef[] { new CustomSetting { Build = BuildRow }, _file };
+    /// <summary>Whether the game runs, with the button that starts or stops it.</summary>
+    public SettingDef PlayRow => new CustomSetting { Build = BuildCard };
+    public SettingDef FileRow => _file;
 
     /// <summary>Call every frame. Follows whether the game runs, and remembers where it is.</summary>
     public async void Tick(double delta)
     {
         _sinceLook += delta;
-        if (_looking || _sinceLook < LookSeconds)
+        if (_looking || _state == State.Stopping || _sinceLook < LookSeconds)
             return;
         _sinceLook = 0;
         string program = Program;
         if (program.Length == 0)
         {
+            Pid = 0;
             SetState(State.Stopped);
             return;
         }
         _looking = true;
         try
         {
-            string folder = await Task.Run(() => FolderOfRunning(program));
-            if (program != Program)
+            Running running = await Task.Run(() => FindRunning(program));
+            if (program != Program || _state == State.Stopping)
                 return;
-            if (folder == null)
+            if (running.Pid == 0)
             {
+                Pid = 0;
                 bool late = _state == State.Starting && Time.GetTicksMsec() - _startedMs > StartLimitMs;
                 if (late)
                     SerialLog.Warning($"{program} does not run {StartLimitMs / 1000} s after its start file was opened");
@@ -79,20 +88,26 @@ internal sealed class GameStart
                     SetState(State.Stopped);
                 return;
             }
+            Pid = running.Pid;
             SetState(State.Running);
-            if (folder.Length > 0)
-                Config.Set(PathSetting, Path.Combine(folder, program));
+            if (running.Folder.Length > 0)
+                Config.Set(PathSetting, Path.Combine(running.Folder, program));
         }
         catch (Exception e) { SerialLog.Warning($"{program}: cannot tell whether it runs: {e.Message}"); }
         finally { _looking = false; }
     }
 
-    /// <summary>Null: it does not run. Empty: its folder is unknown.</summary>
-    private static string FolderOfRunning(string program)
+    /// <summary>The newest running copy of the program; a pid of 0 when it does not run. Empty folder: unknown.</summary>
+    private static Running FindRunning(string program)
     {
         var running = SerialHookInjector.Find(new[] { program });
-        return running.Count == 0 ? null : IoBoardProcesses.FolderOf(running.MaxBy(p => p.CreationTime).Pid);
+        if (running.Count == 0)
+            return default;
+        var newest = running.MaxBy(p => p.CreationTime);
+        return new Running(newest.Pid, IoBoardProcesses.FolderOf(newest.Pid));
     }
+
+    private readonly record struct Running(int Pid, string Folder);
 
     /// <summary>Start files of the chosen game, none before XRCade has seen it run.</summary>
     private IReadOnlyList<string> Find()
@@ -159,6 +174,29 @@ internal sealed class GameStart
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { return e.Message; }
     }
 
+    private static void AskToStop(SettingsPanel panel, Action stop) =>
+        panel?.Ask("Stop game?", "What the game has not saved is lost.", "Stop", true, stop);
+
+    private async void Stop(SettingsPanel panel)
+    {
+        if (_state != State.Running)
+            return;
+        string program = Program;
+        Pid = 0;
+        SetState(State.Stopping);
+        string problem = await Task.Run(() => GameStop.Run(program));
+        // When it still runs, or another program was chosen meanwhile, the next look says so.
+        SetState(problem.Length > 0 ? State.Running : State.Stopped);
+        if (problem.Length == 0)
+        {
+            SerialLog.Info($"{program}: stopped from the menu");
+            return;
+        }
+        SerialLog.Warning($"cannot stop {program}: {problem}");
+        if (GodotObject.IsInstanceValid(panel))
+            panel.Tell(problem);
+    }
+
     private void SetState(State state)
     {
         if (_state == state)
@@ -169,29 +207,76 @@ internal sealed class GameStart
 
     private static string Unquoted(string path) => path.Trim().Trim('"');
 
-    private Control BuildRow()
+    private Control BuildCard()
     {
-        var button = new Button { CustomMinimumSize = new Vector2(200, 60), FocusMode = Control.FocusModeEnum.None, ThemeTypeVariation = VrTheme.AccentButton }.Smooth();
+        const int pad = 24;
+        // Two buttons: Smooth keeps the style a button had at first.
+        static Button Make(string text, string style) => new Button
+        {
+            Text = text, ThemeTypeVariation = style, CustomMinimumSize = new Vector2(240, 84),
+            FocusMode = Control.FocusModeEnum.None, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        }.Smooth();
+        Button start = Make("Start game", VrTheme.AccentButton), stop = Make("Stop game", "");
+        var icon = VrTheme.Icon(Icons.Power, 44);
+        var title = new Label { ThemeTypeVariation = VrTheme.Title };
+        var detail = new Label { ThemeTypeVariation = VrTheme.Hint, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         void Refresh()
         {
-            button.Text = _state switch { State.Starting => "Starting", State.Running => "Running", _ => "Start game" };
-            button.Disabled = _state != State.Stopped || Program.Length == 0;
+            string program = Program;
+            bool chosen = program.Length > 0;
+            title.Text = !chosen ? "No game chosen" : _state switch
+            {
+                State.Starting => "Starting", State.Running => "Running", State.Stopping => "Stopping", _ => "Off",
+            };
+            detail.Text = detail.TooltipText = program;
+            detail.Visible = chosen;
+            icon.AddThemeColorOverride("font_color", chosen && _state == State.Running ? VrTheme.Success : VrTheme.TextDim);
+            bool stops = chosen && _state is State.Running or State.Stopping;
+            start.Visible = !stops;
+            start.Text = chosen ? "Start game" : "Choose game\u2026";
+            start.Disabled = chosen && _state != State.Stopped;
+            stop.Visible = stops;
+            // Play lock: nothing should end the game by accident.
+            stop.Disabled = _state != State.Running || PlayerSettings.Locked.Value;
         }
         void OnConfig(string path)
         {
-            if (path == _section || path == _section + ".game_program")
+            if (path == _section || path == _program.Path || path == PlayerSettings.Locked.Path || path == "player")
                 Refresh();
         }
-        button.TreeEntered += () => { Changed += Refresh; Config.Changed += OnConfig; Refresh(); };
-        button.TreeExiting += () => { Changed -= Refresh; Config.Changed -= OnConfig; };
-        button.Pressed += () => OnPressed(NodeFinder.FindParent<SettingsPanel>(button));
+        start.TreeEntered += () => { Changed += Refresh; Config.Changed += OnConfig; Refresh(); };
+        start.TreeExiting += () => { Changed -= Refresh; Config.Changed -= OnConfig; };
+        start.Pressed += () =>
+        {
+            var panel = NodeFinder.FindParent<SettingsPanel>(start);
+            if (Program.Length == 0)
+                panel?.ShowSuggestions(_program);
+            else
+                OnPressed(panel);
+        };
+        stop.Pressed += () =>
+        {
+            var panel = NodeFinder.FindParent<SettingsPanel>(stop);
+            AskToStop(panel, () => Stop(panel));
+        };
+
+        var texts = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
+        texts.AddThemeConstantOverride("separation", 4);
+        texts.AddChild(title);
+        texts.AddChild(detail);
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
-        row.AddChild(new Label { Text = "Game", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        row.AddChild(button);
+        row.AddThemeConstantOverride("separation", 20);
+        row.AddChild(icon);
+        row.AddChild(texts);
+        row.AddChild(start);
+        row.AddChild(stop);
+        var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        card.AddThemeStyleboxOverride("panel", VrTheme.Box(VrTheme.Raised, VrTheme.Hairline, VrTheme.RadiusLarge, pad, pad));
+        card.AddChild(row);
         var inset = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
-        inset.AddThemeConstantOverride("margin_top", 9);
-        inset.AddThemeConstantOverride("margin_bottom", 9);
-        inset.AddChild(row);
+        inset.AddThemeConstantOverride("margin_top", 12);
+        inset.AddThemeConstantOverride("margin_bottom", 20);
+        inset.AddChild(card);
         return inset;
     }
 }

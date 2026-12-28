@@ -4,7 +4,7 @@ Many arcade games read their buttons from a USB I/O board (HID, VID 0CA3, PID 00
 
 ## Without a script
 
-- **Buttons in the menu.** Cabinet page, Controls, **Send these buttons by: I/O board**. Works without matching keys and while another window is in front.
+- **Buttons in the menu.** Cabinet page, Setup > I/O board, **Send operator buttons by: I/O board**. Works without matching keys and while another window is in front.
 - **A part the hand touches.** On `Area3DToKeyPress` set `Board Button` (a name or bit number from the table), `Board Player` and, for buttons that rest at 1, `Board Active Low`. The keys are sent as well; set them to `NULL` for the board alone.
 
 ## With a script
@@ -63,7 +63,7 @@ MaiDXR: the eight buttons around the screen are the bits 2, 3, 0, 15, 14, 13, 12
 
 ## How it works
 
-XRCade loads `xrcade_io_hook.dll` into the program that reads the board, with the injector of the serial hook. That is often a helper that runs beside the game, so XRCade looks at the game and at programs from its folder, from the same start, or from beside its folder, and only at those that can read USB devices. When it picks none, enter the program under **I/O board program** (Touch and buttons tab).
+XRCade loads `xrcade_io_hook.dll` into the program that reads the board, with the injector of the serial hook. That is often a helper that runs beside the game, so XRCade looks at the game and at programs from its folder, from the same start, or from beside its folder, and only at those that can read USB devices. When it picks none, enter the program under **I/O board program** (Setup > I/O board).
 
 - XRCade may start before or after the game, and either may restart.
 - When XRCade closes or crashes, all its buttons are released within a second. Inserted coins stay counted, since the board's counter never goes back.
