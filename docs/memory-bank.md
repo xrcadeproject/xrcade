@@ -36,6 +36,7 @@ Game program (Windows process)                         XRCade (Godot)
   card file <-- number, then the card key -----------  CardReader (card held to the cabinet)
   window   <-- keys, touch hook ----------------------  GameKeys, Area3DToKeyPress, GameTouch
   camera   <-- camera hook ---------------------------  GameCamera (picture of the room)
+  depth    <-- depth hook, GPU Capture texture ------>  DepthScreen (each eye its own ray), LayerScreen (layers of a flat game)
   files, LED calls, watched functions -- state hook ->  GameStates (phase), GameLeds, FunctionWatch
 ```
 
@@ -103,6 +104,15 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | The body is worked out from head and hands in `AvatarModel` | Godot's IK nodes solve one chain each and know nothing of a player's floor, height or steps | `SkeletonIK3D`, `SkeletonModifier3D` chains |
 | MaiDXR and WACVR are packages in GDScript, each in a repository of its own | They are updated without a new XRCade, and show other creators that a package can do everything. What GDScript is too slow for became API 4 | Built in, in C# |
 | Ids `ring` and `washer`, names WACVR and MaiDXR | The ids are in saved settings and in packages. Only the names are shown | Renaming the ids |
+| Depth is drawn from each eye's ray into the one game picture | Both eyes and a moving head see their own perspective, and the game is not drawn a second time, which would cost it frame rate | Rendering the game once per eye |
+| "Estimated" depth needs nothing from the game | A round tunnel whose walls meet at 82 % of the way to infinity already reads as depth, and WACVR uses it while a song plays | A depth buffer for every game |
+| WACVR's song uses the estimated tunnel, not the game's depth | Notes, slides and holds lie on the wall of a round cone, `w = 0.82 * (1 - radius)`. Measured at radius 0.25, 0.55 and 0.85: the game's depth 0.61, 0.39, 0.12, the cone 0.62, 0.37, 0.12. The depth buffer lacks see-through hold bodies, the ring and the lanes, so they tore off and left holes; the cone has none of that and needs no hook during a song | One ray into a depth picture with holes |
+| The game's depth comes through GPU Capture's shared textures, 24 bits in RGB | The same path as the picture, and the game's own drawing is not changed | Its own capture channel, or changing the game's shaders |
+| Without usable depth the screen stays flat | The picture is still right, only flat, and the game keeps running | Hiding the screen or guessing depth |
+| MaiDXR is taken apart by runs of draws, not by depth | It is a flat game with no depth buffer. The cabinet's rules give each draw a fixed layer from its own facts; consecutive draws of the same layer are one run, and the difference before and after the run is that layer's picture | Reading depth that does not exist |
+| Every layer is a tile of its own picture, at `TotalDepth * depth[k]` behind the glass, with the rule layers at 1, 0.15, 0.10, 0.05 and 0 of `TotalDepth` | What a note hides is still real in the layer below, so nothing has to be guessed and thin notes do not smear when seen from the side. The ring lies 9 cm behind the glass in MaiDXR, so a 30 cm spread hid it behind the cabinet rim from the side | One ray into one picture, which fills hidden parts with the nearest visible place |
+| A new split is used only after the background has been stable for 0.5 s, and layers are cleared on sleep or resize | The draw list changes every frame; a split at once would flicker and leave stale tiles | A new atlas every frame |
+| Fixed rules decide the layer while a start was seen in the last 500 ms; otherwise the learned split does | MaiDXR's menus and its song need different plans, and a fixed layer must not jump when the draw order changes. Rule layers may go back down within a frame; the later difference is composited over that lower tile | Ranking every draw again on each frame |
 
 ## State of the project
 
@@ -113,6 +123,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Capture, touch, LEDs of WACVR | Real game, whole songs |
 | Capture, touch, buttons, lamps of MaiDXR, one and two players | Real game, whole songs |
 | Game phases, room effects, statistics banner | Real game |
+| Depth for a cabinet screen | WACVR: real game, title, song select, result and a song. The song shows the estimated tunnel, the menus the layers. MaiDXR: the layers in a song and on the song list. Not in a headset |
 | I/O board next to a loader | Real game. WACVR with free play off: every Coin from the Play tab raised the credit counter by one, Service gave a credit, Test opened the test menu. MaiDXR with free play off: five coins gave one credit, as its settings ask, Service gave a credit, Test opened the test menu and Service moved its cursor |
 | Serial port speed (experimental) | WACVR: starts with it on, touch works on both ports, no serial errors. It makes nothing faster. From touch to picture, 60 touches each: off 41 to 42 ms, 921600 41 ms, 115200 45 ms, 9600 81 ms. MaiDXR: the same, median of 60 touches: off 43 to 45 ms, 921600 43 to 47 ms, 9600 69 ms |
 | Virtual camera, photo taken and saved | Real game (MaiDXR) |
@@ -134,6 +145,8 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 **Still to test**
 
 - Note reading, sticky hands, touch areas and note haptics: not tried in a headset.
+- Depth for a cabinet screen: WACVR's estimated tunnel and layers were seen in the real game, not in a headset.
+- MaiDXR's layers: seen in the real game with one player, in a song and on the song list. Two players, harder charts and a headset are open.
 - The new way to change the resolution, in a real headset. `tests/Xr.Api` only uses a stand-in.
 - Everything in a headset: reach, sizes, menu, glow, foveated rendering, turned cabinets, comfort when a room change moves the player.
 
@@ -146,6 +159,9 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 - Direct3D 9 games in exclusive fullscreen are not tried. Plain Direct3D 9 (not 9Ex) goes through main memory: one frame later, and about 57 pictures per second at 1440p without a limit.
 - Cabinets from packages have no card reader: there is no node for it in the public API yet.
 - The on-screen keyboard has Latin letters only.
+- Depth from the game needs a 64-bit Direct3D 11 game; a 32-bit one and a game without a usable depth buffer stay flat.
+- The depth buffer has no see-through hold bodies, ring or lanes, so WACVR uses the estimated tunnel while a song plays.
+- Other players in the room see the flat picture.
 
 ## Traps
 
@@ -163,6 +179,19 @@ Each of these cost time once.
 - **Shared functions.** A function that sends LED colours may send other commands too. Use `when` in the profile.
 - **Restart of the game.** Windows can give the new process the old id. Compare the start time as well.
 - **Administrator.** A game that runs as administrator can only be hooked by an XRCade that does too.
+- **The depth buffer is not the window.** It starts at the window's top left corner and is shorter than the window; map the window into it instead of assuming it fills the window.
+- **The backdrop covers the rim of the depth picture.** The rim pixel is not the glass: `RimFit` fits a straight line through the notes and reads that line at the rim.
+- **The depth shader needs `EYE_OFFSET`.** `INV_VIEW_MATRIX` belongs to the middle between both eyes, so without it both get the same picture.
+- **The 3D view and the HUD use different depth buffers.** A game can clear its 3D view every frame and never clear the buffer of its flat HUD. The hook prefers a buffer the game clears, so the HUD's buffer is not taken for the game's depth.
+- **MaiDXR's upper screen comes first and shares shaders with the play field.** A draw signature does not say which screen it belongs to; `LayerArea`, the lower square of the window, is what keeps the upper picture out.
+- **A layer may go back down within a frame.** With rules the later run is composited over the lower tile, so that tile must keep its earlier picture; clearing a tile per run, or merging runs by layer alone, loses it.
+- **One signature can stand for several parts.** Without rules a later draw of a shared signature is raised to the highest layer used so far in the frame, or an earlier panel hides it; the signature keeps its own layer.
+- **Rules are only active while a start was seen in the last 500 ms.** A game that hides its start draw, for example in a menu, falls back to the learned split; do not test the rules there.
+- **A depth picture and an atlas can have the same size.** `GameDepth` checks `sent_kind` as well as width and height, so mode 2 never shows an atlas and mode 3 never shows a depth picture.
+- **Compatibility shades in display colours.** A shader that decodes sRGB itself comes out too dark there; ask `OUTPUT_IS_SRGB`. Pure colours in a test do not show it.
+- **A note's soft edge has the depth of what is behind it.** The hook takes the nearest of a pixel and its neighbours; without that a ghost outline of thin notes stays behind when seen from the side.
+- **The game's depth lacks the see-through hold bodies, the ring and the lanes.** A ray stops at the background where they should be, so they tore off and left holes from the side. WACVR plays songs in the estimated cone.
+- **The depth shader's hit tolerance follows the step size.** `CROSSING_STEPS * max_w / steps` keeps a long step from jumping past a thin note; a fixed tolerance makes notes smear when seen from the side.
 - **Windows caps a window with a frame near the desktop size.** WACVR at 2160 × 3840 became 2160 × 1940, so the picture had another shape. `SetWindowPos` with `SWP_NOSENDCHANGING` skips the limit; `GameWindow.Fit` uses it.
 - **WACVR does not draw smaller than about 480 pixels wide.** Below that the window only shows the top left part of the picture, at 108 × 192 it is black. Its slider starts at 45% (`MinResolutionScale`).
 

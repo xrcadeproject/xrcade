@@ -456,6 +456,7 @@ addons/**/~*.dll
 
 ### XRCade camera hook: the same ###
 !native/camera_hook/bin/
+!native/depth_hook/bin/
 
 ### Picture stream: the release DLL is committed, its build output is not ###
 !addons/xrcade_stream/bin/

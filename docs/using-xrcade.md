@@ -152,6 +152,26 @@ Sticky hands also add resistance while you pull and a pulse when the hand comes 
 
 **Fit to the opening** finds the round play field in the captured picture and places it in the cabinet's opening, whatever window size or scaling the game uses. The cabinet knows where the play field sits in a 9:16 picture, so it is in place from the first frame and after each change of the window size; the search only corrects a game that uses another layout. Off, the picture keeps its fixed place. The **statistics banner** above the WACVR cabinet shows what a game draws below its play field while a song plays; it stays closed when the game draws nothing there.
 
+### 3D depth (experimental)
+
+Both cabinets have the same two rows on the **Look** tab, off by default.
+
+**WACVR**
+
+| Row | Default | What it does |
+|---|---|---|
+| 3D effect (experimental) | Off | During a song the picture goes back behind the glass as a measured tunnel; in every other screen its flat picture is shown as layers |
+| Depth | 100% | How far the picture goes back behind the glass. For the layers, 100 % is 30 cm. 20 to 150 %, steps of 10 |
+
+**MaiDXR**
+
+| Row | Default | What it does |
+|---|---|---|
+| 3D effect (experimental) | Off | The picture is taken apart into at most five fixed layers that go back behind the glass, the background farthest |
+| Depth | 30 cm | How far the background goes back behind the glass. 5 to 60 cm, steps of 5 |
+
+**Depth** is greyed out while the effect is off. MaiDXR's layers stay off while another player's game shows on the cabinet. Nothing comes out of the glass. Other players in the room see the flat picture.
+
 To change a button's key, press it on the PC keyboard while the key dialog is open, or pick it there.
 
 Press a text field to open the **on-screen keyboard**; a field for numbers opens a number pad. The PC keyboard works too. The keyboard has Latin letters, digits and signs.

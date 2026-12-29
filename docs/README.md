@@ -14,6 +14,7 @@
 | Press the game's I/O board | [io-board.md](io-board.md) |
 | Touch a game with a touch monitor | [touch-injection.md](touch-injection.md) |
 | Give the game a camera | [game-camera.md](game-camera.md) |
+| Give a cabinet screen experimental depth | [depth.md](depth.md) |
 | Know what costs frame time | [performance.md](performance.md) |
 | See the features of MaiDXR and of the settings | [cabinet-features.md](cabinet-features.md) |
 | **Work on XRCade itself, as a person or an AI agent** | [ai-agents.md](ai-agents.md) |

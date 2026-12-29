@@ -1,0 +1,17 @@
+<!--
+  End-to-end test of the depth hook without Godot or a real game: the harness loads the DLL into
+  depth_test_app.exe, opens its block and the shared depth picture, and checks the pixels.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../../../Scripts/Serial/SerialHookInjector.cs" />
+  </ItemGroup>
+</Project>

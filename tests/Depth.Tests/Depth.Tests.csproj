@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The depth block of the hook and the link to a game, no Godot needed: dotnet run -project tests/Depth.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Scripts/Depth/DepthBlock.cs" Link="Linked/DepthBlock.cs" />
+    <Compile Include="../../Scripts/Depth/DepthLink.cs" Link="Linked/DepthLink.cs" />
+    <Compile Include="../../Scripts/Depth/RimFit.cs" Link="Linked/RimFit.cs" />
+    <Compile Include="../../Scripts/Serial/SerialHookNames.cs" Link="Linked/SerialHookNames.cs" />
+    <Compile Include="../../Scripts/Serial/SerialHookInjector.cs" Link="Linked/SerialHookInjector.cs" />
+  </ItemGroup>
+</Project>

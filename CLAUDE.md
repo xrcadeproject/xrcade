@@ -48,8 +48,10 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 | `addons/xrcade_kit/` | Templates and export of `.xrcade` files for creators, see [docs/creating-cabinets.md](docs/creating-cabinets.md) |
 | `native/io_hook/` | DLL that adds buttons, coins and analog values to the reports of the USB I/O board, in the process that reads it, beside any other emulation. Same build and test layout as `native/serial_hook/` |
 | `Scripts/GameCamera/` | `GameCamera` (the room as a camera of the game), `PlayerAvatar`, picture readback. Render layer 21 is only for these cameras, keep it out of other cull masks. Layer 22 is the player's own avatar without its head, only for the player's eyes. See [docs/game-camera.md](docs/game-camera.md) |
+| `Scripts/Depth/` | Experimental depth for a cabinet screen: `DepthScreen` (overlay shader, one ray per eye), `LayerScreen` (layers of a flat game in an atlas), `GameDepth` (loads the depth hook, finds the glass or hands out the atlas), `RimFit` (glass from a depth picture), `ScreenMapping` (screen UVs to metres), `DepthLink` + `DepthBlock` (follows the game, shared memory). See [docs/depth.md](docs/depth.md) |
 | `Scripts/Avatars/` | What a player looks like. VRM files: `AvatarStore`, `AvatarModel` (body from head, hands and body trackers), `AvatarShare` (sends them to others). Built-in figures: `AvatarStyles` (register new avatars here), `AvatarLook` (settings, and what `PlayRoom` sends with the name), `AvatarPage` (first tabs of the "Player" settings page) with live pictures. `AvatarBody` in `Scripts/GameCamera/` builds the model |
 | `native/camera_hook/` | DLL that adds a virtual DirectShow camera inside the game process, nothing is installed. Same build and test layout as `native/serial_hook/` |
+| `native/depth_hook/` | DLL that copies the game's Direct3D 11 depth buffer, or takes a flat game's picture apart into an atlas of layers, through GPU Capture's shared textures; the game's drawing is not changed. `layer_plan.h` orders the draws and is tested without Direct3D. Same build and test layout as `native/serial_hook/` |
 | `Scripts/Touch/` | Touch for games with a touch monitor: `GameTouch` (fingers in 0..1 on the game window) and `TouchScreenArea` (hands on a cabinet screen). See [docs/touch-injection.md](docs/touch-injection.md) |
 | `native/touch_hook/` | DLL that gives a game window touches as WM_TOUCH, WM_POINTER or mouse messages, also while it is covered. Same build and test layout as `native/serial_hook/` |
 | `docs/` | Developer docs, including the [commit guide](docs/COMMITTING.md) |
@@ -84,6 +86,7 @@ dotnet run --project tests/CircleDetector.Tests   # play field detection
 ./native/serial_hook/tests/run-tests.ps1       # rebuild serial hook DLL + end-to-end test (no game needed)
 ./native/io_hook/tests/run-tests.ps1           # rebuild I/O board hook DLL + end-to-end test (no game needed)
 ./native/camera_hook/tests/run-tests.ps1       # rebuild camera hook DLL + end-to-end test (no game needed)
+./native/depth_hook/tests/run-tests.ps1        # rebuild depth hook DLL + end-to-end test (no game needed)
 ./native/touch_hook/tests/run-tests.ps1        # rebuild touch hook DLL + end-to-end test (opens small windows; -System also moves the mouse)
 & "C:\Godot\Godot_v4.8-stable_mono_win64_console.exe" --headless --path . --import   # re-import, prints script errors
 ```

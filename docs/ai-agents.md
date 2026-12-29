@@ -104,6 +104,7 @@ dotnet run --project tests/Cards.Tests                # card numbers, the loader
 dotnet run --project tests/GameStart.Tests            # which file starts a game
 dotnet run --project tests/GameWindow.Tests           # the game's main window and its size
 dotnet run --project tests/CircleDetector.Tests       # play field in the picture
+dotnet run --project tests/Depth.Tests                # depth block layout and layer rules
 dotnet run --project tests/InStore.Tests              # three machines linked, after native/relay_hook/build.ps1
 dotnet run --project tests/Play.Tests                 # plan of the pictures, flow over the internet
 dotnet run --project tests/Avatars.Tests              # avatar files, broken ones too; add paths of .vrm files to check them
@@ -122,13 +123,16 @@ godot --headless --xr-mode off --path . --script res://tests/GameState.Api/watch
 godot --headless --xr-mode off --path . --script res://tests/Docs.Api/docs_test.gd      # links and GDScript examples in docs/
 godot --headless --xr-mode off --path . --script res://tests/CircleFit.Api/fit_test.gd      # play field in a cabinet's picture
 godot --headless --xr-mode off --path . --script res://mods/ring/tests/touch_test.gd      # touch protocol of WACVR
+godot --xr-mode off --path . --script res://tests/Depth.Api/depth_test.gd      # depth overlay, needs a window
+godot --xr-mode off --path . --script res://tests/Depth.Api/layers_test.gd     # layer screen, needs a window
+godot --xr-mode off --path . --script res://tests/Depth.Api/switch_test.gd     # depth and layer switch, needs a window
 godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring   # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/spectator_test.gd -- --world=arcade --cabinets=ring      # needs a window
 godot --headless --xr-mode off --path . --script res://tests/Xr.Api/hands_test.gd -- --world=plain --cabinets=washer,ring   # hands stop at each cabinet
 ```
 
-`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. `GODOT=<godot> sh tests/GameStart.Api/run.sh <empty folder>` starts a test game from the menu. `GODOT=<godot> sh tests/Resolution.Api/run.sh <empty folder>` opens a test window for the custom resolution. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first.
+`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. `GODOT=<godot> sh tests/GameStart.Api/run.sh <empty folder>` starts a test game from the menu. `GODOT=<godot> sh tests/Resolution.Api/run.sh <empty folder>` opens a test window for the custom resolution. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first. `native/depth_hook/tests/run-tests.ps1` also runs `layer_plan_test`, the rule plan and the stable plan without Direct3D, and an end-to-end layer, overlap and rules scene.
 
 - The program ends with 0 when all checks passed. Read the output as well: a script error does not always change the exit code.
 - No test starts a real game. For a test with one, ask the owner, use a copy of its folder and mute the PC.
