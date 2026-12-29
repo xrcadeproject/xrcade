@@ -43,6 +43,24 @@ Off by default. The picture is taken apart and its layers go back behind the gla
 - [ ] Make the connected machine owned by that player and route its monitor/video output and touch input through that player's session.
 - [ ] Handle occupied anchors, ownership changes, disconnects, and multiple players without mixing monitor or touch streams.
 
+## Game sound
+
+- [ ] A page of its own for sound in the settings, with mute and one slider for the distance at which a game can be heard. Both work in each mode.
+- [ ] Simple mode: XRCade changes only the volume of the game's program in Windows by the player's distance. The volume of Windows and of other programs stays as it is, and the game gets its own volume back when XRCade closes or crashes.
+- [ ] Room mode: XRCade captures the game's sound and plays it from the cabinet through its own audio engine, with the lowest delay possible.
+- [ ] Settings for the room mode: room effects such as reverb, so that it sounds like an arcade.
+
+## Pausing a game that nobody plays
+
+- [ ] A setting that pauses a game on this PC once the player is too far away to hear it, and continues it when they come back.
+- [ ] Never pause a game that other players use, watch or are linked with.
+- [ ] A paused game must always continue: when XRCade closes, crashes, or the setting changes. Pausing and continuing over and over must not break the game.
+
+## Start and loading
+
+- [ ] The start screen of the first XRCade, with a background as vector graphic, once at the start, on the PC and in the headset.
+- [ ] A loading sign while cabinets, rooms and avatars are loaded or removed.
+- [ ] Load and remove them in the background without stalls in the headset.
 ## Decisions to settle before implementation
 
 - [ ] Confirm whether the spectator preview belongs beside the camera model, in a separate UI panel, or both.
