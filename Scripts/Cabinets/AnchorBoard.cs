@@ -11,8 +11,8 @@ public readonly record struct AnchorPose(float X, float Z, float Yaw);
 /// <summary>The floor of a room, in metres.</summary>
 public readonly record struct Floor(float MinX, float MinZ, float MaxX, float MaxZ);
 
-/// <summary>A place for a cabinet. MaxWidth 0: any. Added: made by a player, not by the room.</summary>
-public sealed record Anchor(string Id, string Label, AnchorPose Pose, float MaxWidth, bool Added);
+/// <summary>A place for a cabinet. MaxWidth 0: any. Added: made by a player, not by the room. Moved: its pose was changed.</summary>
+public sealed record Anchor(string Id, string Label, AnchorPose Pose, float MaxWidth, bool Added, bool Moved = false);
 
 /// <summary>A cabinet of a player standing at a place.</summary>
 public readonly record struct Claim(string Anchor, int Owner, string Cabinet, float Width);
@@ -21,6 +21,7 @@ public readonly record struct Claim(string Anchor, int Owner, string Cabinet, fl
 public sealed class AnchorBoard
 {
     public const int Most = 8;
+    public const int MaxRead = 64;
 
     private const int LongestText = 64, LongestTextBytes = LongestText * 4;
     private const float Depth = 1.2f, Clear = 0.05f, Grid = 0.25f, SnapLength = 0.05f, SnapAngle = MathF.PI / 12f;
@@ -74,7 +75,7 @@ public sealed class AnchorBoard
         Claim? ownOther = targetClaim >= 0 ? _claims[targetClaim] : null;
         if (ownOther is { } here && Same(here.Cabinet, cabinet))
         {
-            if (OverlapsAny(target.Pose, width, targetClaim, -1))
+            if (OverlapsAny(target, width, targetClaim, -1))
                 return "Too close to another cabinet";
             if (here.Width == width)
                 return "";
@@ -83,7 +84,7 @@ public sealed class AnchorBoard
             return "";
         }
 
-        if (OverlapsAny(target.Pose, width, targetClaim, existingIndex))
+        if (OverlapsAny(target, width, targetClaim, existingIndex))
             return "Too close to another cabinet";
 
         var next = new List<Claim>(_claims.Count + 1);
@@ -255,7 +256,7 @@ public sealed class AnchorBoard
                     return "Too close to another cabinet";
             }
         }
-        _anchors[anchorIndex] = current with { Pose = turned };
+        _anchors[anchorIndex] = current with { Pose = turned, Moved = true };
         Revision++;
         return "";
     }
@@ -327,6 +328,7 @@ public sealed class AnchorBoard
             to.Write(anchor.Pose.Yaw);
             to.Write(anchor.MaxWidth);
             to.Write(anchor.Added);
+            to.Write(anchor.Moved);
         }
         to.Write(Claims.Count);
         foreach (Claim claim in Claims)
@@ -355,7 +357,7 @@ public sealed class AnchorBoard
             if (revision < 0)
                 throw new IOException("The revision is negative");
             int anchorCount = from.ReadInt32();
-            if (anchorCount < 0 || anchorCount > Most)
+            if (anchorCount < 0 || anchorCount > MaxRead)
                 throw new IOException("The number of places is wrong");
             var anchors = new List<Anchor>(anchorCount);
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -368,13 +370,16 @@ public sealed class AnchorBoard
                 int added = from.ReadByte();
                 if (added < 0 || added > 1)
                     throw new IOException("The added flag is wrong");
-                var anchor = new Anchor(id, label, pose, maxWidth, added == 1);
+                int moved = from.ReadByte();
+                if (moved < 0 || moved > 1)
+                    throw new IOException("The moved flag is wrong");
+                var anchor = new Anchor(id, label, pose, maxWidth, added == 1, moved == 1);
                 if (!ValidAnchor(anchor) || !ids.Add(anchor.Id))
                     throw new IOException("A place is not valid");
                 anchors.Add(anchor);
             }
             int claimCount = from.ReadInt32();
-            if (claimCount < 0 || claimCount > Most || claimCount > anchorCount)
+            if (claimCount < 0 || claimCount > MaxRead || claimCount > anchorCount)
                 throw new IOException("The number of claims is wrong");
             var claims = new List<Claim>(claimCount);
             var claimedAnchors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -401,6 +406,8 @@ public sealed class AnchorBoard
                 for (int j = i + 1; j < claims.Count; j++)
                 {
                     Anchor second = FindAnchor(anchors, claims[j].Anchor);
+                    if (UntouchedOwn(first, second))
+                        continue;
                     if (TooClose(first.Pose, claims[i].Width, second.Pose, claims[j].Width))
                         throw new IOException("Two claimed cabinets overlap");
                 }
@@ -509,14 +516,29 @@ public sealed class AnchorBoard
         pose.X >= Floor.MinX - FloorTolerance && pose.X <= Floor.MaxX + FloorTolerance &&
         pose.Z >= Floor.MinZ - FloorTolerance && pose.Z <= Floor.MaxZ + FloorTolerance;
 
-    private bool OverlapsAny(AnchorPose pose, float width, int skipFirst, int skipSecond)
+    private bool OverlapsAny(Anchor target, float width, int skipFirst, int skipSecond)
     {
         for (int i = 0; i < _claims.Count; i++)
         {
             if (i == skipFirst || i == skipSecond)
                 continue;
             Anchor other = _anchors[IndexOf(_claims[i].Anchor)];
-            if (TooClose(pose, width, other.Pose, _claims[i].Width))
+            if (UntouchedOwn(target, other))
+                continue;
+            if (TooClose(target.Pose, width, other.Pose, _claims[i].Width))
+                return true;
+        }
+        return false;
+    }
+
+    private bool OverlapsClaim(Anchor target, float width)
+    {
+        for (int i = 0; i < _claims.Count; i++)
+        {
+            Anchor other = _anchors[IndexOf(_claims[i].Anchor)];
+            if (UntouchedOwn(target, other))
+                continue;
+            if (TooClose(target.Pose, width, other.Pose, _claims[i].Width))
                 return true;
         }
         return false;
@@ -535,10 +557,10 @@ public sealed class AnchorBoard
 
     private bool UsableForPlace(Anchor anchor, float width)
     {
-        if (OverlapsClaim(anchor.Pose, width))
+        if (OverlapsClaim(anchor, width))
             return false;
         float reserved = anchor.MaxWidth > 0 ? anchor.MaxWidth : 1f;
-        return !OverlapsClaim(anchor.Pose, reserved);
+        return !OverlapsClaim(anchor, reserved);
     }
 
     private bool ClaimsValid(List<Claim> claims)
@@ -553,12 +575,17 @@ public sealed class AnchorBoard
                 if (claims[i].Owner == claims[j].Owner && Same(claims[i].Cabinet, claims[j].Cabinet))
                     return false;
                 Anchor second = _anchors[IndexOf(claims[j].Anchor)];
+                if (UntouchedOwn(first, second))
+                    continue;
                 if (TooClose(first.Pose, claims[i].Width, second.Pose, claims[j].Width))
                     return false;
             }
         }
         return true;
     }
+
+    private static bool UntouchedOwn(Anchor first, Anchor second) =>
+        !first.Added && !first.Moved && !second.Added && !second.Moved;
 
     private static bool TooClose(AnchorPose a, float widthA, AnchorPose b, float widthB)
     {

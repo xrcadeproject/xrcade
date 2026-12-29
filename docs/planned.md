@@ -37,8 +37,8 @@ Off by default. The picture is taken apart and its layers go back behind the gla
 
 ## Movable anchors and multiple machines
 
-- [ ] Replace cabinet placement based on a slot in the settings panel with movable world-space anchors.
-- [ ] When a player walks up to an anchor, open a prompt for choosing which machine to place on that anchor.
+- [x] Replace cabinet placement based on a slot in the settings panel with movable world-space anchors.
+- [x] When a player walks up to an anchor, open a prompt for choosing which machine to place on that anchor.
 - [ ] Support multiple machines in the same room, including two, three, and four simultaneous machines.
 - [ ] Let each player choose which machine to connect to first.
 - [ ] Make the connected machine owned by that player and route its monitor/video output and touch input through that player's session.

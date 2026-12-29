@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Godot.Collections;
+using Xrcade.Cabinets;
 using Xrcade.GameState;
 
 namespace Xrcade.Api;
@@ -88,6 +89,29 @@ public partial class CabinetSpot : Marker3D
         }
     }
 
+    /// <summary>The pose of this spot before a player moved it.</summary>
+    internal AnchorPose FirstPose { get; private set; }
+    internal bool HasFirstPose { get; private set; }
+
+    internal void CaptureFirstPose()
+    {
+        if (HasFirstPose)
+            return;
+        FirstPose = GetAnchorPose();
+        HasFirstPose = true;
+    }
+
+    internal AnchorPose GetAnchorPose()
+    {
+        Vector3 front = GlobalBasis.Z with { Y = 0 };
+        float yaw = front.LengthSquared() > 1e-6f ? Mathf.Atan2(front.X, front.Z) : 0f;
+        return new AnchorPose(GlobalPosition.X, GlobalPosition.Z, yaw);
+    }
+
+    /// <summary>Moves the node to a saved or edited place, keeping its height.</summary>
+    internal void ApplyAnchorPose(AnchorPose pose) =>
+        GlobalTransform = new Transform3D(new Basis(Vector3.Up, pose.Yaw), new Vector3(pose.X, GlobalPosition.Y, pose.Z));
+
     /// <summary>The spots of the room in scene order, without repeated ids.</summary>
     internal static List<CabinetSpot> In(SceneTree tree)
     {
@@ -110,6 +134,7 @@ public partial class CabinetSpot : Marker3D
             return;
         }
         AddToGroup(Group);
+        CaptureFirstPose();
         if (GameStates.Instance is not { } states)
             return;
         states.phase_changed += OnPhaseChanged;
@@ -124,7 +149,11 @@ public partial class CabinetSpot : Marker3D
         states.detail_changed -= OnDetailChanged;
     }
 
-    public override void _Ready() => ShowParts();
+    public override void _Ready()
+    {
+        CaptureFirstPose();
+        ShowParts();
+    }
 
     /// <summary>Called by the cabinet loader. "" and null: the spot is empty now.</summary>
     internal void SetCabinet(string id, Node3D cabinet)

@@ -25,9 +25,28 @@ public partial class UiPointer : Node3D
     private const float StickDeadzone = 0.25f;
 
     private static readonly HashSet<XRController3D> StickOwners = new();
+    private static readonly HashSet<ulong> HeldSticks = new();
 
     /// <summary>Whether a menu uses this controller's thumbstick right now, so it must not move the player.</summary>
-    public static bool CapturesStick(XRController3D controller) => controller != null && StickOwners.Contains(controller);
+    public static bool CapturesStick(XRController3D controller) =>
+        controller != null && (StickOwners.Contains(controller) || HeldSticks.Contains(controller.GetInstanceId()));
+
+    /// <summary>Marks this controller's thumbstick as used by something held by hand, not by a laser target.</summary>
+    public static void HoldStick(XRController3D controller, bool held)
+    {
+        if (controller == null)
+            return;
+        HoldStick(controller.GetInstanceId(), held);
+    }
+
+    /// <summary>Same as <see cref="HoldStick(XRController3D, bool)"/>, with an instance id safe after the controller frees.</summary>
+    public static void HoldStick(ulong controller, bool held)
+    {
+        if (held)
+            HeldSticks.Add(controller);
+        else
+            HeldSticks.Remove(controller);
+    }
 
     public XRController3D Controller { get; private set; }
 

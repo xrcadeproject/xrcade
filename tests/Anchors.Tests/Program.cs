@@ -105,6 +105,24 @@ void RefusedReason(AnchorBoard board, Func<string> call, string what)
     Check(Bytes(board).SequenceEqual(before), what + ": board unchanged");
 }
 
+void BadText(Func<List<Anchor>> call, string what)
+{
+    try
+    {
+        call();
+    }
+    catch (IOException)
+    {
+        return;
+    }
+    catch (Exception e)
+    {
+        Fail($"{what}: threw {e.GetType().Name} instead of IOException");
+        return;
+    }
+    Fail($"{what}: accepted");
+}
+
 void LeaveResult(AnchorBoard board, Func<bool> call, bool expected, string what)
 {
     byte[] before = Bytes(board);
@@ -208,14 +226,14 @@ Changed(noFit, () => noFit.Take(1, "two", 0.8f, "b"), "narrow swap setup two");
 Changed(noFit, () => noFit.Take(1, "two", 0.8f, "a"), "swap fails fit and other loses claim");
 Check(noFit.ClaimAt("a") is Claim noFitA && noFitA.Cabinet == "two" && noFit.ClaimAt("b") == null && noFit.ClaimOf(1, "one") == null && noFit.Claims.Count == 1, "other cabinet lost claim on fit failure");
 
-var blockedSwap = Board(PlaceAnchor("a", 0, 0), PlaceAnchor("b", 5, 0), PlaceAnchor("c", 6f, 0));
+var blockedSwap = Board(PlaceAnchor("a", 0, 0), PlaceAnchor("b", 5, 0), PlaceAnchor("c", 6f, 0, 0, 0, true));
 Changed(blockedSwap, () => blockedSwap.Take(1, "one", 1.2f, "a"), "blocked swap setup one");
 Changed(blockedSwap, () => blockedSwap.Take(1, "two", 0.8f, "b"), "blocked swap setup two");
 Changed(blockedSwap, () => blockedSwap.Take(2, "block", 1f, "c"), "blocked swap setup block");
 Changed(blockedSwap, () => blockedSwap.Take(1, "two", 0.8f, "a"), "swap fails overlap and other loses claim");
 Check(blockedSwap.ClaimAt("a") is Claim blockedA && blockedA.Cabinet == "two" && blockedSwap.ClaimAt("b") == null && blockedSwap.ClaimOf(1, "one") == null && blockedSwap.ClaimAt("c") is Claim blockedC && blockedC.Owner == 2, "other cabinet lost claim on overlap failure");
 
-var refuseSwap = Board(PlaceAnchor("a", 0, 0), PlaceAnchor("b", 5, 0), PlaceAnchor("d", 0.7f, 0));
+var refuseSwap = Board(PlaceAnchor("a", 0, 0), PlaceAnchor("b", 5, 0), PlaceAnchor("d", 0.7f, 0, 0, 0, true));
 Changed(refuseSwap, () => refuseSwap.Take(1, "one", 0.4f, "a"), "swap refusal setup one");
 Changed(refuseSwap, () => refuseSwap.Take(1, "two", 1f, "b"), "swap refusal setup two");
 Changed(refuseSwap, () => refuseSwap.Take(2, "guard", 0.4f, "d"), "swap refusal setup guard");
@@ -247,17 +265,33 @@ Check(free.ClaimAt(freeId) == null, "added overlapping place has no claim");
 var overlappingRoom = Board(PlaceAnchor("x", 0, 0), PlaceAnchor("y", 0, 0));
 Check(overlappingRoom.Anchors.Count == 2, "room may have overlapping free places");
 
-var nominal = Board(PlaceAnchor("wide", 0, 0, 0, 2f), PlaceAnchor("claim", 1.2f, 0), PlaceAnchor("other", 5, 0));
+var closeOwn = Board(PlaceAnchor("left", 0, 0), PlaceAnchor("right", 0.5f, 0), PlaceAnchor("far", 5, 0));
+Changed(closeOwn, () => closeOwn.Take(1, "one", 1f, "left"), "close untouched own places: first claim");
+Changed(closeOwn, () => closeOwn.Take(1, "two", 1f, "right"), "close untouched own places: second claim is allowed");
+Check(closeOwn.ClaimAt("left") is Claim closeLeft && closeLeft.Cabinet == "one" && closeOwn.ClaimAt("right") is Claim closeRight && closeRight.Cabinet == "two", "close untouched own places: both cabinets are claimed");
+Refused(closeOwn, () => closeOwn.Move(1, "right", new AnchorPose(0.5f, 0.1f, 0)), "Too close to another cabinet", "close untouched own places: moving one nearby is refused");
+var closePlace = Board(PlaceAnchor("left", 0, 0), PlaceAnchor("right", 0.5f, 0), PlaceAnchor("far", 5, 0));
+Changed(closePlace, () => closePlace.Take(1, "one", 1f, "left"), "close untouched own places: place setup");
+Changed(closePlace, () => closePlace.Place(2, "two", 1f, new AnchorPose(0.5f, 0, 0)), "close untouched own places: Place accepts the close own place");
+Check(closePlace.ClaimOf(2, "two") is Claim closePlaced && closePlaced.Anchor == "right", "close untouched own places: Place picked right");
+var movedFlag = Board(PlaceAnchor("a", 0, 0), PlaceAnchor("b", 5, 0));
+Changed(movedFlag, () => movedFlag.Take(1, "one", 1f, "a"), "moved flag setup");
+Changed(movedFlag, () => movedFlag.Move(1, "a", new AnchorPose(0, 0, MathF.PI / 12f)), "moved flag: move changes pose");
+Check(movedFlag.Anchors[0].Moved, "moved flag: Move sets Moved");
+Kept(movedFlag, () => movedFlag.Move(1, "a", new AnchorPose(0, 0, MathF.PI / 12f)), "moved flag: same pose does not change Moved");
+Check(SameBoard(movedFlag, RoundTrip(movedFlag)), "moved flag: write and read keep Moved");
+
+var nominal = Board(PlaceAnchor("wide", 0, 0, 0, 2f, true), PlaceAnchor("claim", 1.2f, 0), PlaceAnchor("other", 5, 0));
 Changed(nominal, () => nominal.Take(1, "block", 0.4f, "claim"), "nominal footprint setup");
 Changed(nominal, () => nominal.Place(2, "small", 0.4f, new AnchorPose(0, 0, 0)), "place skips free place whose nominal footprint overlaps");
 Check(nominal.ClaimOf(2, "small") is Claim nominalClaim && nominalClaim.Anchor == "other", "nominal overlapping free place not used");
 
-var nominalDefault = Board(PlaceAnchor("plain", 0, 0), PlaceAnchor("claim", 0.55f, 0), PlaceAnchor("other", 5, 0));
+var nominalDefault = Board(PlaceAnchor("plain", 0, 0, 0, 0, true), PlaceAnchor("claim", 0.55f, 0), PlaceAnchor("other", 5, 0));
 Changed(nominalDefault, () => nominalDefault.Take(1, "block", 0.4f, "claim"), "default nominal footprint setup");
 Changed(nominalDefault, () => nominalDefault.Place(2, "small", 0.4f, new AnchorPose(0, 0, 0)), "place skips free place with default 1 m footprint overlapping");
 Check(nominalDefault.ClaimOf(2, "small") is Claim nominalDefaultClaim && nominalDefaultClaim.Anchor == "other", "default 1 m footprint overlapping free place not used");
 
-var skip = Board(PlaceAnchor("claim", 0, 0), PlaceAnchor("nearby", 0.3f, 0), PlaceAnchor("far", 5, 0));
+var skip = Board(PlaceAnchor("claim", 0, 0), PlaceAnchor("nearby", 0.3f, 0, 0, 0, true), PlaceAnchor("far", 5, 0));
 Changed(skip, () => skip.Take(1, "one", 1f, "claim"), "place skip setup");
 Changed(skip, () => skip.Place(2, "two", 1f, new AnchorPose(1.2f, 0, 0)), "place skips free place whose cabinet overlaps");
 Check(skip.ClaimOf(2, "two") is Claim skipClaim && skipClaim.Anchor == "far", "far place chosen");
@@ -365,7 +399,7 @@ Check(place.ClaimOf(1, "cab") is Claim kept && kept.Anchor == "a" && kept.Width 
 
 var pick = Board(
     PlaceAnchor("narrow", 2, 0, 0, 0.5f), PlaceAnchor("claimed", 2.5f, 0.5f),
-    PlaceAnchor("blocked", 2, 0.5f), PlaceAnchor("best", 1.5f, 0), PlaceAnchor("far", -2, 0));
+    PlaceAnchor("blocked", 2, 0.5f, 0, 0, true), PlaceAnchor("best", 1.5f, 0), PlaceAnchor("far", -2, 0));
 Changed(pick, () => pick.Take(9, "guard", 0.4f, "claimed"), "place nearest setup claim");
 Changed(pick, () => pick.Place(1, "new", 1f, new AnchorPose(2.5f, 0, 0)), "place picks nearest usable fitting place");
 Check(pick.ClaimOf(1, "new") is Claim picked && picked.Anchor == "best" && pick.Anchors.Count == 5, "best fitting place chosen");
@@ -451,6 +485,73 @@ CheckNear(snappedNegative.X, -0.10f, "snap negative x");
 CheckNear(snappedNegative.Z, 0.10f, "snap positive z");
 CheckNear(snappedNegative.Yaw, -MathF.PI / 12f, "snap negative yaw");
 
+var textSource = new[]
+{
+    new Anchor("left", "Left", new AnchorPose(-1.25f, 0.3f, MathF.PI / 12f), 1.5f, false, true),
+    new Anchor("anchor_1", "Place 1", new AnchorPose(2.5f, 1f, -MathF.PI / 2f), 0f, true),
+};
+string textExample = AnchorText.Write(textSource);
+CheckText(textExample, "left=-1.25,0.3,15;anchor_1=2.5,1,-90,Place 1", "text write format example");
+var textRead = AnchorText.Read(textExample, new[] { "left" });
+Check(textRead.Count == 2 && textRead[0].Id == "left" && !textRead[0].Added && textRead[0].Moved && textRead[0].Label == "" && textRead[1].Id == "anchor_1" && textRead[1].Added && textRead[1].Label == "Place 1", "text read keeps ids, added labels and moved flags");
+CheckNear(textRead[0].Pose.X, -1.25f, "text read x");
+CheckNear(textRead[0].Pose.Z, 0.3f, "text read z");
+CheckNear(textRead[0].Pose.Yaw, MathF.PI / 12f, "text read yaw", 0.0001f);
+CheckNear(textRead[1].Pose.Yaw, -MathF.PI / 2f, "text read negative yaw", 0.0001f);
+CheckText(AnchorText.Write(textRead), textExample, "text roundtrip keeps exact snapped text");
+
+string punctuationLabel = "Left, right; x=y";
+var punctuationSource = new[]
+{
+    new Anchor("anchor_1", punctuationLabel, new AnchorPose(2.5f, 1f, -MathF.PI / 2f), 0f, true),
+};
+string punctuationText = AnchorText.Write(punctuationSource);
+var punctuationRead = AnchorText.Read(punctuationText);
+Check(punctuationRead.Count == 1 && punctuationRead[0].Label == punctuationLabel, "text label with comma, semicolon and equals survives roundtrip");
+CheckText(AnchorText.Write(punctuationRead), punctuationText, "text label with punctuation roundtrips to the same text");
+var unquotedPunctuation = AnchorText.Read("anchor_1=2.5,1,-90,Place, 1 = left");
+Check(unquotedPunctuation.Count == 1 && unquotedPunctuation[0].Label == "Place, 1 = left", "text reads unquoted comma and equals in a label");
+var quotedPunctuation = AnchorText.Read("anchor_1=2.5,1,-90,\"A, B; C=D \\\"quote\\\"\"");
+Check(quotedPunctuation.Count == 1 && quotedPunctuation[0].Label == "A, B; C=D \"quote\"", "text reads quoted punctuation and escapes");
+
+var knownOwn = AnchorText.Read("left=-1.25,0.3,15;gone=2,0,0;anchor_1=2.5,1,-90,Place 1", new[] { "left" });
+Check(knownOwn.Count == 2 && knownOwn[0].Id == "left" && knownOwn[1].Id == "anchor_1", "text keeps unknown own ids out without harm");
+CheckText(AnchorText.Write(knownOwn), textExample, "text write after unknown own id omits it");
+Check(AnchorText.Read("   ") is { Count: 0 }, "text empty and whitespace read as no places");
+
+Anchor[] snappedSource =
+{
+    new("a", "A", AnchorBoard.Snap(new AnchorPose(-1.234f, 0.777f, 2.8f)), 0, false, true),
+    new("anchor_1", "A, B; C=D", AnchorBoard.Snap(new AnchorPose(2.5f, 1f, -MathF.PI / 2f)), 0, true),
+};
+string snappedText = AnchorText.Write(snappedSource);
+var snappedRead = AnchorText.Read(snappedText);
+Check(snappedRead.Count == 2, "text snapped roundtrip count");
+for (int i = 0; i < snappedRead.Count && i < snappedSource.Length; i++)
+{
+    AnchorPose expected = AnchorBoard.Snap(snappedSource[i].Pose);
+    AnchorPose actual = AnchorBoard.Snap(snappedRead[i].Pose);
+    Check(actual == expected, "text snapped roundtrip pose " + i);
+}
+CheckText(AnchorText.Write(snappedRead), snappedText, "text snapped roundtrip changes nothing");
+
+BadText(() => AnchorText.Read("left"), "text broken: missing equals");
+BadText(() => AnchorText.Read("left="), "text broken: empty pose");
+BadText(() => AnchorText.Read("left=1,2"), "text broken: too few numbers");
+BadText(() => AnchorText.Read("left=1,2,3,"), "text broken: missing added label");
+BadText(() => AnchorText.Read("=1,2,3"), "text broken: missing id");
+BadText(() => AnchorText.Read("left=1,2,3;LEFT=4,5,6"), "text broken: repeated ids ignoring case");
+BadText(() => AnchorText.Read("left=NaN,2,3"), "text broken: NaN x");
+BadText(() => AnchorText.Read("left=1,Infinity,3"), "text broken: infinite z");
+BadText(() => AnchorText.Read("left=1,2,NaN"), "text broken: NaN yaw");
+BadText(() => AnchorText.Read("left=1,2,3;overflow=1,2,3e38"), "text broken: yaw overflow");
+BadText(() => AnchorText.Read("anchor_1=1,2,3," + new string('l', 65)), "text broken: label too long");
+BadText(() => AnchorText.Read(new string('i', 65) + "=1,2,3"), "text broken: id too long");
+BadText(() => AnchorText.Read("anchor_1=1,2,3,\"not closed"), "text broken: label quote not closed");
+BadText(() => AnchorText.Read("anchor_1=1,2,3,\"bad\\q\""), "text broken: unknown label escape");
+BadText(() => AnchorText.Read(string.Join(";", Enumerable.Range(0, AnchorBoard.MaxRead + 1).Select(i => $"anchor_{i}=1,2,3,Place {i}"))), "text broken: too many places");
+Check(AnchorText.Read("left=1,2,3;") is { Count: 1 }, "text allows a trailing semicolon");
+
 var roundtrip = new AnchorBoard("Arcade", new Floor(-20, -20, 20, 20), new[]
 {
     PlaceAnchor("a", 0, 0, 0, 2f), PlaceAnchor("b", 5, 0, 0, 0),
@@ -472,6 +573,19 @@ var unicode = new AnchorBoard("Raum Ü", new Floor(-5, -5, 5, 5), new[]
     new Anchor("id", new string('é', 64), new AnchorPose(0, 0, 0), 0, false),
 });
 Check(SameBoard(unicode, RoundTrip(unicode)), "64 non-ASCII characters roundtrip");
+var manyOwn = new AnchorBoard("many", new Floor(0, 0, 140, 10),
+    Enumerable.Range(0, AnchorBoard.MaxRead).Select(i => new Anchor("s" + i, "S" + i, new AnchorPose(1 + i * 2, 5, 0), 0, false)));
+for (int i = 0; i < AnchorBoard.MaxRead; i++)
+{
+    int index = i;
+    Changed(manyOwn, () => manyOwn.Take(index + 1, "cab" + index, 0.5f, "s" + index), "many own anchors claim " + index);
+}
+AnchorBoard manyRead = RoundTrip(manyOwn);
+Check(manyRead.Anchors.Count == AnchorBoard.MaxRead && manyRead.Claims.Count == AnchorBoard.MaxRead, "read accepts 64 anchors and 64 claims");
+Check(SameBoard(manyOwn, manyRead), "64 anchors and claims roundtrip");
+var tooManyOwn = new AnchorBoard("many", new Floor(0, 0, 140, 10),
+    Enumerable.Range(0, AnchorBoard.MaxRead + 1).Select(i => new Anchor("s" + i, "S" + i, new AnchorPose(i * 2, 0, 0), 0, false)));
+BadRead(Bytes(tooManyOwn), "read rejects 65 anchors");
 long roundtripLength = Bytes(roundtrip).Length;
 using (var trailing = new MemoryStream())
 {
@@ -507,7 +621,7 @@ void WriteHeader(BinaryWriter writer, string room, float minX, float minZ, float
     writer.Write(revision);
 }
 
-void WriteAnchor(BinaryWriter writer, string id, string label, float x, float z, float yaw, float maxWidth, byte added)
+void WriteAnchor(BinaryWriter writer, string id, string label, float x, float z, float yaw, float maxWidth, byte added, byte moved = 0)
 {
     writer.Write(id);
     writer.Write(label);
@@ -516,6 +630,7 @@ void WriteAnchor(BinaryWriter writer, string id, string label, float x, float z,
     writer.Write(yaw);
     writer.Write(maxWidth);
     writer.Write(added);
+    writer.Write(moved);
 }
 
 void WriteClaim(BinaryWriter writer, string anchor, int owner, string cabinet, float width)
@@ -568,7 +683,7 @@ BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, float.PositiveInfinity, 5,
 BadRead(Payload(w => { WriteHeader(w, "room", 5, -5, 4, 5, 0); w.Write(0); w.Write(0); }), "read inverted floor");
 BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, -1); w.Write(0); w.Write(0); }), "read negative revision");
 BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(-1); w.Write(0); }), "read negative anchor count");
-BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(AnchorBoard.Most + 1); w.Write(0); }), "read too many anchors");
+BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(AnchorBoard.MaxRead + 1); w.Write(0); }), "read too many anchors");
 BadRead(Payload(w =>
 {
     WriteHeader(w, "room", -5, -5, 5, 5, 0);
@@ -640,9 +755,16 @@ BadRead(Payload(w =>
     WriteAnchor(w, "id", "L", 0, 0, 0, 0, 2);
     w.Write(0);
 }), "read bad added flag");
+BadRead(Payload(w =>
+{
+    WriteHeader(w, "room", -5, -5, 5, 5, 0);
+    w.Write(1);
+    WriteAnchor(w, "id", "L", 0, 0, 0, 0, 0, 2);
+    w.Write(0);
+}), "read bad moved flag");
 BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(0); w.Write(-1); }), "read negative claim count");
 BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(0); w.Write(1); }), "read claim count above anchors");
-BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(0); w.Write(AnchorBoard.Most + 1); }), "read too many claims");
+BadRead(Payload(w => { WriteHeader(w, "room", -5, -5, 5, 5, 0); w.Write(0); w.Write(AnchorBoard.MaxRead + 1); }), "read too many claims");
 BadRead(Payload(w =>
 {
     WriteHeader(w, "room", -5, -5, 5, 5, 0);
@@ -703,7 +825,7 @@ BadRead(Payload(w =>
     WriteClaim(w, "left", 1, "Cab", 0.5f);
     WriteClaim(w, "right", 1, "CAB", 0.5f);
 }), "read two claims of one owner and cabinet ignoring case");
-BadRead(Payload(w =>
+GoodRead(Payload(w =>
 {
     WriteHeader(w, "room", -5, -5, 5, 5, 0);
     w.Write(2);
@@ -712,7 +834,17 @@ BadRead(Payload(w =>
     w.Write(2);
     WriteClaim(w, "left", 1, "One", 1f);
     WriteClaim(w, "right", 2, "Two", 1f);
-}), "read overlapping claims");
+}), "read overlapping claims on untouched own places");
+BadRead(Payload(w =>
+{
+    WriteHeader(w, "room", -5, -5, 5, 5, 0);
+    w.Write(2);
+    WriteAnchor(w, "left", "L", 0, 0, 0, 0, 0);
+    WriteAnchor(w, "right", "R", 1, 0, 0, 0, 0, 1);
+    w.Write(2);
+    WriteClaim(w, "left", 1, "One", 1f);
+    WriteClaim(w, "right", 2, "Two", 1f);
+}), "read overlapping claims with a moved own place");
 BadRead(Payload(w =>
 {
     WriteHeader(w, "room", -5, -5, 5, 5, 0);
@@ -769,12 +901,12 @@ BadRead(Payload(w =>
 {
     WriteHeader(w, "room", -5, -5, 5, 5, 1);
     w.Write(2);
-    WriteAnchor(w, "a", "A", 0, 0, 0, 0, 0);
-    WriteAnchor(w, "b", "B", 1, 0, 0, 0, 0);
+    WriteAnchor(w, "a", "A", 0, 0, 0, 0, 1);
+    WriteAnchor(w, "b", "B", 1, 0, 0, 0, 1);
     w.Write(2);
     WriteClaim(w, "a", 1, "One", 1f);
     WriteClaim(w, "b", 2, "Two", 1f);
-}), "read rejects overlapping claims");
+}), "read rejects overlapping added places");
 
 var randomBytes = new Random(20261229);
 byte[] magicBytes = { 0x43, 0x4E, 0x41, 0x58 };
@@ -790,7 +922,7 @@ for (int i = 0; i < 2000; i++)
 
 void CheckInvariants(AnchorBoard board, string label)
 {
-    Check(board.Anchors.Count <= AnchorBoard.Most, label + ": at most Most anchors");
+    Check(board.Anchors.Count <= AnchorBoard.MaxRead, label + ": at most MaxRead anchors");
     var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (Anchor anchor in board.Anchors)
     {
@@ -820,6 +952,8 @@ void CheckInvariants(AnchorBoard board, string label)
             Claim second = board.Claims[j];
             Anchor secondAnchor = board.Anchors.First(a => string.Equals(a.Id, second.Anchor, StringComparison.OrdinalIgnoreCase));
             Check(first.Owner != second.Owner || !string.Equals(first.Cabinet, second.Cabinet, StringComparison.OrdinalIgnoreCase), label + ": one claim per owner and cabinet");
+            if (!firstAnchor.Added && !firstAnchor.Moved && !secondAnchor.Added && !secondAnchor.Moved)
+                continue;
             Check(!TestOverlap(firstAnchor.Pose, first.Width, secondAnchor.Pose, second.Width), label + ": claimed footprints clear");
         }
     }
