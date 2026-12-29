@@ -42,7 +42,7 @@ Game program (Windows process)                         XRCade (Godot)
 
 | Step | What happens |
 |---|---|
-| Start | `main.tscn` has `WorldRoot` (`WorldLoader`) and `CabinetRoot` (`CabinetLoader`). `PackageStore` adds imported packages and those below `mods/` to `WorldRegistry` and `CabinetRegistry` |
+| Start | `start.tscn` shows the start screen and adds `main.tscn` to the tree as the current scene. OpenXR starts once per process and `XRStartup` nodes of both scenes share it; the headset draws from the *current* `XROrigin3D`, so the room's takes over as soon as it is loaded. `main.tscn` has `WorldRoot` (`WorldLoader`) and `CabinetRoot` (`CabinetLoader`). `PackageStore` adds imported packages and those below `mods/` to `WorldRegistry` and `CabinetRegistry` |
 | Room | `WorldLoader` puts the chosen room below `WorldRoot` and says so. `CabinetLoader` collects its `CabinetSpot` nodes |
 | Cabinets | `SpotPlan` decides which cabinet stands in which spot. `CabinetLoader` loads what is new, moves what stays, frees the rest |
 | Game | The player chooses a program for each cabinet once. `GameProgram` hands it to capture, serial ports and all other links |

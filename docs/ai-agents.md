@@ -116,6 +116,7 @@ In Godot, with an empty folder as settings. The cabinets are repositories of the
 ```powershell
 $env:APPDATA = "<empty folder>"
 godot --headless --xr-mode off --path . --import      # script and scene errors
+godot --headless --xr-mode off --path . --script res://tests/Start.Api/start_screen_test.gd -- --world=arcade --cabinets=washer,ring
 godot --headless --xr-mode off --path . --script res://tests/Spots.Api/spots_test.gd -- --world=arcade --cabinets=washer,ring@left
 godot --headless --xr-mode off --path . --script res://tests/Spots.Api/anchors_test.gd -- --world=arcade --cabinets=washer,ring@left
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/api_test.gd -- --game-phase=washer:Result

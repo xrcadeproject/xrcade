@@ -14,7 +14,8 @@ Read [docs/ai-agents.md](docs/ai-agents.md) before you change something, and loo
 
 | Path | What |
 |---|---|
-| `Scenes/Main/main.tscn` | Entry scene: XR origin, player body, world and cabinet roots (`WorldRoot` and `CabinetRoot` instance the chosen world and cabinets at runtime) |
+| `Scenes/Start/start.tscn` | First scene (`Scripts/Start/StartScreen.cs`): title and floor grid in the window and in the headset while `main.tscn` loads behind it. Skipped headless and with `--no-start-screen` |
+| `Scenes/Main/main.tscn` | The room: XR origin, player body, world and cabinet roots (`WorldRoot` and `CabinetRoot` instance the chosen world and cabinets at runtime) |
 | `Scenes/UI/` | Desktop start-up menu (cabinet and world choice before entering the room) |
 | `mods/<id>/` | Cabinets and rooms, each in a repository of its own and ignored by this one. MaiDXR (id `washer`) and WACVR (id `ring`) come with `./tools/get-cabinets.ps1 -Source` |
 | `Scenes/Worlds/` | Worlds (rooms) the player can stand in, their textures and models. PNGs and the cabinet mesh come from `tools/generate-room-assets.gd`: change the generator, not the output |
