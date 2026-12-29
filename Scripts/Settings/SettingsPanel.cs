@@ -254,7 +254,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
         column.AddChild(_navScroll);
-        _nav = VBox(4);
+        _nav = VBox(0);
         var inset = Inset(_nav, NavInset, 0, NavInset, 0);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _navScroll.AddChild(inset);

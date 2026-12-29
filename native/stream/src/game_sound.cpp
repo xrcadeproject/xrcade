@@ -14,7 +14,7 @@ using Microsoft::WRL::ComPtr;
 
 namespace godot {
 
-static constexpr size_t kMostBytes = 48000 * 4 / 2; // half a second: nobody reads any more
+static constexpr size_t kMostBytes = 48000 * 8 / 2; // half a second: nobody reads any more
 
 class Activation : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
 						   Microsoft::WRL::FtmBase, IActivateAudioInterfaceCompletionHandler> {
@@ -90,12 +90,12 @@ void GameSound::run(int process_id) {
 			return fail("opening the sound", FAILED(hr) ? hr : result);
 
 		WAVEFORMATEX format = {};
-		format.wFormatTag = WAVE_FORMAT_PCM;
+		format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
 		format.nChannels = 2;
 		format.nSamplesPerSec = 48000;
-		format.wBitsPerSample = 16;
-		format.nBlockAlign = 4;
-		format.nAvgBytesPerSec = 48000 * 4;
+		format.wBitsPerSample = 32;
+		format.nBlockAlign = 8;
+		format.nAvgBytesPerSec = 48000 * 8;
 		hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED,
 				AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
 				200000, 0, &format, nullptr);
@@ -124,9 +124,9 @@ void GameSound::run(int process_id) {
 					if (recorded.size() > kMostBytes)
 						recorded.clear();
 					if (flags & AUDCLNT_BUFFERFLAGS_SILENT)
-						recorded.insert(recorded.end(), size_t(frames) * 4, 0);
+						recorded.insert(recorded.end(), size_t(frames) * 8, 0);
 					else
-						recorded.insert(recorded.end(), data, data + size_t(frames) * 4);
+						recorded.insert(recorded.end(), data, data + size_t(frames) * 8);
 				}
 				capture->ReleaseBuffer(frames);
 			}

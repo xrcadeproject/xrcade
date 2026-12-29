@@ -313,6 +313,7 @@ public static class Icons
     public const string ShiftLocked = "\U000F0632";      // apple-keyboard-caps
     public const string Room = "\U000F156D";             // sofa-outline
     public const string Shirt = "\U000F053F";            // tshirt-crew-outline
+    public const string Sound = "\U000F057E";            // volume-high
     public const string Tune = "\U000F062E";             // tune
     public const string Update = "\U000F0CE2";           // arrow-up-circle-outline
     public const string Video = "\U000F0BDC";            // video-outline

@@ -119,6 +119,7 @@ godot --headless --xr-mode off --path . --import      # script and scene errors
 godot --headless --xr-mode off --path . --script res://tests/Start.Api/start_screen_test.gd -- --world=arcade --cabinets=washer,ring
 godot --headless --xr-mode off --path . --script res://tests/Spots.Api/spots_test.gd -- --world=arcade --cabinets=washer,ring@left
 godot --headless --xr-mode off --path . --script res://tests/Spots.Api/anchors_test.gd -- --world=arcade --cabinets=washer,ring@left
+godot --headless --xr-mode off --path . --script res://tests/Sound.Api/sound_test.gd -- --world=arcade --cabinets=washer,ring
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/api_test.gd -- --game-phase=washer:Result
 godot --headless --xr-mode off --path . --script res://mods/washer/tests/serial_test.gd      # touch and light protocols of MaiDXR
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/effects_test.gd

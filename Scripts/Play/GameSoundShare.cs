@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Concentus;
 using Concentus.Enums;
 using Godot;
+using Xrcade.Sound;
 
 namespace Xrcade.Play;
 
@@ -26,6 +27,8 @@ public sealed partial class GameSoundShare : Node
     private AudioStreamPlayer _player;
     private SoundOut _out;
     private uint _expected;
+    private float _distanceLevel = 1f;
+    private int _appliedPid;
 
     private readonly short[] _piece = new short[CodedFrames * 2];
     private readonly byte[] _coded = new byte[1200];
@@ -49,13 +52,33 @@ public sealed partial class GameSoundShare : Node
     {
         if (processId == _processId)
             return;
+        if (_appliedPid > 0)
+            GameVolume.Active?.SetGuestListening(_appliedPid, false);
         _processId = processId;
+        _appliedPid = processId;
+        if (processId > 0)
+            GameVolume.Active?.SetGuestListening(processId, true);
         _source?.Call("close");
         _source = null;
         if (processId == 0)
             return;
         _source = ClassDB.Instantiate("GameSound").As<RefCounted>();
         _source?.Call("open", processId);
+    }
+
+    /// <summary>Volume factor from the cabinet's distance to the listener, as computed by <see cref="GameSounds"/>.</summary>
+    public void SetDistanceLevel(float level)
+    {
+        _distanceLevel = Math.Clamp(float.IsFinite(level) ? level : 0f, 0f, 1f);
+        UpdateVolume();
+    }
+
+    private void UpdateVolume()
+    {
+        if (_player == null)
+            return;
+        float volume = PlayRoom.GameVolume.Value * _distanceLevel * SoundSettings.OutputScale;
+        _player.VolumeDb = volume <= 0.00001f ? -80f : Mathf.LinearToDb(volume);
     }
 
     public override void _Process(double delta)
@@ -65,14 +88,22 @@ public sealed partial class GameSoundShare : Node
         if (_source.Call("get_problem").AsString() is { Length: > 0 } problem && problem != _problem)
             PlayRoom.Log($"the game's sound cannot be shared: {_problem = problem}", true);
         byte[] sound = _source.Call("read").AsByteArray();
+        if (sound.Length == 0)
+            return;
+        float applied = _processId > 0 ? GameVolume.Active?.AppliedVolumeOf(_processId) ?? 1f : 1f;
+        float divisor = Math.Clamp(float.IsFinite(applied) ? applied : 1f, 0.001f, 1f);
+        short[] pcm = GameSoundCapture.ToPcm16(sound, divisor);
+        if (pcm.Length == 0)
+            return;
         if (PlayRoom.Instance?.IsLocal == false)
         {
-            SendCoded(MemoryMarshal.Cast<byte, short>(sound));
+            SendCoded(pcm);
             return;
         }
-        for (int at = 0; at < sound.Length; at += MostFrames * FrameBytes)
+        byte[] bytes = MemoryMarshal.AsBytes(pcm.AsSpan()).ToArray();
+        for (int at = 0; at < bytes.Length; at += MostFrames * FrameBytes)
         {
-            int length = Math.Min(sound.Length - at, MostFrames * FrameBytes), from = at;
+            int length = Math.Min(bytes.Length - at, MostFrames * FrameBytes), from = at;
             _number++;
             PlayRoom.Instance?.Send(Topic.GameSound, 0, false, w =>
             {
@@ -80,7 +111,7 @@ public sealed partial class GameSoundShare : Node
                 w.Write(_number);
                 w.Write(false);
                 w.Write((ushort)(length / FrameBytes));
-                w.Write(sound, from, length);
+                w.Write(bytes, from, length);
             });
         }
     }
@@ -142,14 +173,13 @@ public sealed partial class GameSoundShare : Node
         }
         if (data.Length < count * FrameBytes || count == 0)
             return;
-        float volume = PlayRoom.GameVolume.Value;
         if (_player == null)
         {
             AddChild(_player = new AudioStreamPlayer { Name = "GameSound" });
             _out = new SoundOut(_player, coded ? InternetReserveSeconds : ReserveSeconds);
             _expected = number;
         }
-        _player.VolumeDb = Mathf.LinearToDb(volume);
+        UpdateVolume();
         int missing = (int)(number - _expected);
         if (missing < 0 && missing > -MostMissing)
             return; // came too late

@@ -81,6 +81,7 @@ try {
         if ($both) { Test-Script 'start screen' 'Start.Api/start_screen_test.gd' '--world=arcade', '--cabinets=washer,ring' }
         if ($both) { Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left' }
         if ($both) { Test-Script 'movable places' 'Spots.Api/anchors_test.gd' '--world=arcade', '--cabinets=washer,ring@left' }
+        if ($both) { Test-Script 'game sound' 'Sound.Api/sound_test.gd' '--world=arcade', '--cabinets=washer,ring' }
         Test-Script 'game state' 'GameState.Api/api_test.gd' '--game-phase=washer:Result'
         Test-Script 'phase effects' 'GameState.Api/effects_test.gd'
         Test-Script 'function watch' 'GameState.Api/watch_test.gd'

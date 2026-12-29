@@ -9,8 +9,8 @@
 
 namespace godot {
 
-/// Records what one running program and its child programs play, whatever the volume of the PC is.
-/// 48 kHz, two channels, 16 bit. Needs Windows 10 2004 or newer.
+/// Records what one running program and its child programs play, after the program's session volume.
+/// 48 kHz, two channels, 32 bit float. Needs Windows 10 2004 or newer.
 class GameSound : public RefCounted {
 	GDCLASS(GameSound, RefCounted)
 
