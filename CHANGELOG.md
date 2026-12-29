@@ -20,6 +20,8 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - **Movable places**: **Move cabinets** on the page **Cabinets** shows a bar at each place. Drag it by hand, laser or mouse, turn it with the stick (or Q and E). Add places, remove them or reset the room; each room remembers its own. Walk up to an empty place and XRCade asks which cabinet to put there.
 - A **start screen** with the title over a floor grid, in the window and around you in the headset, while the room loads. Any key or trigger ends it early.
 - A page **Sound**. **Simple** makes a game quieter the further you walk away, by the volume of its program in Windows; the volume of Windows and other programs stays as it is, and the game gets its own volume back. **Hearing distance**, **Volume** and **Mute games** set how.
+- Touch and lights work without changing the settings of the game or its loader: next to a loader that emulates the touch panel, with the stand-in touch panel and lights of MaiDXR switched on, and for WACVR without an LED board. Start XRCade before the game.
+- For makers of cabinets: `GameSerialPort.RequiredGameSettings`, and `open` in the `leds` of a game profile.
 - Put a player card down on a cabinet's card reader: it stays there and logs you in, also when the game asks for a card a little later.
 - Read notes from a separate `.notes.json` file and pass them to cabinets.
 - Sticky hands, a configurable touch area and haptics for notes.

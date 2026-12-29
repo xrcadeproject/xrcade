@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -38,6 +39,7 @@ public sealed class HookedSerialChannel : ISerialChannel
     private NamedPipeServerStream _pipe; // set while the game is connected
     private bool _warnedOverflow;
     private int _baudOverride;
+    private string[] _requiredGameSettings = Array.Empty<string>();
 
     /// <summary>One claimed port of one game process, from Open/SetTarget until the next change.</summary>
     private sealed class Session
@@ -45,6 +47,7 @@ public sealed class HookedSerialChannel : ISerialChannel
         public string Exe, Port;
         public EventWaitHandle Claim;
         public SharedBaud Baud;
+        public SharedSettings Settings;
         public CancellationTokenSource Cts;
         public Thread Thread;
     }
@@ -105,6 +108,51 @@ public sealed class HookedSerialChannel : ISerialChannel
                     : $"{Name}: experimental baud override: line paced at {value} baud");
             }
         }
+    }
+
+    /// <summary>
+    /// Values the game has to find in its .ini file so that it opens this port, as "Section/Key=Value"
+    /// entries such as "Input/FakePanel=0". The file itself is never changed. A malformed entry is
+    /// logged once and ignored.
+    /// </summary>
+    public string[] RequiredGameSettings
+    {
+        get => _requiredGameSettings;
+        set
+        {
+            var valid = ValidateSettings(value);
+            lock (_stateLock)
+            {
+                _requiredGameSettings = valid;
+                _session?.Settings?.Write(_requiredGameSettings);
+            }
+        }
+    }
+
+    private string[] ValidateSettings(string[] entries)
+    {
+        if (entries == null || entries.Length == 0) return Array.Empty<string>();
+        var valid = new List<string>(entries.Length);
+        foreach (var raw in entries)
+        {
+            var entry = raw ?? "";
+            if (!IsSettingEntry(entry))
+            {
+                var shown = entry.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\0", "\\0");
+                SerialLog.Warning($"{Name}: required game setting '{shown}' is malformed (want Section/Key=Value); ignored");
+                continue;
+            }
+            valid.Add(entry);
+        }
+        return valid.Count == 0 ? Array.Empty<string>() : valid.ToArray();
+    }
+
+    private static bool IsSettingEntry(string entry)
+    {
+        if (entry.Length == 0 || entry.Contains('\r') || entry.Contains('\n') || entry.Contains('\0')) return false;
+        int slash = entry.IndexOf('/');
+        if (slash <= 0) return false;
+        return entry.IndexOf('=', slash + 1) > slash + 1;
     }
 
     /// <summary>
@@ -171,6 +219,16 @@ public sealed class HookedSerialChannel : ISerialChannel
         bool createdNew;
         try
         {
+            // Before the claim: the hook reads the settings as soon as it serves the port.
+            s.Settings = new SharedSettings(SerialHookNames.SettingsName(s.Exe, s.Port));
+            s.Settings.Write(_requiredGameSettings);
+        }
+        catch (Exception e)
+        {
+            SerialLog.Warning($"{Name}: cannot publish the required game settings, they have no effect: {e.Message}");
+        }
+        try
+        {
             // Before the claim: the hook reads the override as soon as it sees the port claimed.
             s.Baud = new SharedBaud(SerialHookNames.BaudName(s.Exe, s.Port)) { Value = _baudOverride };
         }
@@ -186,6 +244,7 @@ public sealed class HookedSerialChannel : ISerialChannel
         {
             SerialLog.Warning($"{Name}: cannot claim the port: {e.Message}");
             s.Baud?.Dispose();
+            s.Settings?.Dispose();
             return;
         }
         if (!createdNew)
@@ -206,6 +265,7 @@ public sealed class HookedSerialChannel : ISerialChannel
         SerialHookService.Unwatch(s.Exe);
         s.Claim.Dispose(); // first, so the hook does not reconnect
         s.Baud?.Dispose();
+        s.Settings?.Dispose();
         s.Cts.Cancel();
         s.Thread.Join(1000);
         try { Interlocked.Exchange(ref _pipe, null)?.Dispose(); } catch (Exception) { }

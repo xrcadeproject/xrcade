@@ -61,6 +61,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Custom resolution resizes the window of the running game, and not its files or start file | A game that asks for a bigger window than Windows allows gets the shape it asks for, and the game's folder stays as it is | Changing a setting file of the game |
 | Picture stays in video memory | No copy through main memory, no delay | Reading back the picture |
 | Own serial hook | The PC needs no COM port software. Works for any port number | com0com. Still possible with `ComPort` |
+| A game reads a changed copy of its `.ini` file while XRCade serves the port, the file itself stays | Players keep their settings, and without XRCade the game runs as before | Telling the player to change the file, writing it |
 | Hooks work next to an existing loader | Many games run with one. A button counts as pressed when either side holds it | Replacing the loader's functions |
 | Hooks go to sleep and stay in the game | Taking one out crashed a game while another DLL still called it | Unloading |
 | Phase from the files a game opens | Exact and early, works without reading the game's memory. Tested through whole songs | Looking at LEDs or the picture |
@@ -172,8 +173,9 @@ Each of these cost time once.
 
 - **A folder beside the game may be another game.** Two games in sibling folders look like one game with its service. The I/O board search takes a program from beside the game only after 10 seconds, and only when no other game runs in its folder or came from its start.
 - **Start order.** Many games open ports and look for cameras and boards only at the start. XRCade first, then the game.
-- **A loader may emulate the same device.** Then the game never opens the port. Its emulation of the touch panel has to be off for XRCade's touch.
-- **MaiDXR has its own setting for a stand-in touch panel, `DummyTouchPanel`.** With 1 a held touch flickers: the game counted it in 21 to 49 % of its frames. With 0 in all of them, also at the 20 ms pace of XRCade's reports. It has to be 0.
+- **A loader may emulate the same device.** It answers the game's import of `CreateFile`, so Windows never sees the open. The serial hook therefore also hooks the function the import points to (`redirects.cpp`), and a port that XRCade serves goes to XRCade first.
+- **MinHook inside a DLL load notification hangs the game.** It stops all threads while the loader works. The state hook patches after `LoadLibraryExW` has returned.
+- **MaiDXR has its own setting for a stand-in touch panel, `DummyTouchPanel`.** With 1 a held touch flickers: the game counted it in 21 to 49 % of its frames. With 0 in all of them, also at the 20 ms pace of XRCade's reports. The port asks for 0 with `RequiredGameSettings`, and so do the light ports with `DummyLED`.
 - **Decimal comma.** With German number formats in Windows, one game misread its songs and froze. XRCade shows such a game English formats (`English number format`), Windows stays as it is.
 - **Games ignore keys in the background.** Keys go to the game's window, and the game has to believe that it is active.
 - **LED boards are asked questions at the start.** A board that only listens fails the game's check, and the lamps stay dark.

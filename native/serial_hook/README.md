@@ -6,6 +6,7 @@ XRCade (`Scripts/Serial/`) looks for the game's executable every 50 ms and loads
 
 - **XRCade claims the port:** the game gets a handle that is connected to XRCade through a named pipe. Any port from COM1 to COM255 and any number of ports work.
 - **Nobody claims it:** the original Windows function runs, so real hardware keeps working.
+- **A loader emulates the port:** it put its own function in place of the program's `CreateFile` imports. The DLL finds such functions and hooks them too, up to eight for each of `CreateFileA`, `CreateFileW` and `CreateFile2`. A claimed port goes to XRCade, any other still to the loader.
 
 Ports belong to one executable name. Several games can run at the same time and use the same port numbers.
 
@@ -14,6 +15,7 @@ Ports belong to one executable name. Several games can run at the same time and 
 | Claim (event) | `Local\xrcade-serial-<exe>-COM<n>` | XRCade serves the port |
 | Pipe | `\\.\pipe\xrcade-serial-<exe>-COM<n>` | XRCade serves the port |
 | Baud override (shared memory) | `Local\xrcade-serial-<exe>-COM<n>-baud` | XRCade serves the port (value 0 = off) |
+| Settings the game has to see (shared memory) | `Local\xrcade-serial-<exe>-COM<n>-settings` | XRCade serves the port |
 | English number format (event) | `Local\xrcade-number-format-<exe>` | XRCade wants the game to see English numbers |
 | Baud override of a real port | `Local\xrcade-serial-<exe>-COM<n>-realbaud` | a `SerialPassthroughOverride` exists |
 
@@ -37,6 +39,10 @@ Ports belong to one executable name. Several games can run at the same time and 
 - **Write timeouts** are stored but not applied; writes complete at once.
 - **Two copies of the same executable** share their ports; the newest connection wins.
 - **Anti-cheat software** may block the DLL. That is not worked around.
+
+## Settings of the game
+
+Some games have a switch for a stand-in device in an `.ini` file and then never open the port. A served port can name values the game has to see (`RequiredGameSettings`, `"Section/Key=Value"`). When the game opens an `.ini` file in its folder or the current one for reading, and a named key has another value there, it gets a temporary copy with that value. The copy goes away when the game closes it, and the file is never changed. Files over 1 MB, UTF-16 files, missing keys and `GetPrivateProfileString` are left alone.
 
 ## Number format
 

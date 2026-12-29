@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Ports;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,6 +70,14 @@ static class Program
             ("tail", PacedTail),
             ("real", RealPort),
             ("comport", ComPort),
+            ("redirect-before", () => RedirectGroup("before")),
+            ("redirect-after", () => RedirectGroup("after")),
+            ("settings-copy", SettingsCopy),
+            ("settings-text", SettingsText),
+            ("settings-noclaim", SettingsNoClaim),
+            ("settings-redirect", SettingsRedirect),
+            ("settings-malformed", SettingsMalformed),
+            ("settings-memory", SettingsMemory),
         };
         using var slots = new SemaphoreSlim(Environment.ProcessorCount >= 16 ? groups.Count : Math.Max(1, Environment.ProcessorCount / 2));
         var tasks = groups.Where(g => only == null || g.Name.StartsWith(only)).Select(g => Task.Factory.StartNew(() =>
@@ -348,6 +357,166 @@ static class Program
         return line.ToString() == "PONG net";
     }
 
+    static void RedirectGroup(string mode)
+    {
+        string exe = $"redirect_{mode}.exe";
+        string app = CopyApp(exe);
+        using var r = new Responder("COM41", exe);
+        int code = WaitApp(StartApp($"redirect {mode} COM41 COM240", app), 30000);
+        Check(code == 0, "redirect_app_exit_code", $"exit={code}");
+    }
+
+    static void SettingsCopy()
+    {
+        string exe = "settings_copy.exe";
+        string app = CopyApp(exe);
+        string ini = Path.Combine(Path.GetDirectoryName(app), "settings_copy.ini");
+        File.WriteAllBytes(ini, Encoding.UTF8.GetBytes("[Input]\r\nFakePanel=1\r\nFakeLamp=1\r\n[Other]\r\nFakePanel=1\r\n"));
+        try
+        {
+            using var r = new Responder("COM43", exe, settings: new[] { "Input/FakePanel=0" });
+            int code = WaitApp(StartApp($"settings copy \"{ini}\"", app), 30000);
+            Check(code == 0, "settings_copy_app_exit_code", $"exit={code}");
+        }
+        finally { TryDelete(ini); }
+    }
+
+    static void SettingsText()
+    {
+        string exe = "settings_text.exe";
+        string app = CopyApp(exe);
+        string dir = Path.GetDirectoryName(app);
+        string ini = Path.Combine(dir, "settings_text.ini");
+        string utf16 = Path.Combine(dir, "settings_text_utf16.ini");
+        string outside = Path.Combine(Path.GetTempPath(), $"settings_outside_{Environment.ProcessId}_{Guid.NewGuid():N}.ini");
+        byte[] bom = { 0xEF, 0xBB, 0xBF };
+        string text = ";FakePanel=1\r\n#FakePanel=1\r\n[INPUT]\r\n  fakepanel = 1  \r\nFakeLamp=1\r\n[Other]\r\nFakePanel=1\r\n";
+        File.WriteAllBytes(ini, bom.Concat(Encoding.UTF8.GetBytes(text)).ToArray());
+        File.WriteAllBytes(utf16, new byte[] { 0xFF, 0xFE }.Concat(Encoding.Unicode.GetBytes("[Input]\r\nFakePanel=1\r\n")).ToArray());
+        File.WriteAllBytes(outside, Encoding.UTF8.GetBytes("[Input]\r\nFakePanel=1\r\n"));
+        try
+        {
+            using var r = new Responder("COM44", exe, settings: new[] { "Input/FakePanel=0" });
+            int code = WaitApp(StartApp($"settings text \"{ini}\" \"{utf16}\" \"{outside}\"", app), 30000);
+            Check(code == 0, "settings_text_app_exit_code", $"exit={code}");
+        }
+        finally
+        {
+            TryDelete(ini);
+            TryDelete(utf16);
+            TryDelete(outside);
+        }
+    }
+
+    static void SettingsNoClaim()
+    {
+        string exe = "settings_noclaim.exe";
+        string app = CopyApp(exe);
+        string ini = Path.Combine(Path.GetDirectoryName(app), "settings_noclaim.ini");
+        File.WriteAllBytes(ini, Encoding.UTF8.GetBytes("[Input]\r\nFakePanel=1\r\nFakeLamp=1\r\n"));
+        try
+        {
+            SerialHookService.Watch(exe);
+            try
+            {
+                // A settings block without a claim event must not override anything.
+                using var rogue = new SharedSettings(SerialHookNames.SettingsName(SerialHookNames.NormalizeExe(exe), "COM45"));
+                rogue.Write(new[] { "Input/FakePanel=0" });
+                int code = WaitApp(StartApp($"settings noclaim \"{ini}\"", app), 30000);
+                Check(code == 0, "settings_noclaim_app_exit_code", $"exit={code}");
+            }
+            finally { SerialHookService.Unwatch(exe); }
+        }
+        finally { TryDelete(ini); }
+    }
+
+    static void SettingsRedirect()
+    {
+        string exe = "settings_redirect.exe";
+        string app = CopyApp(exe);
+        string ini = Path.Combine(Path.GetDirectoryName(app), "settings_redirect.ini");
+        File.WriteAllBytes(ini, Encoding.UTF8.GetBytes("[Input]\r\nFakePanel=1\r\nFakeLamp=1\r\n[Other]\r\nFakePanel=1\r\n"));
+        try
+        {
+            using var r = new Responder("COM46", exe, settings: new[] { "Input/FakePanel=0" });
+            int code = WaitApp(StartApp($"settings redirect \"{ini}\" COM46", app), 30000);
+            Check(code == 0, "settings_redirect_app_exit_code", $"exit={code}");
+        }
+        finally { TryDelete(ini); }
+    }
+
+    static void SettingsMalformed()
+    {
+        string exe = "settings_malformed.exe";
+        string app = CopyApp(exe);
+        string ini = Path.Combine(Path.GetDirectoryName(app), "settings_malformed.ini");
+        File.WriteAllBytes(ini, Encoding.UTF8.GetBytes("[Input]\r\nFakePanel=1\r\nFakeLamp=1\r\n[Other]\r\nFakePanel=1\r\n"));
+        int CountMalformed()
+        {
+            lock (Infos)
+                return Warnings.Count(l => l.Contains("settings_malformed.exe:COM47") && l.Contains("malformed"));
+        }
+        try
+        {
+            int before = CountMalformed();
+            using var r = new Responder("COM47", exe, settings: new[] { "NoSlash", "Input/FakePanel=0" });
+            int after = CountMalformed();
+            Check(after - before == 1, "malformed_warns_once", $"warnings={after - before}");
+            int code = WaitApp(StartApp($"settings copy \"{ini}\"", app), 30000);
+            Check(code == 0, "settings_malformed_app_exit_code", $"exit={code}");
+        }
+        finally { TryDelete(ini); }
+    }
+
+    static void SettingsMemory()
+    {
+        string exe = "settings_memory.exe";
+        string name = SerialHookNames.SettingsName(SerialHookNames.NormalizeExe(exe), "COM48");
+        using var ch = new HookedSerialChannel(exe, "COM48");
+        ch.RequiredGameSettings = new[] { "Input/FakePanel=0", "Video/Fullscreen=1" };
+        ch.Open();
+        byte[] data = ReadSharedMapping(name, 4096);
+        int zero = data == null ? -1 : Array.IndexOf(data, (byte)0);
+        string text = data == null || zero < 0 ? null : Encoding.UTF8.GetString(data, 0, zero);
+        Check(data != null && data[0] != 0, "settings_mapping_exists_while_served");
+        Check(text == "Input/FakePanel=0\nVideo/Fullscreen=1\n", "settings_mapping_utf8_text", text ?? "<missing>");
+        ch.Close();
+        Check(ReadSharedMapping(name, 4096) == null, "settings_mapping_gone_after_close");
+    }
+
+    static byte[] ReadSharedMapping(string name, int size)
+    {
+        IntPtr mapping = OpenFileMappingW(0x0004, false, name);
+        if (mapping == IntPtr.Zero) return null;
+        try
+        {
+            IntPtr view = MapViewOfFile(mapping, 0x0004, 0, 0, (UIntPtr)size);
+            if (view == IntPtr.Zero) return null;
+            try
+            {
+                var bytes = new byte[size];
+                Marshal.Copy(view, bytes, 0, size);
+                return bytes;
+            }
+            finally { UnmapViewOfFile(view); }
+        }
+        finally { CloseHandle(mapping); }
+    }
+
+    static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch (Exception) { }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr OpenFileMappingW(uint access, bool inherit, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr MapViewOfFile(IntPtr mapping, uint access, uint offsetHigh, uint offsetLow, UIntPtr size);
+    [DllImport("kernel32.dll")]
+    static extern bool UnmapViewOfFile(IntPtr view);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+
     // Copies let groups use the same ports, and are separate games for the hook.
     static string CopyApp(string name)
     {
@@ -398,10 +567,11 @@ static class Program
         public volatile string LastSink;
         public Action<int> RealBaud;
 
-        public Responder(string port, string game = Game, int baud = 0)
+        public Responder(string port, string game = Game, int baud = 0, string[] settings = null)
         {
             Port = port;
             _ch = new HookedSerialChannel(game, port) { ExperimentalBaudOverride = baud };
+            if (settings != null) _ch.RequiredGameSettings = settings;
             _ch.Open();
             _ch.ReadTimeout = 50;
             _thread = new Thread(Run, 256 * 1024) { IsBackground = true };

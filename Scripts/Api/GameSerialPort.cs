@@ -34,12 +34,28 @@ public partial class GameSerialPort : Node
     /// <summary>Use this in place of <see cref="PortName"/> and <see cref="BaudRate"/>, for a real or virtual COM port of the PC.</summary>
     [Export] public SerialEndpoint Endpoint { get => _endpoint; set => _endpoint = value ?? new SerialEndpoint(); }
 
+    /// <summary>
+    /// Values the game has to find in its .ini file so that it opens this port, as "Section/Key=Value"
+    /// entries such as "Input/FakePanel=0". The file itself is never changed. A malformed entry is
+    /// logged once and ignored.
+    /// </summary>
+    [Export] public string[] RequiredGameSettings
+    {
+        get => _requiredGameSettings;
+        set
+        {
+            _requiredGameSettings = value ?? Array.Empty<string>();
+            if (_channel is { } channel) channel.RequiredGameSettings = _requiredGameSettings;
+        }
+    }
+
     private const int ReadWaitMs = 50;
     private const int MaxWaitingWrites = 1024;
     private const int StopWaitMs = 500;
     private const int FailedWaitMs = 1000;
 
     private SerialEndpoint _endpoint = new();
+    private string[] _requiredGameSettings = Array.Empty<string>();
     private enum Event { Opened, Closed, Data, Posted }
     private readonly ConcurrentQueue<(Event What, Variant Value)> _events = new();
     private int _telling;
@@ -156,6 +172,7 @@ public partial class GameSerialPort : Node
         try
         {
             _channel = SerialChannels.Create(_endpoint);
+            _channel.RequiredGameSettings = _requiredGameSettings;
             _channel.ReadTimeout = ReadWaitMs;
             _channel.Open();
         }

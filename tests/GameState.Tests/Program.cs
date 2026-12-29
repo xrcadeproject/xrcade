@@ -132,6 +132,21 @@ Check(rgba.SequenceEqual(new byte[] { 1, 3, 5, 255, 2, 4, 6, 255 }), "planar rgb
 new LedLayout("m", "f", 1, 0, 2, "xbgr", true).ToRgba(new byte[] { 9, 9, 1, 2, 3, 4, 5, 6 }, rgba);
 Check(rgba.SequenceEqual(new byte[] { 5, 3, 1, 255, 6, 4, 2, 255 }), "planar xbgr to RGBA");
 
+// --- The LED board's open function ---
+Check(example.Leds.Open == null, "a profile without \"open\" has none");
+LedLayout Opened(string open) => GameProfile.Parse(
+    $$"""{ "version": 1, "leds": { "module": "b.dll", "function": "F", "count": 1, "open": {{open}} }, "rules": [ { "match": "*", "phase": "Menu" } ] }""").Leds;
+Check(Opened("""{ "function": "OpenBoard" }""").Open == new LedOpen("OpenBoard", 1), "open function read, result defaults to 1");
+Check(Opened("""{ "function": "OpenBoard", "result": 7 }""").Open == new LedOpen("OpenBoard", 7), "open result read");
+Check(Opened("""{ "function": "OpenBoard", "result": 4294967295 }""").Open.Result == uint.MaxValue, "open result uses all 32 bits");
+RejectsLeds(Base + """ "open": { "function": "" } """, "open", "open with an empty function");
+RejectsLeds(Base + $$""" "open": { "function": "{{new string('a', 128)}}" } """, "open", "open with a too long function");
+RejectsLeds(Base + """ "open": { } """, "open", "open without a function");
+RejectsLeds(Base + """ "open": { "function": "OpenBoard", "mood": 1 } """, "mood", "misspelt key in open");
+RejectsLeds(Base + """ "open": { "function": "OpenBoard", "result": -1 } """, "result", "negative open result");
+RejectsLeds(Base + """ "open": { "function": "OpenBoard", "result": 4294967296 } """, "result", "open result over 32 bits");
+RejectsLeds(Base + """ "open": { "function": "OpenBoard", "result": null } """, "result", "open result null");
+
 // --- The request in shared memory, and the block of an older DLL ---
 int pid = Environment.ProcessId;
 using (var map = MemoryMappedFile.CreateNew(LedHook.MapName(pid), LedHook.Size))
@@ -180,6 +195,33 @@ using (var requested = new EventWaitHandle(false, EventResetMode.AutoReset, LedH
     top.Update(null);
     Check(top[0] == null, "lamps: nothing without a game");
     top.Dispose();
+}
+
+// --- The open request and the stand-in state in shared memory ---
+using (var map = MemoryMappedFile.CreateNew(LedHook.MapName(pid), LedHook.Size))
+using (var block = map.CreateViewAccessor())
+using (var requested = new EventWaitHandle(false, EventResetMode.AutoReset, LedHook.MapName(pid) + "-request"))
+{
+    block.Write(0, LedHook.Magic);
+    block.Write(4, LedHook.Version);
+    var openLayout = new LedLayout("b.dll", "F", 1, 0, 1, "rgb", false, null, new LedOpen("OpenBoard", 3));
+    using var hook = LedHook.Open(pid);
+    block.Write(28, 1u);
+    Check(!hook.Supports(openLayout) && !hook.SupportsOpen, "a DLL with only the when feature does not take open");
+    block.Write(28, 3u);
+    Check(hook.Supports(openLayout) && hook.SupportsOpen, "a DLL with the open feature takes it");
+    Check(hook.Request(openLayout) && requested.WaitOne(0) && block.ReadByte(67) == 1 && block.ReadInt32(336) == 3
+        && block.ReadByte(340) == (byte)'O' && block.ReadByte(344) == (byte)'B', "the open request is appended behind the old fields");
+    Check(block.ReadByte(64) == 0 && block.ReadByte(65) == 0 && block.ReadInt32(68) == 0 && block.ReadInt32(72) == 3, "the old request fields stay valid");
+    block.Write(12, (int)LedHook.State.Hooked);
+    var otherOpen = openLayout with { Open = new LedOpen("OtherBoard", 3) };
+    Check(!hook.Request(otherOpen) && hook.Request(openLayout), "a hooked game keeps its open function");
+    Check(hook.Request(openLayout with { Open = null }) && block.ReadByte(67) == 0 && requested.WaitOne(0), "a request without open clears the flag");
+    Check(hook.Request(openLayout) && block.ReadByte(67) == 1, "open can be requested again on the same hook");
+    block.Write(LedHook.StandinAt, 1);
+    Check(hook.Standin, "the stand-in state is read");
+    block.Write(LedHook.StandinAt, 0);
+    Check(!hook.Standin, "and cleared");
 }
 
 // --- LED frames from shared memory (the block of led_block.h, written here by hand) ---

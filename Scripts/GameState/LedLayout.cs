@@ -14,8 +14,9 @@ namespace Xrcade.GameState;
 /// <param name="Format">Bytes of one LED in order: r, g, b and x for a byte without a meaning.</param>
 /// <param name="Planar">The first byte of all LEDs comes first, then the second of all, and so on.</param>
 /// <param name="When">Only these calls carry the colours; null: every call.</param>
+/// <param name="Open">Function that opens the LED board and the result the game expects; null: none.</param>
 public sealed record LedLayout(string Module, string Function, int Argument, int Offset, int Count, string Format,
-    bool Planar = false, LedCondition When = null)
+    bool Planar = false, LedCondition When = null, LedOpen Open = null)
 {
     public const int MaxBytes = 4096;
 
@@ -42,6 +43,11 @@ public sealed record LedLayout(string Module, string Function, int Argument, int
 /// <param name="Value">What it has to be.</param>
 /// <param name="Bits">Size of the argument, 8, 16 or 32. The rest of its register is garbage.</param>
 public sealed record LedCondition(int Argument, uint Value, int Bits = 32);
+
+/// <summary>Function that opens the LED board.</summary>
+/// <param name="Function">Exported name of the function in the module.</param>
+/// <param name="Result">What the game needs to see for success.</param>
+public sealed record LedOpen(string Function, uint Result = 1);
 
 /// <summary>A running game whose LED frames can be read, see <see cref="LedHook"/>.</summary>
 public sealed record LedFeed(int Pid, LedLayout Layout);

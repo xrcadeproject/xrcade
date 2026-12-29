@@ -41,10 +41,11 @@ add_compile_options(/utf-8 /W3)
 
 add_library(xrcade_serial_hook SHARED
   src/dllmain.cpp src/hooks.cpp src/enumeration.cpp src/real_port.cpp src/virtual_port.cpp src/log.cpp src/names.cpp
-  src/number_format.cpp)
+  src/number_format.cpp src/imports.cpp src/redirects.cpp src/settings.cpp)
 target_link_libraries(xrcade_serial_hook PRIVATE minhook advapi32)
 target_compile_definitions(xrcade_serial_hook PRIVATE
   XRCADE_SERIAL_HOOK_VERSION="${PROJECT_VERSION}")
 
-add_executable(serial_test_app tests/serial_test_app.cpp tests/extended_io.cpp tests/baud_override.cpp)
+add_executable(serial_test_app tests/serial_test_app.cpp tests/extended_io.cpp tests/baud_override.cpp
+  tests/redirects.cpp tests/settings_test.cpp)
 target_link_libraries(serial_test_app PRIVATE minhook advapi32)

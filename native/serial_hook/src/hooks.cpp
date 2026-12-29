@@ -9,6 +9,7 @@
 // configured (real_port.h).
 #include "hooked.h"
 #include "real_port.h"
+#include "settings.h"
 #include "virtual_port.h"
 
 #include <MinHook.h>
@@ -21,6 +22,7 @@
 namespace xsh {
 
 Originals g_orig;
+__declspec(thread) int t_create_depth = 0;
 
 namespace {
 
@@ -87,28 +89,45 @@ HANDLE opened_real(int port, HANDLE h) {
 
 HANDLE WINAPI hook_CreateFileW(LPCWSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition,
 		DWORD flags, HANDLE templ) {
+	const CreateScope scope;
 	HANDLE h;
 	int port = parse_com_path(name);
+	if (!scope.outermost)
+		return opened_real(port, g_orig.CreateFileW(name, access, share, sa, disposition, flags, templ));
 	if (port && open_virtual(port, (flags & FILE_FLAG_OVERLAPPED) != 0, &h)) return h;
+	if (HANDLE copy = try_settings_override_w(name, access, share, sa, disposition, flags, templ);
+			copy != INVALID_HANDLE_VALUE)
+		return copy;
 	return opened_real(port, g_orig.CreateFileW(name, access, share, sa, disposition, flags, templ));
 }
 
 HANDLE WINAPI hook_CreateFileA(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition,
 		DWORD flags, HANDLE templ) {
+	const CreateScope scope;
 	HANDLE h;
 	int port = 0;
 	wchar_t wide[64];
 	if (name && strlen(name) < 64 && MultiByteToWideChar(CP_ACP, 0, name, -1, wide, 64) > 0) port = parse_com_path(wide);
+	if (!scope.outermost)
+		return opened_real(port, g_orig.CreateFileA(name, access, share, sa, disposition, flags, templ));
 	if (port && open_virtual(port, (flags & FILE_FLAG_OVERLAPPED) != 0, &h)) return h;
+	if (HANDLE copy = try_settings_override_a(name, access, share, sa, disposition, flags, templ);
+			copy != INVALID_HANDLE_VALUE)
+		return copy;
 	return opened_real(port, g_orig.CreateFileA(name, access, share, sa, disposition, flags, templ));
 }
 
 HANDLE WINAPI hook_CreateFile2(LPCWSTR name, DWORD access, DWORD share, DWORD disposition,
 		LPCREATEFILE2_EXTENDED_PARAMETERS params) {
+	const CreateScope scope;
 	HANDLE h;
 	int port = parse_com_path(name);
 	bool overlapped = params && (params->dwFileFlags & FILE_FLAG_OVERLAPPED);
+	if (!scope.outermost)
+		return opened_real(port, g_orig.CreateFile2(name, access, share, disposition, params));
 	if (port && open_virtual(port, overlapped, &h)) return h;
+	if (HANDLE copy = try_settings_override_2(name, access, share, disposition, params); copy != INVALID_HANDLE_VALUE)
+		return copy;
 	return opened_real(port, g_orig.CreateFile2(name, access, share, disposition, params));
 }
 

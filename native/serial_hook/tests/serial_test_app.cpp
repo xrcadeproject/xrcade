@@ -15,6 +15,10 @@
 //   serial_test_app unpaced|live|tail COM33   no override / changed at runtime / closed while sending
 //   serial_test_app real COM77 COM78 COM79    override on a real port (fake driver), untouched port,
 //                                             control port
+//   serial_test_app redirect before|after COM41 COM240
+//                                             loader redirect answered by XRCade / left to the loader
+//   serial_test_app settings copy|text|noclaim|redirect ...
+//                                             required .ini settings override
 //   serial_test_app ping COM9                 one PING/PONG
 //   serial_test_app numbers en-US             the user's region this process sees
 // Before testing, the app waits (up to 15 s) until xrcade_serial_hook.dll is loaded, like a game
@@ -540,6 +544,9 @@ int main(int argc, char **argv) {
 		return 100;
 	}
 	if (cmd == "real") install_fake_driver(); // before the hook arrives
+	if ((cmd == "redirect" && argc > 2 && !strcmp(argv[2], "before")) ||
+			(cmd == "settings" && argc > 2 && !strcmp(argv[2], "redirect")))
+		install_loader_redirect(); // before the hook arrives
 	if (cmd == "late") {
 		run_late(argv[2]);
 		printf("DONE failures=%d\n", g_failures);
@@ -570,6 +577,8 @@ int main(int argc, char **argv) {
 	else if (cmd == "tail") run_pace_tail(argv[2]);
 	else if (cmd == "unpaced") run_unpaced(argv[2]);
 	else if (cmd == "real" && argc > 4) run_real(argv[2], argv[3], argv[4]);
+	else if (cmd == "redirect" && argc > 4) run_redirect(argv[2], argv[3], argv[4]);
+	else if (cmd == "settings" && argc > 3) run_settings(argc, argv);
 	else check(false, "known_command", "%s", cmd.c_str());
 	printf("DONE failures=%d\n", g_failures);
 	return g_failures;

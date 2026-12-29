@@ -17,6 +17,7 @@
     <Compile Include="../../../../Scripts/Serial/ISerialChannel.cs" />
     <Compile Include="../../../../Scripts/Serial/ComPortChannel.cs" />
     <Compile Include="../../../../Scripts/Serial/SharedBaud.cs" />
+    <Compile Include="../../../../Scripts/Serial/SharedSettings.cs" />
     <Compile Include="../../../../Scripts/Serial/SerialPassthroughOverride.cs" />
     <Compile Include="../../../../Scripts/Serial/HookedSerialChannel.cs" />
     <Compile Include="../../../../Scripts/Serial/GameSessionNote.cs" />

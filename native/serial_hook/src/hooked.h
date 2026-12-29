@@ -5,6 +5,14 @@
 
 namespace xsh {
 
+// Nested CreateFile* calls, such as a redirect target forwarding to Windows, are not handled twice.
+extern __declspec(thread) int t_create_depth;
+
+struct CreateScope {
+	const bool outermost = t_create_depth++ == 0;
+	~CreateScope() { --t_create_depth; }
+};
+
 // Hooks the export in kernelbase and, where kernel32 has code of its own, there too. Returns the
 // number of functions hooked (0 when this Windows version lacks the export).
 int hook_export(const char *name, void *detour, void **original);

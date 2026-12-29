@@ -50,6 +50,9 @@ public sealed class ComPortChannel : ISerialChannel
         }
     }
 
+    /// <summary>Ignored: this transport opens the port on the PC directly.</summary>
+    public string[] RequiredGameSettings { get => Array.Empty<string>(); set { } }
+
     public void Open()
     {
         try

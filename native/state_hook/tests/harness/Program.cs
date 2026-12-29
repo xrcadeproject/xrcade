@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,6 +48,7 @@ GameStateWatcher Watch(string dllPath = null, bool record = false)
 }
 int Count(List<string> list) { lock (logs) return list.Count; }
 bool Logged(string text) { lock (logs) return logs.Any(l => l.Contains(text)); }
+int LoggedCount(string text) { lock (logs) return logs.Count(l => l.Contains(text)); }
 bool Until(Func<bool> done, int ms = 5000)
 {
     for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < ms; Thread.Sleep(5))
@@ -138,6 +140,7 @@ watcher.Dispose();
 
 // --- LED frames ---
 const string Leds = """ "leds": { "module": "led_test_driver.dll", "function": "SetLeds", "argument": 2, "offset": 4, "count": 480, "format": "rgbx" }, "rules": """;
+string LedsOpen = Leds.Replace("\"format\": \"rgbx\"", "\"format\": \"rgbx\", \"open\": { \"function\": \"OpenLeds\", \"result\": 1 }");
 File.WriteAllText(profile, Profile.Replace("\"rules\":", Leds.Trim()));
 var ledMemory = new LedReader();
 var rgba = new byte[480 * 4];
@@ -231,6 +234,128 @@ watcher = Watch();
 Check(Until(() => Count(warnings) == 1) && Reaches(watcher, GamePhase.Starting), "LEDs: a wrong function name is one warning, phases still work");
 Quit(game);
 watcher.Dispose();
+File.WriteAllText(profile, Profile);
+
+// --- LEDs: no board, the open function fails ---
+File.WriteAllText(profile, Profile.Replace("\"rules\":", LedsOpen.Trim()));
+watcher = Watch();
+game = Start();
+Check(Until(() => Logged("waiting for the game to load")), "open: the hook waits for the driver");
+Check(Command(game, "loadopen -1") == "1", "open: a failed board open returns the profile's result");
+Check(Command(game, "opencalls") == "1" && Command(game, "calls") == "0", "open: the driver's open ran, its LED function did not");
+answer = Command(game, "led 3");
+Check(answer == "1 1 lost 0" && FeedReady(watcher) && FrameIs(watcher, 3), $"open: frames arrive, the driver is not called ({answer})");
+Check(Until(() => Logged("No LED board: XRCade answers in its place.")) && LoggedCount("No LED board: XRCade answers in its place.") == 1,
+    "open: the stand-in is logged once");
+Check(Command(game, "open 0") == "1" && Command(game, "opencalls") == "2", "open: a later successful open is passed through");
+Check(Command(game, "led 5") == "7 -5 arrived 0" && FrameIs(watcher, 5), "open: the driver is called again after a working open");
+Quit(game);
+Check(Until(() => watcher.Leds == null), "open: the program is gone");
+watcher.Dispose();
+ledMemory.Dispose();
+
+// --- LEDs: the open function succeeds ---
+watcher = Watch();
+game = Start();
+Check(Until(() => Logged("waiting for the game to load")), "open success: the hook waits for the driver");
+Check(Command(game, "loadopen 0") == "1" && Command(game, "opencalls") == "1" && Command(game, "calls") == "0",
+    "open success: the driver's result is passed through, no stand-in");
+answer = Command(game, "led 7");
+Check(answer == "7 -5 arrived 0" && FeedReady(watcher) && FrameIs(watcher, 7), $"open success: the driver is called and frames arrive ({answer})");
+Check(Command(game, "calls") == "2", "open success: both LED calls reached the driver");
+Check(!Logged("No LED board: XRCade answers in its place."), "open success: no stand-in logged");
+Quit(game);
+watcher.Dispose();
+ledMemory.Dispose();
+
+// --- LEDs: without "open" a failed board open reaches the game unchanged ---
+File.WriteAllText(profile, Profile.Replace("\"rules\":", Leds.Trim()));
+watcher = Watch();
+game = Start();
+Check(Command(game, "load") == "ok", "no open: driver loaded");
+Check(Command(game, "open -1") == "-5" && Command(game, "open 0") == "1", "no open: the driver's results reach the game unchanged");
+Check(FeedReady(watcher) && Command(game, "led 3") == "7 -5 arrived 0" && FrameIs(watcher, 3), "no open: LEDs work as before");
+Check(!Logged("No LED board: XRCade answers in its place."), "no open: no stand-in");
+Quit(game);
+watcher.Dispose();
+ledMemory.Dispose();
+
+// --- LEDs: the loader's replacement open function is hooked too ---
+File.WriteAllText(profile, Profile.Replace("\"rules\":", LedsOpen.Trim()));
+watcher = Watch();
+game = Start();
+Check(Command(game, "replace") == "ok" && Until(() => Logged("waiting for the game to load")), "open replacement: the hook waits");
+Check(Command(game, "load") == "ok" && FeedReady(watcher), "open replacement: hooked");
+Check(Command(game, "open 0") == "1" && Command(game, "replaced") == "0 1", "open replacement: success is passed through");
+answer = Command(game, "led 21");
+Check(answer.StartsWith("100 99 ") && answer.EndsWith(" 2") && Command(game, "replaced") == "2 1", $"open replacement: the replacement LED function is called ({answer})");
+Check(Command(game, "open -1") == "1" && Command(game, "replaced") == "2 2", "open replacement: failure turns the stand-in on");
+answer = Command(game, "led 22");
+Check(answer == "1 1 lost 2" && Command(game, "replaced") == "2 2", $"open replacement: the stand-in answers without the replacement ({answer})");
+Check(Command(game, "open 0") == "1" && Command(game, "led 23").StartsWith("100 99 "), "open replacement: a working open brings the replacement back");
+Quit(game);
+watcher.Dispose();
+ledMemory.Dispose();
+
+// --- LEDs: the stand-in stays active without XRCade and after it restarts ---
+watcher = Watch();
+game = Start();
+Check(Until(() => Logged("waiting for the game to load")), "stand-in: the hook waits");
+Check(Command(game, "loadopen -1") == "1" && FeedReady(watcher), "stand-in: active");
+Check(Command(game, "led 3") == "1 1 lost 0" && FrameIs(watcher, 3), "stand-in: frames arrive");
+Check(Until(() => Logged("No LED board: XRCade answers in its place.")), "stand-in: logged once");
+watcher.Dispose();
+ledMemory.Dispose();
+Check(Command(game, "led 4") == "1 1 lost 0", "stand-in: stays active after XRCade closed");
+watcher = Watch();
+Check(FeedReady(watcher), "stand-in: a restarted XRCade connects");
+Check(Until(() => Logged("No LED board: XRCade answers in its place.")) && LoggedCount("No LED board: XRCade answers in its place.") == 1,
+    "stand-in: a restarted XRCade sees it and logs once");
+Check(Command(game, "led 4") == "1 1 lost 0" && FrameIs(watcher, 4), "stand-in: still answers without the driver");
+Check(Command(game, "open 0") == "1" && Command(game, "led 5") == "7 -5 arrived 0" && FrameIs(watcher, 5),
+    "stand-in: a successful open calls the driver again");
+Quit(game);
+watcher.Dispose();
+ledMemory.Dispose();
+
+// --- LEDs: an open before the hook arrived leaves no stand-in ---
+game = Start();
+Check(Command(game, "load") == "ok", "open before hook: driver loaded");
+Check(Command(game, "open -1") == "-5", "open before hook: the driver's failure reaches the game");
+watcher = Watch();
+Check(FeedReady(watcher), "open before hook: LEDs hooked");
+answer = Command(game, "led 9");
+Check(answer == "7 -5 arrived 0" && FrameIs(watcher, 9) && !Logged("No LED board: XRCade answers in its place."),
+    $"open before hook: the driver is called as today ({answer})");
+Quit(game);
+watcher.Dispose();
+ledMemory.Dispose();
+
+// --- LEDs: a hook from an older XRCade gets no open function, but keeps the LEDs ---
+game = Start();
+Check(Command(game, "load") == "ok", "old DLL: driver loaded");
+var oldInjected = SerialHookInjector.Inject(game.Id, dll, out _);
+LedHook oldHook = null;
+bool oldReady = oldInjected == SerialHookInjector.Outcome.Injected && Until(() => (oldHook = LedHook.Open(game.Id)) != null, 2000);
+if (oldReady)
+{
+#pragma warning disable CA1416 // the harness runs on Windows only
+    using var oldMap = MemoryMappedFile.OpenExisting(LedHook.MapName(game.Id), MemoryMappedFileRights.ReadWrite);
+    using var oldView = oldMap.CreateViewAccessor();
+#pragma warning restore CA1416
+    oldView.Write(28, 1u);
+}
+oldHook?.Dispose();
+watcher = Watch();
+Check(oldReady && Until(() => Logged("older XRCade")) && LoggedCount("older XRCade") == 1, "old DLL: one line about the ignored open function");
+Check(FeedReady(watcher) && watcher.Leds.Layout.Open == null, "old DLL: the layout without open is used");
+Check(Command(game, "open -1") == "-5", "old DLL: the open function is not hooked");
+Check(Command(game, "led 11") == "7 -5 arrived 0" && FrameIs(watcher, 11), "old DLL: the LEDs still work");
+Check(Count(warnings) == 0, "old DLL: no warning");
+Quit(game);
+Check(Until(() => watcher.Leds == null), "old DLL: program gone");
+watcher.Dispose();
+ledMemory.Dispose();
 File.WriteAllText(profile, Profile);
 
 // --- LEDs: one function for many things, only one command carries colours ---
@@ -495,6 +620,32 @@ Quit(game);
 watcher.Dispose();
 ledMemory.Dispose();
 File.WriteAllText(profile, Profile);
+
+// --- LEDs: an open called right after LoadLibrary is hooked on every run ---
+var openLayout = GameProfile.Parse(Profile.Replace("\"rules\":", LedsOpen.Trim())).Leds;
+int caught = 0;
+for (int run = 0; run < 50; run++)
+{
+    var proc = Start();
+    var outcome = SerialHookInjector.Inject(proc.Id, dll, out _);
+    for (int retry = 0; retry < 20 && outcome == SerialHookInjector.Outcome.NotReady; retry++)
+    {
+        Thread.Sleep(10);
+        outcome = SerialHookInjector.Inject(proc.Id, dll, out _);
+    }
+    LedHook hook = null;
+    bool ready = outcome == SerialHookInjector.Outcome.Injected && Until(() => (hook = LedHook.Open(proc.Id)) != null, 2000);
+    bool waiting = ready && hook.Request(openLayout) && Until(() => hook.Current == LedHook.State.Waiting, 2000);
+    if (waiting)
+    {
+        string opened = Command(proc, "loadopen -1");
+        string led = Command(proc, "led 3");
+        if (opened == "1" && led == "1 1 lost 0") caught++;
+    }
+    hook?.Dispose();
+    Quit(proc);
+}
+Check(caught == 50, $"LEDs: an open right after LoadLibrary is caught in {caught} of 50 runs");
 
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks FAILED");
 return failures;

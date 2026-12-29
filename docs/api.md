@@ -47,7 +47,7 @@ if XRCade.Has("camera"):
 | 2 | `CabinetSpot`, `GetSpotIds`, `GetSpot`, `GetSpotOf`, `PhaseEffects.Follow = OneSpot`, feature `spots` |
 | 3 | `RoomSettings`, `settings` in the manifest of a room, feature `room_settings` |
 | 4 | `LedTexture`, `SharedGame`, `GameCircleFit`, `XRCade.room_changed`, `GameLeds.active_changed`. In `GameSerialPort`: `Responder`, `Post`, `SetRepeated`, `Repeating`, `SessionNote`, `Endpoint`. In `CabinetSettings`: tabs, headers, XRCade's own rows, buttons, numbered choices, hints, `PageIcon`, `PageOrder`, `EnglishNumbers`, picture settings. Features `led_texture`, `shared_game`, `circle_fit` |
-| 5 | `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: `AddFold`, `AddVibration`, `GameResolution`, `MinResolutionScale`, the row `hands`, the row groups `play` and `advanced`; changed groups `program`, `card_reader`, `serial_ports`, `io_board` and `buttons`. Features `notes`, `hands_row`, `vibration`, `play_page`, `game_resolution` |
+| 5 | `GameSerialPort.RequiredGameSettings`, `GameNotes`, `XRCade.SetNote`, `XRCade.SetTypedNote`, `XRCade.HandTouched`, `XRCade.HandLeft`, `XRCade.HandSpotMask`. In `CabinetSettings`: `AddFold`, `AddVibration`, `GameResolution`, `MinResolutionScale`, the row `hands`, the row groups `play` and `advanced`; changed groups `program`, `card_reader`, `serial_ports`, `io_board` and `buttons`. Features `notes`, `hands_row`, `vibration`, `play_page`, `game_resolution` |
 
 ## CabinetSpot (Marker3D)
 
@@ -125,6 +125,7 @@ The other end of a serial port that the game opens. The PC needs no real COM por
 | `IsOpen: bool` | The game has the port open |
 | `Send(data: PackedByteArray)` | Sends bytes. Never waits. Dropped while the port is closed |
 | `Endpoint: SerialEndpoint` | In place of `PortName`, for a real or virtual COM port of the PC |
+| `RequiredGameSettings: PackedStringArray` | Values the game has to find in its `.ini` file so that it opens this port, each as `"Section/Key=Value"`. For games with a switch for a stand-in device. The game reads the value, the file stays as it is. Only keys that are in the file |
 | `Responder: Callable` | Answers the game at once, see below |
 | `Post(value)`, signal `posted(value)` | Hands a value from the responder to the main thread |
 | `SetRepeated(data: PackedByteArray, every_ms: int)` | For devices that report all the time: what to send. Other bytes than before are sent at once |

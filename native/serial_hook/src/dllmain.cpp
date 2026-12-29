@@ -2,6 +2,7 @@
 // CreateRemoteThread + LoadLibraryW). Installs the hooks right away in DllMain because games open
 // their COM ports early; ports the game opened before the DLL arrived stay as they were.
 #include "common.h"
+#include "redirects.h"
 
 namespace {
 volatile LONG g_ready = 0;
@@ -24,7 +25,11 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
 		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
 				(LPCWSTR)&xrcade_serial_hook_version, &pinned);
 		xsh::log_init();
-		if (xsh::install_hooks()) InterlockedExchange(&g_ready, 1);
+		if (xsh::install_hooks()) {
+			xsh::scan_redirects(); // DllMain holds the loader lock
+			xsh::start_redirect_worker();
+			InterlockedExchange(&g_ready, 1);
+		}
 	}
 	return TRUE;
 }

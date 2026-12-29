@@ -3,7 +3,11 @@
 //   m <path>   open a file that does not exist; the last error must be 2
 //   b <count> <path>   opens the file <count> times and prints the time per open
 //   load, unload   the LED driver, the way a game does; its function is looked up once per load
-//   replace    from now on GetProcAddress gives this program another SetLeds, as some loaders do
+//   loadopen <board>   the same, then calls OpenLeds at once with no delay, printing its result
+//   open <board>   calls OpenLeds and prints its result
+//   calls, opencalls   how often the driver's SetLeds and OpenLeds ran
+//   replaced   how often the replacement SetLeds and OpenLeds ran
+//   replace    from now on GetProcAddress gives this program another SetLeds and OpenLeds, as some loaders do
 //   led <n>    sends one LED frame that starts with byte n, prints the result and what arrived
 //   leds <count>   sends that many frames of one byte each as fast as possible, prints the time per call
 //   bad <n>    calls the function with a null and an unreadable buffer
@@ -40,10 +44,13 @@ struct Frame {
 	uint8_t leds[480 * 4];
 };
 using SetLeds = int (*)(int, const Frame *);
+using OpenLeds = int (*)(int);
 
 static HMODULE driver = nullptr;
 static SetLeds set_leds = nullptr;
+static OpenLeds open_leds = nullptr;
 static int replaced_calls = 0;
+static int replaced_open_calls = 0;
 static decltype(&::GetProcAddress) real_get_proc_address = nullptr;
 
 __declspec(noinline) static int replaced_set_leds(int board, const Frame *frame) {
@@ -51,8 +58,17 @@ __declspec(noinline) static int replaced_set_leds(int board, const Frame *frame)
 	return board + 100;
 }
 
+__declspec(noinline) static int replaced_open_leds(int board) {
+	replaced_open_calls++;
+	return board < 0 ? 0 : 1;
+}
+
 static FARPROC WINAPI replaced_get_proc_address(HMODULE module, LPCSTR name) {
-	return (uintptr_t)name > 0xFFFF && !strcmp(name, "SetLeds") ? (FARPROC)&replaced_set_leds : real_get_proc_address(module, name);
+	if ((uintptr_t)name > 0xFFFF) {
+		if (!strcmp(name, "SetLeds")) return (FARPROC)&replaced_set_leds;
+		if (!strcmp(name, "OpenLeds")) return (FARPROC)&replaced_open_leds;
+	}
+	return real_get_proc_address(module, name);
 }
 
 // Points this program's import of GetProcAddress at the replacement.
@@ -208,9 +224,29 @@ int main() {
 		} else if (command == "load") {
 			driver = LoadLibraryW(L"led_test_driver.dll");
 			set_leds = driver_function<SetLeds>("SetLeds");
+			open_leds = driver_function<OpenLeds>("OpenLeds");
 			std::cout << (set_leds ? "ok" : "no function") << std::endl;
+		} else if (command == "loadopen") {
+			int board = atoi(path.c_str());
+			driver = LoadLibraryW(L"led_test_driver.dll");
+			set_leds = driver_function<SetLeds>("SetLeds");
+			open_leds = driver_function<OpenLeds>("OpenLeds");
+			int result = open_leds ? open_leds(board) : -9999;
+			std::cout << result << std::endl;
+		} else if (command == "open") {
+			int board = atoi(path.c_str());
+			std::cout << (open_leds ? open_leds(board) : -9999) << std::endl;
+		} else if (command == "calls") {
+			auto fn = driver_function<int (*)()>("Calls");
+			std::cout << (fn ? fn() : -1) << std::endl;
+		} else if (command == "opencalls") {
+			auto fn = driver_function<int (*)()>("OpenCalls");
+			std::cout << (fn ? fn() : -1) << std::endl;
+		} else if (command == "replaced") {
+			std::cout << replaced_calls << " " << replaced_open_calls << std::endl;
 		} else if (command == "unload") {
 			set_leds = nullptr;
+			open_leds = nullptr;
 			std::cout << (FreeLibrary(driver) ? "ok" : "failed") << std::endl;
 		} else if (command == "replace") {
 			std::cout << (replace_import() ? "ok" : "failed") << std::endl;

@@ -37,6 +37,16 @@
             "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
             "bits": { "description": "Size of the argument in the function's declaration.", "enum": [8, 16, 32], "default": 32 }
           }
+        },
+        "open": {
+          "description": "Function that opens the LED board, when the game stops sending without one.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["function"],
+          "properties": {
+            "function": { "description": "Exported name in the same module.", "type": "string", "minLength": 1, "maxLength": 127 },
+            "result": { "description": "Result the game needs to see for success.", "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 1 }
+          }
         }
       }
     },

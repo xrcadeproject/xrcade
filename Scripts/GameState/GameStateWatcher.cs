@@ -111,6 +111,8 @@ public sealed class GameStateWatcher : IDisposable
     private SignalRing _ring;
     private LedHook _ledHook;
     private LedHook.State _ledState;
+    private LedLayout _ledLayout;
+    private bool _ledStandin;
     private volatile LedFeed _ledFeed;
     private volatile NoteReader _notes;
     private bool _ledsFailed, _notesFailed;
@@ -256,33 +258,54 @@ public sealed class GameStateWatcher : IDisposable
         {
             _ledHook = LedHook.Open(_game.Pid);
             _ledState = LedHook.State.Idle;
-            if (_ledHook == null || !_ledHook.Supports(_profile.Leds))
+            _ledStandin = false;
+            if (_ledHook == null)
+            {
                 FailLeds("the hook in the game is from an older XRCade; restart the game");
-            else if (!_ledHook.Request(_profile.Leds))
+                return;
+            }
+            var layout = _profile.Leds;
+            if (layout.Open != null && !_ledHook.SupportsOpen)
+            {
+                layout = layout with { Open = null };
+                Info($"{_exe}: the hook in the game is from an older XRCade; its LED open function is ignored");
+            }
+            _ledLayout = layout;
+            if (!_ledHook.Supports(layout))
+                FailLeds("the hook in the game is from an older XRCade; restart the game");
+            else if (!_ledHook.Request(layout))
                 FailLeds("the hook still follows the function of the old profile; restart the game");
             return;
+        }
+        if (_ledHook.Standin != _ledStandin)
+        {
+            _ledStandin = _ledHook.Standin;
+            if (_ledStandin)
+                Info($"{_exe}: No LED board: XRCade answers in its place.");
         }
         var state = _ledHook.Current;
         if (state == _ledState)
             return;
         _ledState = state;
-        _ledFeed = state == LedHook.State.Hooked ? new LedFeed(_game.Pid, _profile.Leds) : null;
+        _ledFeed = state == LedHook.State.Hooked ? new LedFeed(_game.Pid, _ledLayout) : null;
         switch (state)
         {
             case LedHook.State.Waiting:
-                Info($"{_exe}: waiting for the game to load {_profile.Leds.Module}");
+                Info($"{_exe}: waiting for the game to load {_ledLayout.Module}");
                 break;
             case LedHook.State.Hooked:
                 Info($"{_exe}: reading the LED colours the game sends");
                 break;
             case LedHook.State.NoFunction:
-                FailLeds($"{_profile.Leds.Module} has no function {_profile.Leds.Function}");
+                FailLeds(_ledLayout.Open != null
+                    ? $"{_ledLayout.Module} has no function {_ledLayout.Function} or {_ledLayout.Open.Function}"
+                    : $"{_ledLayout.Module} has no function {_ledLayout.Function}");
                 break;
             case LedHook.State.BadBuffer:
-                FailLeds($"argument {_profile.Leds.Argument} of {_profile.Leds.Function} does not point to {_profile.Leds.Count} LEDs");
+                FailLeds($"argument {_ledLayout.Argument} of {_ledLayout.Function} does not point to {_ledLayout.Count} LEDs");
                 break;
             case LedHook.State.Failed:
-                FailLeds($"{_profile.Leds.Function} cannot be hooked");
+                FailLeds($"{_ledLayout.Function} cannot be hooked");
                 break;
         }
     }
@@ -305,6 +328,8 @@ public sealed class GameStateWatcher : IDisposable
         }
         _ledHook?.Dispose();
         _ledHook = null;
+        _ledLayout = null;
+        _ledStandin = false;
         _ledsFailed = false;
     }
 

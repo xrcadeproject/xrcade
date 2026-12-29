@@ -13,9 +13,14 @@ using namespace xst;
 LedBlock *g_block = nullptr;
 HANDLE g_requested = nullptr;
 volatile LONG g_slot = -1; // hook of the LED function
+volatile LONG g_open_slot = -1; // hook of the open function
+volatile LONG g_state = kLedIdle;
 volatile LONG g_writing = 0;
+volatile LONG g_standin = 0;
+volatile LONG g_open_wanted = 0;
+volatile LONG g_open_result = 1;
 LedRequest g_request = {};
-LedState g_state = kLedIdle;
+CRITICAL_SECTION g_request_lock;
 
 struct Layout {
 	uint32_t argument, offset, bytes;
@@ -32,7 +37,8 @@ bool same(const Layout &a, const Layout &b) {
 
 bool valid(const LedRequest &r) {
 	bool when = !r.when_argument || (r.when_argument <= 4 && (r.when_bits == 8 || r.when_bits == 16 || r.when_bits == 32));
-	return r.argument < 4 && r.bytes > 0 && r.bytes <= kMaxLedBytes && when;
+	bool open = !(r.request_flags & 1) || r.open_function[0] != 0;
+	return r.argument < 4 && r.bytes > 0 && r.bytes <= kMaxLedBytes && when && open;
 }
 
 Layout to_layout(const LedRequest &r) {
@@ -100,31 +106,103 @@ bool set_layout(const Layout *wanted) {
 	return next != nullptr;
 }
 
+void sanitize(LedRequest &request) {
+	request.module[ARRAYSIZE(request.module) - 1] = 0;
+	request.function[ARRAYSIZE(request.function) - 1] = 0;
+	request.open_function[ARRAYSIZE(request.open_function) - 1] = 0;
+}
+
+// A request is copied with g_state, so no half-written request can be hooked from another thread.
+bool waiting_request(LedRequest &request) {
+	EnterCriticalSection(&g_request_lock);
+	bool waiting = g_state == kLedWaiting;
+	if (waiting) request = g_request;
+	LeaveCriticalSection(&g_request_lock);
+	if (waiting) sanitize(request);
+	return waiting;
+}
+
+void settle_state(LedState state) {
+	if (InterlockedCompareExchange(&g_state, state, kLedWaiting) == kLedWaiting)
+		InterlockedCompareExchange(&g_block->state, state, kLedWaiting);
+}
+
 } // namespace
 
-void xst::led_note(LONG slot, const uint64_t (&arguments)[4]) {
-	if (slot == g_slot) note_frame(arguments);
+bool xst::led_before_call(LONG slot, const uint64_t (&arguments)[4], uint64_t *answer) {
+	if (slot != g_slot) return true;
+	note_frame(arguments);
+	if (g_open_wanted && g_standin) {
+		*answer = (uint32_t)g_open_result;
+		return false;
+	}
+	return true;
+}
+
+uint64_t xst::led_after_open(LONG slot, uint64_t result) {
+	if (slot != g_open_slot || !g_open_wanted) return result;
+	uint32_t wanted = (uint32_t)g_open_result;
+	if ((uint32_t)result == wanted) {
+		InterlockedExchange(&g_standin, 0);
+		InterlockedExchange(&g_block->standin, 0);
+		return result;
+	}
+	InterlockedExchange(&g_standin, 1);
+	InterlockedExchange(&g_block->standin, 1);
+	return (uint64_t)wanted;
 }
 
 void xst::led_request() {
-	g_request = g_block->request;
-	g_request.module[ARRAYSIZE(g_request.module) - 1] = 0;
-	g_request.function[ARRAYSIZE(g_request.function) - 1] = 0;
-	Layout layout = valid(g_request) ? to_layout(g_request) : Layout{};
+	LedRequest incoming = g_block->request;
+	sanitize(incoming);
+	Layout layout = valid(incoming) ? to_layout(incoming) : Layout{};
 	bool usable = set_layout(layout.bytes ? &layout : nullptr);
-	if (g_state != kLedHooked) g_state = usable ? kLedWaiting : kLedFailed;
-	g_block->state = g_state;
+	bool open_wanted = (incoming.request_flags & 1) != 0;
+	if (usable) hook_module_loads();
+	if (!open_wanted) {
+		InterlockedExchange(&g_standin, 0);
+		InterlockedExchange(&g_block->standin, 0);
+	}
+	LONG state;
+	EnterCriticalSection(&g_request_lock);
+	g_request = incoming;
+	InterlockedExchange(&g_open_wanted, open_wanted ? 1 : 0);
+	InterlockedExchange(&g_open_result, (LONG)incoming.open_result);
+	state = g_state;
+	if (state != kLedHooked) {
+		LedState next = usable ? kLedWaiting : kLedFailed;
+		InterlockedExchange(&g_state, next);
+		InterlockedExchange(&g_block->state, next);
+		state = next;
+	}
+	LeaveCriticalSection(&g_request_lock);
+	if (state == kLedHooked) {
+		InterlockedExchange(&g_block->state, kLedHooked);
+		if (open_wanted && g_open_slot < 0) {
+			HMODULE module = GetModuleHandleW(incoming.module);
+			if (module) hook_function_in(module, incoming.open_function, &g_open_slot);
+		}
+	}
 }
 
 bool xst::led_poll() {
 	if (g_state != kLedWaiting) return false;
-	g_state = hook_function(g_request.module, g_request.function, &g_slot);
+	LedRequest request;
+	if (!waiting_request(request)) return g_state == kLedWaiting;
+	HMODULE module = GetModuleHandleW(request.module);
+	if (!module) return true;
+	LedState state = kLedHooked;
+	if (request.request_flags & 1)
+		state = hook_function_in(module, request.open_function, &g_open_slot);
+	if (state == kLedHooked)
+		state = hook_function_in(module, request.function, &g_slot);
+	settle_state(state);
 	// A first call may already have reported a bad buffer.
-	InterlockedCompareExchange(&g_block->state, g_state, kLedWaiting);
 	return g_state == kLedWaiting;
 }
 
 HANDLE xst::led_open() {
+	InitializeCriticalSection(&g_request_lock);
 	wchar_t name[64];
 	swprintf_s(name, L"Local\\xrcade-leds-%lu", GetCurrentProcessId());
 	// Mapping and event stay for the life of the game, so XRCade can restart and connect again.
@@ -137,7 +215,7 @@ HANDLE xst::led_open() {
 	g_requested = CreateEventW(nullptr, FALSE, FALSE, name);
 	if (!g_requested) return nullptr;
 	g_block->version = kLedVersion;
-	g_block->features = kFeatureWhen;
+	g_block->features = kFeatureWhen | kFeatureOpen;
 	g_block->pid = GetCurrentProcessId();
 	MemoryBarrier();
 	g_block->magic = kLedMagic;

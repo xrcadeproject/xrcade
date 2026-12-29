@@ -46,4 +46,7 @@ public static class SerialHookNames
 
     /// <summary>The same for a port that stays on real hardware (<see cref="SerialPassthroughOverride"/>).</summary>
     public static string RealBaudName(string exe, string port) => ClaimName(exe, port) + "-realbaud";
+
+    /// <summary>Shared memory with the .ini values the game must find for a port XRCade serves.</summary>
+    public static string SettingsName(string exe, string port) => ClaimName(exe, port) + "-settings";
 }

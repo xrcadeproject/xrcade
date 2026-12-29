@@ -64,6 +64,7 @@ std::wstring claim_name(int port) {
 std::wstring number_format_name() { return L"Local\\xrcade-number-format-" + exe_name(); }
 std::wstring baud_name(int port) { return claim_name(port) + L"-baud"; }
 std::wstring real_baud_name(int port) { return claim_name(port) + L"-realbaud"; }
+std::wstring settings_name(int port) { return claim_name(port) + L"-settings"; }
 
 bool BaudConfig::open(const std::wstring &name) {
 	close();

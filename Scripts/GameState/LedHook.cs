@@ -16,9 +16,11 @@ internal sealed class LedHook : IDisposable
 
     public const uint Magic = 0x444C4758, Version = 1;
     public const int SequenceAt = 16, FrameBytesAt = 24, FrameAt = 512, Size = FrameAt + LedLayout.MaxBytes;
+    public const int StandinAt = 468;
     private const int StateAt = 12, FeaturesAt = 28, CallsAt = 32, TotalTicksAt = 40, WorstTicksAt = 48;
     private const int ArgumentAt = 64, OffsetAt = 68, BytesAt = 72, WhenValueAt = 76, ModuleAt = 80, FunctionAt = 208;
-    private const uint FeatureWhen = 1;
+    private const int OpenResultAt = 336, OpenFunctionAt = 340;
+    private const uint FeatureWhen = 1, FeatureOpen = 2;
     public const int MaxModule = 63, MaxFunction = 127;
 
     private readonly int _pid;
@@ -56,8 +58,15 @@ internal sealed class LedHook : IDisposable
 
     public State Current => (State)_view.ReadInt32(StateAt);
 
-    /// <summary>False for <see cref="LedLayout.When"/> with the DLL of an older XRCade.</summary>
-    public bool Supports(LedLayout layout) => layout.When == null || (_view.ReadUInt32(FeaturesAt) & FeatureWhen) != 0;
+    /// <summary>True while the game has no LED board and the hook answers in its place.</summary>
+    public bool Standin => _view.ReadInt32(StandinAt) != 0;
+
+    /// <summary>True when the DLL knows the "open" part of the layout.</summary>
+    public bool SupportsOpen => Has(FeatureOpen);
+
+    /// <summary>False for a layout with keys the DLL of an older XRCade does not know.</summary>
+    public bool Supports(LedLayout layout) =>
+        (layout.When == null || Has(FeatureWhen)) && (layout.Open == null || Has(FeatureOpen));
 
     /// <summary>
     /// Asks for the frames of <paramref name="layout"/>. False when the game's hook already follows
@@ -67,16 +76,25 @@ internal sealed class LedHook : IDisposable
     {
         byte[] module = Fixed(Encoding.Unicode.GetBytes(layout.Module), (MaxModule + 1) * 2);
         byte[] function = Fixed(Encoding.ASCII.GetBytes(layout.Function), MaxFunction + 1);
-        if (Current is State.Hooked or State.BadBuffer && !(Holds(ModuleAt, module) && Holds(FunctionAt, function)))
-            return false;
+        byte[] openFunction = Fixed(Encoding.ASCII.GetBytes(layout.Open?.Function ?? ""), MaxFunction + 1);
+        if (Current is State.Hooked or State.BadBuffer)
+        {
+            if (!(Holds(ModuleAt, module) && Holds(FunctionAt, function)))
+                return false;
+            if (layout.Open != null && (_view.ReadByte(ArgumentAt + 3) & 1) != 0 && !Holds(OpenFunctionAt, openFunction))
+                return false;
+        }
         var when = layout.When;
         // An older DLL reads this as one number and refuses it when there is a condition.
-        _view.Write(ArgumentAt, when == null ? layout.Argument - 1 : layout.Argument - 1 | when.Argument << 8 | when.Bits << 16);
+        int argument = when == null ? layout.Argument - 1 : layout.Argument - 1 | when.Argument << 8 | when.Bits << 16;
+        _view.Write(ArgumentAt, layout.Open == null ? argument : argument | 1 << 24);
         _view.Write(WhenValueAt, when?.Value ?? 0);
         _view.Write(OffsetAt, layout.Offset);
         _view.Write(BytesAt, layout.Bytes);
         _view.WriteArray(ModuleAt, module, 0, module.Length);
         _view.WriteArray(FunctionAt, function, 0, function.Length);
+        _view.Write(OpenResultAt, layout.Open?.Result ?? 0);
+        _view.WriteArray(OpenFunctionAt, openFunction, 0, openFunction.Length);
         using var requested = EventWaitHandle.OpenExisting(MapName(_pid) + "-request");
         requested.Set();
         return true;
@@ -96,6 +114,8 @@ internal sealed class LedHook : IDisposable
         Array.Resize(ref text, size);
         return text;
     }
+
+    private bool Has(uint feature) => (_view.ReadUInt32(FeaturesAt) & feature) != 0;
 
     private bool Holds(int at, byte[] expected)
     {

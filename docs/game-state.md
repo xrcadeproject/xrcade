@@ -310,6 +310,7 @@ A profile may name the function the game calls to send colours to its LED board.
 | `count` | Number of LEDs. WACVR needs 480, two per touch cell; MaiDXR 2, one per player |
 | `format` | Bytes of one LED in order: `r`, `g`, `b`, and `x` for one without a meaning. Default `rgb` |
 | `layout` | `interleaved` (default): all bytes of the first LED, then those of the second. `planar`: the first byte of all LEDs, then the second of all, so with `rgb` all reds, all greens, all blues |
+| `open` | The function in the same module that opens the LED board, and the `result` (default 1) that means success: `{ "function": "OpenLeds", "result": 1 }`. Only for a game that stops sending without a board. XRCade then answers in place of a missing one |
 | `when` | Only calls with this `value` in the integer argument number `argument` count, for a function that also sends other things. `bits` is the size of that argument: 8, 16 or 32 (default) |
 
 One function for many lamps, where command 7 sets two LEDs behind a byte pair without a meaning:
@@ -322,7 +323,8 @@ One function for many lamps, where command 7 sets two LEDs behind a byte pair wi
 ```
 
 - The hook sits on the function that the game gets when it asks for this name, so it also works when a loader hands the game a replacement for the driver.
-- The game has to send colours at all. A game that finds neither an LED board nor a replacement for one often stops sending.
+- The game has to send colours at all. A game that finds neither an LED board nor a replacement for one often stops sending. With `open` in the profile it goes on: when the function does not answer with `result`, the game gets `result` from XRCade, and so does each later call that sends colours, without the driver. A board or a replacement that does answer is used as before.
+- `open` has to be hooked before the game calls it, so XRCade has to run before the game. An XRCade before this version refuses a profile with `open`.
 - The call always goes on to the original function, and its result back to the game.
 - The hook stays in the game until the game ends. A changed layout applies at once, another `module` or `function` after the game restarts.
 - Give `bits` the size in the function's declaration. The rest of a small argument's register is garbage, so a byte compared with 32 bits never matches.

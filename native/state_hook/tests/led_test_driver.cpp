@@ -9,8 +9,19 @@ struct Frame {
 };
 
 static volatile LONG g_calls = 0;
+static volatile LONG g_opens = 0;
 static volatile uint32_t g_sum = 0;
 static volatile uint32_t g_lamps = 0;
+
+// A board with a negative number is not there.
+extern "C" __declspec(dllexport) int OpenLeds(int board) {
+	InterlockedIncrement(&g_opens);
+	return board < 0 ? -5 : board + 1;
+}
+
+extern "C" __declspec(dllexport) int OpenCalls() {
+	return g_opens;
+}
 
 extern "C" __declspec(dllexport) int SetLeds(int board, const Frame *frame) {
 	uint32_t sum = frame->count;

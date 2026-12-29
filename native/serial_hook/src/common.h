@@ -79,6 +79,8 @@ std::wstring claim_name(int port);
 // real port. Exists while XRCade serves the port / while an override is configured.
 std::wstring baud_name(int port);
 std::wstring real_baud_name(int port);
+// Local\xrcade-serial-<exe>-COM<n>-settings: UTF-8 "Section/Key=Value\n" lines while XRCade serves the port.
+std::wstring settings_name(int port);
 // Local\xrcade-number-format-<exe>: event that exists while the game should see English numbers.
 std::wstring number_format_name();
 bool is_port_claimed(int port);

@@ -41,4 +41,11 @@ public interface ISerialChannel : IDisposable
     /// it needs to carry on with a game that is already past that.
     /// </summary>
     string SessionNote { get => null; set { } }
+
+    /// <summary>
+    /// Values the game has to find in its .ini file so that it opens this port, as "Section/Key=Value"
+    /// entries such as "Input/FakePanel=0". The file itself is never changed. Channels that do not
+    /// serve a game process ignore the list.
+    /// </summary>
+    string[] RequiredGameSettings { get => Array.Empty<string>(); set { } }
 }

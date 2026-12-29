@@ -99,9 +99,19 @@ public sealed class GameProfile
             throw new FormatException($"leds: \"count\" must be 1 to {LedLayout.MaxBytes / leds.Format.Length}");
         if (leds.Layout is not ("interleaved" or "planar"))
             throw new FormatException($"leds: unknown layout \"{leds.Layout}\"; use \"interleaved\" or \"planar\"");
+        LedOpen open = null;
+        if (leds.Open != null)
+        {
+            if (!IsFunction(leds.Open.Function))
+                throw new FormatException("leds: \"function\" of \"open\" must be the name of a function in the module");
+            if (leds.Open.Result is < 0 or > 4294967295L)
+                throw new FormatException("leds: \"result\" of \"open\" must be 0 to 4294967295");
+            open = new LedOpen(leds.Open.Function, (uint)leds.Open.Result);
+        }
         return new LedLayout(leds.Module, leds.Function, leds.Argument, leds.Offset, leds.Count, leds.Format,
             leds.Layout == "planar",
-            leds.When == null ? null : ToCondition(leds.When, "leds", index => index == leds.Argument, "the one of the buffer"));
+            leds.When == null ? null : ToCondition(leds.When, "leds", index => index == leds.Argument, "the one of the buffer"),
+            open);
     }
 
     internal static LedCondition ToCondition(ConditionJson when, string where, Func<int, bool> taken, string takenName)
@@ -192,6 +202,13 @@ public sealed class GameProfile
         public string Format { get; set; } = "rgb";
         public string Layout { get; set; } = "interleaved";
         public ConditionJson When { get; set; }
+        public OpenJson Open { get; set; }
+    }
+
+    private sealed class OpenJson
+    {
+        public string Function { get; set; }
+        public long Result { get; set; } = 1;
     }
 
     internal sealed class ConditionJson
