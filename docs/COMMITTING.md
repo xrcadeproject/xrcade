@@ -42,12 +42,19 @@ No real game, maker, loader or executable names in messages or branch names (see
 
 ## Branches and pull requests
 
-- Work on a branch: `feat/<topic>`, `fix/<topic>`, `chore/<topic>`, `docs/<topic>`. `main` only receives merged pull requests.
-  Everything on `main` that passes the tests is published as a preview, so it has to work.
-- Keep branches short-lived; rebase on `main` before opening a pull request.
+| Branch | What is there | GitHub makes of it |
+|---|---|---|
+| `feat/<topic>`, `fix/<topic>`, `chore/<topic>`, `docs/<topic>` | One piece of work, from `dev` | Tests in the pull request |
+| `dev` | Finished work for the next preview | A preview, after the tests pass |
+| `main` | The last approved state | Releases, by hand |
+
+- Finished work goes to `dev`. It has to work: every push there reaches the players on the preview channel.
+- When a preview is approved, `dev` is merged into `main` with a merge commit or fast-forward, never squashed. See [releasing.md](releasing.md).
+- Changes of `.github/workflows` go to `main` first and from there into `dev`. GitHub starts previews with the files on `main`, and refuses tags on commits whose workflows differ.
+- Keep branches short-lived; rebase on `dev` before opening a pull request. Delete a branch and its worktree after the merge.
 - The pull request description says what changed, why, how it was tested, and anything left for later.
 - The checklist and the form of the description are in [ai-agents.md](ai-agents.md#commit-and-pull-request).
-- Push only when the change is ready to share; never force-push `main`.
+- Push only when the change is ready to share; never force-push `dev` or `main`.
 
 ## Changelog and version
 

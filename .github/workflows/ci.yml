@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     # ci/... tries a change of the workflows without a pull request.
-    branches: [main, 'ci/**']
+    branches: [main, dev, 'ci/**']
   pull_request:
   workflow_dispatch:
 
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
 
 jobs:
   dotnet:
@@ -49,22 +49,37 @@ jobs:
       - uses: actions/checkout@v7
       - id: setup
         uses: ./.github/actions/setup
-      - run: ./tools/get-cabinets.ps1 -Source
+      # What is on dev of XRCade is tested with dev of the cabinets.
+      - run: ./tools/get-cabinets.ps1 -Source -Branch $env:CABINETS
         shell: pwsh
+        env:
+          CABINETS: ${{ (github.ref_name == 'dev' || github.base_ref == 'dev' || github.head_ref == 'dev') && 'dev' || 'main' }}
       # XRCade sends no keys while a console is in front, and the runner's own console is.
       - run: Start-Process notepad; Start-Sleep 5
         shell: pwsh
       - run: ./tools/test.ps1 -Only godot -Godot '${{ steps.setup.outputs.godot }}'
         shell: pwsh
 
+  native-parts:
+    name: Native parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.find.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: find
+        run: echo "parts=$(ls -d native/*/tests/run-tests.ps1 | cut -d/ -f2 | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
   native:
     name: Native ${{ matrix.part }}
+    needs: native-parts
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [serial_hook, io_hook, camera_hook, state_hook, touch_hook]
+        part: ${{ fromJson(needs.native-parts.outputs.parts) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -88,7 +103,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/build
         with:
-          bundle: ${{ github.ref == 'refs/heads/main' }}
+          bundle: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
       - uses: actions/upload-artifact@v7
         with:
           name: XRCade-${{ github.sha }}
