@@ -17,7 +17,7 @@ You need Windows, Git, the [.NET 10 SDK](https://dotnet.microsoft.com/download/d
 git clone https://github.com/xrcadeproject/xrcade.git
 cd xrcade
 $godot = ./tools/setup-godot.ps1 -Folder ../godot   # or use your own Godot 4.8 .NET
-./tools/get-cabinets.ps1 -Source                    # WACVR and MaiDXR into mods/
+./tools/get-cabinets.ps1 -Source -Branch dev        # WACVR and MaiDXR into mods/
 dotnet build
 & $godot --path . --editor
 ```
@@ -27,7 +27,7 @@ The native libraries are in the repository as finished files. To change one you 
 ## Change something
 
 1. For larger changes, open an issue first, so that nobody does work twice.
-2. Branch from `main`: `feat/...`, `fix/...`, `docs/...`.
+2. Branch from `dev`: `feat/...`, `fix/...`, `docs/...`. The pull request goes to `dev` too, `main` is the last approved state.
 3. Read [docs/ai-agents.md](docs/ai-agents.md): where things are, rules, tests. It is for people as well.
 4. Run `./tools/test.ps1 -Godot $godot`. The same tests run for your pull request.
 5. Commit as [docs/COMMITTING.md](docs/COMMITTING.md) says, for example `fix(cards): keep the card when the game restarts`.

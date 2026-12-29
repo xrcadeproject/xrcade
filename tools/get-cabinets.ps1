@@ -3,9 +3,10 @@
   Gets the cabinets XRCade ships with, in the versions of tools/cabinets.json.
 .EXAMPLE
   ./tools/get-cabinets.ps1 -Source                    # their repositories into mods/, to work on them
+  ./tools/get-cabinets.ps1 -Source -Branch dev        # the same, with the work for the next preview
   ./tools/get-cabinets.ps1 -Folder build/cabinets     # the released packages, for a build
 #>
-param([switch]$Source, [string]$Folder = '')
+param([switch]$Source, [string]$Folder = '', [string]$Branch = 'main')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if (-not $Source -and -not $Folder) { throw 'Give -Source or -Folder' }
@@ -18,7 +19,7 @@ foreach ($cabinet in Get-Content (Join-Path $PSScriptRoot 'cabinets.json') -Raw 
             Write-Host "mods/$($cabinet.id) is there already"
             continue
         }
-        git clone --quiet $address $target
+        git clone --quiet --branch $Branch $address $target
         if ($LASTEXITCODE) { throw "$address cannot be cloned" }
     }
     if ($Folder) {
