@@ -50,7 +50,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Capture settings: target, frame rate | Cabinet page > Setup: program (`GameProgram`), and capture frame limit (`target_fps_limit`) in the group Advanced. Capture mode / desktop capture do not apply to GPU Capture | done |
 | 1P-only / 2P window split | `screens.gd` "Screen layout": same image on both, or left half P1 / right half P2 | done |
 | Idle picture when the game shows nothing | `screens.gd`: idle picture until the first frame and after N s without frames (setting) | done |
-| Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person; shown in the main window while in VR, and without a headset too. `DesktopMenu` shows the settings there for the mouse (F8) | done |
+| Non-VR window with smoothed camera | `Scripts/Settings/SpectatorCamera.cs` (Spectator tab): first person (smoothed, level horizon) or third person with up to four cameras for each room (`Scripts/Spectator/`: `CameraList` without Godot types, `SpectatorRig` for grabbing and previews, `CameraBody` for the model); shown in the main window while in VR, and without a headset too. `DesktopMenu` shows the settings there for the mouse (F8) | done |
 | Non-VR FOV and frame-rate limit | Spectator tab: field of view, desktop frame limit (only without headset, `Engine.MaxFps` would throttle VR) | done |
 | Third-person camera placed by grabbing a cube | "Place camera at my head" button stores the head pose | done (different interaction) |
 | First/third person culling layers (hide own avatar) | The own body has no head for the player | done |
@@ -74,7 +74,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 {
   "washer": { "key_button_1": "VK_1", "screen_layout": 1, "touch_offset_mm": 5 },
   "player": { "hand_size": 7.5, "locked": false },
-  "spectator": { "mode": 1, "tp_position": [1.6, 1.9, 1.4], "tp_rotation": [0, 0.33, 0, 0.94] }
+  "spectator": { "mode": 2, "cameras": { "arcade": "1.6,1.9,1.4,0,0.33,0,0.94" }, "selected": { "arcade": 0 } }
 }
 ```
 

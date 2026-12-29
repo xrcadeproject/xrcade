@@ -104,6 +104,7 @@ dotnet run --project tests/Cards.Tests                # card numbers, the loader
 dotnet run --project tests/GameStart.Tests            # which file starts a game
 dotnet run --project tests/GameWindow.Tests           # the game's main window and its size
 dotnet run --project tests/CircleDetector.Tests       # play field in the picture
+dotnet run --project tests/Spectator.Tests            # list of the spectator cameras and its saved text
 dotnet run --project tests/Depth.Tests                # depth block layout and layer rules
 dotnet run --project tests/InStore.Tests              # three machines linked, after native/relay_hook/build.ps1
 dotnet run --project tests/Play.Tests                 # plan of the pictures, flow over the internet
@@ -129,6 +130,7 @@ godot --xr-mode off --path . --script res://tests/Depth.Api/switch_test.gd     #
 godot --xr-mode off --path . --script res://tests/Menu.Api/menu_test.gd -- --world=arcade --cabinets=washer,ring   # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/resolution_test.gd -- --world=arcade --cabinets=ring      # needs a window
 godot --xr-mode off --path . --script res://tests/Xr.Api/spectator_test.gd -- --world=arcade --cabinets=ring      # needs a window
+godot --xr-mode off --path . --script res://tests/Xr.Api/cameras_test.gd -- --world=arcade --cabinets=ring        # cameras in the room, needs a window
 godot --headless --xr-mode off --path . --script res://tests/Xr.Api/hands_test.gd -- --world=plain --cabinets=washer,ring   # hands stop at each cabinet
 ```
 

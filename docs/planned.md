@@ -29,10 +29,11 @@ Off by default. The picture is taken apart and its layers go back behind the gla
 
 ## Spectator cameras
 
-- [ ] Add spectator cameras that can be positioned and rotated in 3D using an XR controller.
-- [ ] Show each spectator camera as a visible camera model that can be grabbed and dragged around the room.
-- [ ] Display a live camera-image preview next to the camera model so the operator can see what that camera sees.
-- [ ] Define camera selection, preview placement, and whether camera transforms persist between sessions.
+- [x] Add spectator cameras that can be positioned and rotated in 3D using an XR controller.
+- [x] Show each spectator camera as a visible camera model that can be grabbed and dragged around the room.
+- [x] Display a live camera-image preview next to the camera model so the operator can see what that camera sees.
+- [x] Define camera selection, preview placement, and whether camera transforms persist between sessions.
+- [ ] Try the cameras in a headset.
 
 ## Movable anchors and multiple machines
 
@@ -63,5 +64,5 @@ Off by default. The picture is taken apart and its layers go back behind the gla
 - [ ] Load and remove them in the background without stalls in the headset.
 ## Decisions to settle before implementation
 
-- [ ] Confirm whether the spectator preview belongs beside the camera model, in a separate UI panel, or both.
+- [x] The spectator preview is beside the camera model. The selected camera also fills the main window.
 - [ ] Confirm whether cabinets may also be placed freely without an anchor, in addition to the movable-anchor workflow.

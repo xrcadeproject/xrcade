@@ -28,6 +28,8 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - **3D effect (experimental)** for the WACVR cabinet, off by default: one switch and one **Depth** slider on the tab **Look**. During a song the picture goes back behind the glass as a measured tunnel; in every other screen it is shown as layered 2.5D pictures.
 - **3D effect (experimental)** for the MaiDXR cabinet, off by default: one switch and one **Depth** slider on the tab **Look**. The picture is taken apart into at most five fixed layers that go back behind the glass.
 
+- Up to four spectator cameras in each room. Grab one with the hand, the laser or the mouse and put it where you like. A small screen beside it shows its picture, a short press makes it the view on the PC, and XRCade remembers all of them for each room. Players in the headset see the cameras, the spectator view does not.
+
 ### Fixed
 
 - Hands no longer get into a cabinet when they move fast or reach far, and a button or touch stays held when they push too deep.

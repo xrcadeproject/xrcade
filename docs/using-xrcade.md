@@ -99,7 +99,7 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 - **Play together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games), with more rows in the groups **Playing on one cabinet** and **Screens beside each other**. See [docs/playing-together.md](playing-together.md).
 - **Voice:** microphone, device, volume, talk always or while held (Microphone), with the activation level, noise suppression and the button in a group **Advanced**; volume and hearing distance of the others (Other players).
 - **Graphics:** presets, edge smoothing, resolution, headset refresh rate (Quality), with model detail, foveated rendering and V-Sync in a group **Advanced**; glow and contact shadows (Effects), with their fine tuning in a group **Fine tuning**; look, exposure, brightness, contrast, saturation (Colours); dark corners, film grain and colour fringes for the desktop picture only (Desktop lens). [docs/performance.md](performance.md) lists what each one costs.
-- **Spectator:** smoothed first- or third-person desktop camera (shown in the main window while in VR), settings button on the PC screen, field of view, desktop frame limit.
+- **Spectator:** smoothed first- or third-person desktop camera (shown in the main window while in VR), up to four third-person cameras in the room to grab and move (a short press on one selects it), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): see [its repository](https://github.com/xrcadeproject/maidxr-cabinet).
 - **WACVR** (when loaded): see [its repository](https://github.com/xrcadeproject/wacvr-cabinet).
 
