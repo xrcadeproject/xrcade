@@ -95,6 +95,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Avatars are VRM, read at runtime by the vendored godot-vrm | Players already have such files, and one file holds body, face and licence. The add-on is unchanged so that it can be updated: `AvatarFile.ForEngine` fills in what it expects | An own format, converting before use |
 | XRCade is GPL-3.0 | The WACVR model comes from a GPL-3.0 project of the owner | Apache-2.0 |
 | `CREDITS.md` of each cabinet names the original project, its people and the parts used, and goes into the package | The originals have other contributors, and the MIT License of MaiDXR has to come with its files | Only a link in the README |
+| AI does not change the WACVR model, its textures, its source or its generator script | The creator of the model does not want it modified any further with generative AI. Only the creator can lift this | Allowing new parts and layers, as for MaiDXR |
 | Everybody can run the room service: `server/rooms` stands alone, the core knows neither Cloudflare nor Node.js, and a copied code names the service | Nobody should depend on one person's website, and friends should not have to change a setting | One fixed address |
 | On Cloudflare the rooms are in one Durable Object | It is made by the deploy itself and is free. A D1 database would need its id in the settings file | D1, KV |
 | Rooms over the internet use WebRTC data channels and an own small service that only introduces | The game cannot be on Steam. No account, no port to open, nothing to pay for traffic | Steam, a relay for everything |
@@ -154,7 +155,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 
 - Avatars: body trackers were only tried with made-up ones. Arms get at most 30 % longer to reach a controller, so very short ones do not arrive. An avatar without a picture of its own shows a symbol in the menu.
 - **Plain floor** has no spots on purpose. It shows the row.
-- MaiDXR, 95 % of the model lines against the drawings: back sheets, side lamps, camera, speaker panel and arm in plan within 3 mm; arm ends, casters, foot recess and mains recess within 5 mm; speaker openings 5.5 mm, levelling feet 6.3 mm. The mat outline is within 1 mm. The back is measured on the picture of the rear, not on dimensions. Not copied: the outline of the name plate, the type labels on the back. WACVR: wheel holders within 4 mm.
+- MaiDXR, 95 % of the model lines against the drawings: back sheets, side lamps, camera, speaker panel and arm in plan within 3 mm; arm ends, casters, foot recess and mains recess within 5 mm; speaker openings 5.5 mm, levelling feet 6.3 mm. The mat outline is within 1 mm. The back is measured on the picture of the rear, not on dimensions. Not copied: the outline of the name plate (it is the MaiDXR logo, as wide as the real one), the type labels on the back. WACVR: wheel holders within 4 mm.
 - Of 32-bit games only the picture works. The serial, I/O, touch, camera and state hooks are 64-bit only.
 - Direct3D 9 games in exclusive fullscreen are not tried. Plain Direct3D 9 (not 9Ex) goes through main memory: one frame later, and about 57 pictures per second at 1440p without a limit.
 - Cabinets from packages have no card reader: there is no node for it in the public API yet.
@@ -226,6 +227,8 @@ Each of these cost time once.
 
 - **Artwork is flipped or cut easily.** Compare every new model side by side with the original.
 - **Glow over a whole surface looks cheap.** Real lamps are bright at one edge and fall off.
+- **A part hidden in one view of a drawing is not missing.** The clamp of the side lamp covers most of MaiDXR's camera in the side view, so it was built as a thin plate. Check the exploded views of the manual and a photo.
+- **A hit area must not hang below the cap it moves.** The cap would take the area away from the hand and flutter. In MaiDXR the areas stand still, `button_motion.gd` moves only the caps. `tools/build-model.py` makes the areas from the shape of the caps, so change both there. A hand has to be able to go deeper (`BUTTON_TRAVEL`) than the depth where the button reacts (`RING_TRIGGER`, `ARROW_TRIGGER`).
 - **Parts that do not exist on the real machine were always rejected.** Work from the manual and from photos.
 - **White neon only gets grey when it is dimmed.** Dim its glow, not the tube.
 

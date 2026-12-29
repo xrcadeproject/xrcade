@@ -19,7 +19,8 @@ How to change XRCade without breaking it. It is written for AI coding agents and
 | No names of real games, makers, loaders or their programs. Not in code, logs, tests, commit messages or branch names either | The project becomes open source |
 | Never write into a game's folder | XRCade hooks the running program. The player's game stays as it is. Only exception: `Scripts/Cards/CardFile.cs` writes the card number when the player holds a card to the reader |
 | Never copy code from a game | Describe a protocol in your own words and write your own code |
-| Never paint over the cabinets' original textures | They are the owner's work. Add new parts or layers |
+| Never change the WACVR model: `Models/`, `Source/` and `tools/generate-ring-cabinet.py` in `mods/ring/`, also not through new parts, materials or shaders | Its creator does not want it modified with generative AI of any kind. Only the creator can lift this. In full: `mods/ring/AGENTS.md` |
+| Never paint over the cabinets' original textures | They are the owner's work. Add new parts or layers, but not to WACVR |
 | Run tests with their own `APPDATA` | With the real settings, XRCade hooks a game that happens to run, and changes the player's settings |
 | A missing game, port or DLL is normal | Write one warning and go on |
 | Keep names in the public API | Cabinets and rooms of other people depend on them |
