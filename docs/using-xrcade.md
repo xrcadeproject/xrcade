@@ -11,7 +11,11 @@ XRCade comes with two cabinets. Each has its own repository with a guide to its 
 
 **Choose the game first.** XRCade does not preset any program. Start your game, open the cabinet's page on the settings panel, press **Choose game…** and pick it. **Program** on the tab **Setup** changes it later. The screen and the cabinet's serial ports both use that program. The choice is saved; until there is one the cabinet shows its idle picture.
 
-**Start and stop the game from the headset.** Tab **Play** of the cabinet's page shows whether the game is **Off**, **Starting**, **Running** or **Stopping**, with the buttons for the game. **Start game** opens the file you start the game with, as a double click would. XRCade has to see the game run once: after that it knows the folder and looks there for batch files that start the game. With more than one it asks which, and keeps your choice. **Start file**, on **Setup**, shows and changes it. The button is off while the game starts or stops. When the game does not start within a minute, it is ready again.
+**Start and stop the game from the headset.** Tab **Play** of the cabinet's page shows whether the game is **Off**, **Starting**, **Running** or **Stopping**, with the buttons for the game. **Start game** opens the file you start the game with, as a double click would. XRCade has to see the game run once: after that it knows the folder and looks there for batch files that start the game. With more than one it asks which, and keeps your choice. When it knows none, it opens your folders.
+
+**Choose the start file yourself** on **Setup**: **Choose…** beside **Start file** lists what XRCade found, and **Browse…** opens the folders of the PC. Press a folder to open it, the arrow to go up, a `.bat`, `.cmd` or `.exe` file to take it. **Paste path** takes the path of a file or folder from the clipboard: in Windows, right-click the file and pick **Copy as path**. **Use automatic** lets XRCade look again. A press on the path itself opens the keyboard, which has **Paste** too.
+
+The **Start game** button is off while the game starts or stops. When the game does not start within a minute, it is ready again.
 
 **Stop game** asks first. It then asks the game's window to close, as the X of the window does, and after four seconds ends the program. The batch file that started the game goes on, so it can close its helpers. A game that runs as administrator cannot be stopped from here. With play lock on, the button is off.
 

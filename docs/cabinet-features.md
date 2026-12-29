@@ -14,6 +14,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | Touch sensors (34 areas per player) | `touch_cell.gd` + `Touch Hitbox P1/P2` | done |
 | Button LEDs, body / screen / side lights over serial | `light_board.gd` over `GameSerialPort` | done |
 | Ring buttons to keyboard keys | `Scripts/Area3DToKeyPress.cs` + `Scripts/EmulateKeyboard.cs` | done. P2 ring buttons: numpad 8 9 6 3 2 1 4 7 |
+| Ring and arrow buttons of MaiDXR move when pressed | `button_motion.gd`, Touch > "Buttons move when pressed" | done |
 | Test / service / coin / side box buttons with remappable key | Menu: cabinet page > Play (`HoldKeySetting`, `HoldKeyButton`: the key is down while the button is pressed); key chosen under Setup > Button keys. The side box `Enter` and `Select` of the MaiDXR can also be touched on the cabinet (`Area3DToKeyPress`) | done |
 | Controller vibration on touch / button | `Scripts/XRHaptic.cs` (light / medium / heavy presets) | done |
 | Buttons over the USB I/O board, beside another emulation | `Scripts/IoBoard/`, Setup > I/O board > "Send operator buttons by". See [io-board.md](io-board.md) | done |
@@ -30,6 +31,7 @@ Status: **done**, **later** = future work, **skip** = not planned.
 | In-game settings panel with pages and tabs | `Scenes/Settings/settings_panel.tscn` (`SettingsPanel3D` + `SettingsPanel`), one instance in `main.tscn`: SubViewport UI on a quad, touch, laser pointer or mouse, "Reset" with confirmation | done |
 | Import cabinets and rooms from one file | `Scripts/Packages/`, Cabinets and Room page, desktop menu. See [creating-cabinets.md](creating-cabinets.md) | done |
 | Text input in VR | `Scripts/UI/OnScreenKeyboard.cs`, opened by every `TextSetting`: letters, signs, or a number pad (`DigitsOnly`) | done |
+| Choosing the start file of a game | `Scripts/Settings/SettingsPanel.Files.cs` (dialog) and `Scripts/Cabinets/StartFileBrowser.cs` (folders, pasted paths): Setup > Start file > Choose, also from **Start game** when no start file is known | done |
 | Player cards | `Scripts/Cards/`, Cards page and Setup > "Card reader". See [Using XRCade](using-xrcade.md#player-cards) | done |
 | Hand ball size and position | `PlayerSettings` (Player > Hands) | done |
 | Player height | `XRPlayerBody.HeightOffset`, Player > Body "View height" | done |

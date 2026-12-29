@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Scripts/Cabinets/GameStartFile.cs" Link="Linked/GameStartFile.cs" />
+    <Compile Include="../../Scripts/Cabinets/StartFileBrowser.cs" Link="Linked/StartFileBrowser.cs" />
   </ItemGroup>
 </Project>

@@ -146,6 +146,7 @@ func _run() -> void:
 		await _cabinets(main)
 		await _size()
 		await _join()
+		await _start_file()
 		await _voice()
 		await _desktop()
 	print("PASS" if _failed == 0 else "FAILED: %d" % _failed)
@@ -342,6 +343,51 @@ func _join() -> void:
 	await _shoot("keyboard")
 	await _press("Done")
 	_check(_panel.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Bob"), "a pasted name")
+
+
+## Looks for a start file in the folders, and pastes one.
+func _start_file() -> void:
+	var folder := OS.get_user_data_dir().path_join("start files").replace("/", "\\")
+	DirAccess.make_dir_recursive_absolute(folder + "\\loader")
+	for file in ["play.bat", "notes.txt", "loader\\start.bat"]:
+		FileAccess.open(folder + "\\" + file, FileAccess.WRITE).store_string("@rem nothing\r\n")
+	await _open("MaiDXR / Setup")
+	await _press("Choose start file")
+	await _wait(0.5)
+	_check(_control("C:") != null and _control("Folder above").disabled, "it begins with the drives")
+	await _shoot("start file drives")
+	_clipboard("no path")
+	await _press("Paste path")
+	await _wait(0.3)
+	_check(_panel.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "This path is not there"), "a wrong path is told")
+	_clipboard('"%s"' % folder)
+	await _press("Paste path")
+	await _wait(0.5)
+	_check(_control("loader") != null and _control("play.bat") != null and _control("notes.txt") == null, "a pasted folder opens, with folders and start files")
+	await _shoot("start file folder")
+	await _press("loader")
+	await _wait(0.5)
+	_check(_control("start.bat") != null and _control("play.bat") == null, "a press opens a folder")
+	await _press("Folder above")
+	await _wait(0.5)
+	await _press("play.bat")
+	_check(_chosen() == folder + "\\play.bat", "the picked file is saved: " + _chosen())
+	await _press("Choose start file")
+	await _wait(0.5)
+	_check(_control("play.bat") != null and _control("play.bat").button_pressed, "it opens beside the chosen file and marks it")
+	_clipboard('"%s\\loader\\start.bat"' % folder)
+	await _press("Paste path")
+	await _wait(0.5)
+	_check(_chosen() == folder + "\\loader\\start.bat", "a pasted file is saved")
+	await _press("Choose start file")
+	await _wait(0.5)
+	await _press("Use automatic")
+	_check(_chosen() == "Automatic", "back to automatic")
+
+
+## What the row of the start file shows.
+func _chosen() -> String:
+	return (_control("Start file") as Button).text
 
 
 func _voice() -> void:

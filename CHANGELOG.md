@@ -27,6 +27,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - API 5 with `GameNotes`, the new hand methods, `AddFold`, the rows `play` and `advanced`, and the feature `play_page`.
 - **Start game** on the tab **Play** of a cabinet starts its game, so you can keep the headset on. XRCade finds the start file after it has seen the game run once.
 - **Stop game** asks first, then closes the game's window and ends its program after four seconds. The batch file that started it goes on, so it can close its helpers.
+- Choose the start file of a game yourself: **Setup > Start file > Choose…** opens the folders of the PC, in the headset too. **Paste path** takes a file or folder path you copied in Windows.
 - **Custom resolution** on the tab **Setup** of a cabinet sizes the game's window, also when the game was started from Windows. Off keeps the game's own size.
 - **3D effect (experimental)** for the WACVR cabinet, off by default: one switch and one **Depth** slider on the tab **Look**. During a song the picture goes back behind the glass as a measured tunnel; in every other screen it is shown as layered 2.5D pictures.
 - **3D effect (experimental)** for the MaiDXR cabinet, off by default: one switch and one **Depth** slider on the tab **Look**. The picture is taken apart into at most five fixed layers that go back behind the glass.

@@ -63,7 +63,7 @@ public static class GameStartFile
 
     private static bool IsBatch(string path) => BatchTypes.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsStartType(string path) => IsBatch(path) || Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsStartType(string path) => IsBatch(path) || Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<string> BatchFiles(DirectoryInfo folder, bool folderBelow)
     {

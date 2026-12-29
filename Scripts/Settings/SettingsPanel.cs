@@ -1043,6 +1043,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         {
             var choose = MakeButton("Choose\u2026", () => ShowSuggestions(t));
             choose.CustomMinimumSize = new Vector2(132, ControlHeight);
+            choose.AccessibilityName = choose.TooltipText = t.SuggestionsTitle;
             c.AddChild(choose);
         }
         OnRefresh(t.Path, () =>
@@ -1332,17 +1333,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         var all = items.ToList();
         foreach (var (name, detail, current, pick) in all)
         {
-            var button = MakeButton("", () => { CloseDialog(); pick(); }, VrTheme.OptionButton);
-            button.ToggleMode = true;
-            button.SetPressedNoSignal(current);
-            button.AccessibilityName = name;
-            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            button.CustomMinimumSize = new Vector2(0, ControlHeight + 4);
-            var line = HBox(16);
-            line.MouseFilter = MouseFilterEnum.Ignore;
-            line.SetAnchorsPreset(LayoutPreset.FullRect);
-            line.OffsetLeft = 20;
-            line.OffsetRight = -16;
+            var (button, line) = ListButton(name, current, () => { CloseDialog(); pick(); });
             line.AddChild(new Label { Text = name, SizeFlagsVertical = SizeFlags.ShrinkCenter });
             var more = new Label
             {
@@ -1357,7 +1348,6 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
                 button.TooltipText = detail;
             if (current)
                 line.AddChild(VrTheme.Icon(Icons.Check, 28, VrTheme.Accent));
-            button.AddChild(line);
             list.AddChild(button);
         }
         float height = all.Count * (ControlHeight + 4) + Math.Max(0, all.Count - 1) * 4;
@@ -1376,6 +1366,24 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         dialog.AddChild(_dialogScroll);
     }
 
+    /// <summary>One line of a list dialog, with the row for what stands in it.</summary>
+    private (Button Button, HBoxContainer Line) ListButton(string name, bool current, Action pressed)
+    {
+        var button = MakeButton("", pressed, VrTheme.OptionButton);
+        button.ToggleMode = true;
+        button.SetPressedNoSignal(current);
+        button.AccessibilityName = name;
+        button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        button.CustomMinimumSize = new Vector2(0, ControlHeight + 4);
+        var line = HBox(16);
+        line.MouseFilter = MouseFilterEnum.Ignore;
+        line.SetAnchorsPreset(LayoutPreset.FullRect);
+        line.OffsetLeft = 20;
+        line.OffsetRight = -16;
+        button.AddChild(line);
+        return (button, line);
+    }
+
     private void ShowOptions(ChoiceSetting s)
     {
         var dialog = OpenDialog(s.Label, "", 560);
@@ -1387,6 +1395,11 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     public void ShowSuggestions(TextSetting t)
     {
         var found = t.Suggestions();
+        if (found.Count == 0 && t.Browse != null)
+        {
+            t.Browse(this);
+            return;
+        }
         var dialog = OpenDialog(t.SuggestionsTitle, found.Count == 0 ? t.NoSuggestions : "", 880);
         AddDialogList(dialog, found.Select(item => (t.SuggestionName?.Invoke(item.Value) ?? item.Value, item.Detail,
             string.Equals(item.Value, t.Value, StringComparison.OrdinalIgnoreCase), (Action)(() =>
@@ -1394,7 +1407,13 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
                 t.Value = item.Value;
                 ShowMessage(t.PickedText);
             }))));
-        AddDialogButton(DialogButtons(dialog), "Cancel", null);
+        var row = DialogButtons(dialog);
+        if (t.Browse != null)
+        {
+            AddDialogButton(row, "Browse\u2026", () => t.Browse(this), VrTheme.GhostButton);
+            row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+        }
+        AddDialogButton(row, "Cancel", null);
     }
 
     private static GridContainer Grid(int columns, int gapX, int gapY)

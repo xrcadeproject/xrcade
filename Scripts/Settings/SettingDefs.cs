@@ -174,6 +174,8 @@ public sealed class TextSetting : SettingDef
     public Func<string, string> SuggestionName;
     /// <summary>Title of that list, and what it says when it is empty.</summary>
     public string SuggestionsTitle = "", NoSuggestions = "";
+    /// <summary>Optional: another way to find a value. Its button is in that list, and it opens at once when the list is empty.</summary>
+    public Action<SettingsPanel> Browse;
     /// <summary>Optional: message shown after a value was picked.</summary>
     public string PickedText = "";
     /// <summary>Only digits can be typed, on a number pad.</summary>

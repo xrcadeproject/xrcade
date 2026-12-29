@@ -23,6 +23,8 @@ internal sealed class GameStart
     /// <summary>Loaders and slow drives need a while until the game's program runs.</summary>
     private const ulong StartLimitMs = 60_000;
 
+    private const string PickTitle = "Choose start file";
+
     private enum State { Stopped, Starting, Running, Stopping }
 
     private readonly string _section;
@@ -44,9 +46,9 @@ internal sealed class GameStart
         _file = new TextSetting
         {
             Path = section + ".start_file", Label = "Start file", Placeholder = "Automatic",
-            Hint = "The file you start the game with, such as start.bat. Automatic looks for it around the game, once XRCade has seen the game run.",
+            Hint = "The file you start the game with, such as start.bat. Automatic looks for it around the game, once XRCade has seen the game run. Choose lists what it found and opens your folders.",
             Suggestions = () => Find().Select(f => (f, Path.GetDirectoryName(f))).ToList(), SuggestionName = Path.GetFileName,
-            SuggestionsTitle = "Choose start file", NoSuggestions = "No start file found. Start the game once from Windows, then it is listed here.",
+            SuggestionsTitle = PickTitle, Browse = panel => Browse(panel, _ => { }),
             Problem = text => Unquoted(text) is { Length: > 0 } path ? GameStartFile.Problem(path) : "",
         };
     }
@@ -134,11 +136,27 @@ internal sealed class GameStart
             Open(found[0], panel);
             return;
         }
-        panel?.ShowList(_file.SuggestionsTitle, _file.NoSuggestions, found.Select(f => (Path.GetFileName(f), Path.GetDirectoryName(f), (Action)(() =>
+        if (found.Count == 0)
+        {
+            Browse(panel, file => Open(file, panel));
+            return;
+        }
+        panel?.ShowList(PickTitle, "", found.Select(f => (Path.GetFileName(f), Path.GetDirectoryName(f), (Action)(() =>
         {
             _file.Value = f;
             Open(f, panel);
-        }))).ToList());
+        }))).Append(("Browse\u2026", "", () => Browse(panel, file => Open(file, panel)))).ToList());
+    }
+
+    /// <summary>Lets the player look for the start file in the folders of this PC. It begins where the last one is, or the game.</summary>
+    private void Browse(SettingsPanel panel, Action<string> picked)
+    {
+        string chosen = Unquoted(_file.Value);
+        panel?.ShowStartFiles(PickTitle, chosen, chosen.Length > 0 ? chosen : Config.GetString(PathSetting, ""), () => _file.Value = "", file =>
+        {
+            _file.Value = file;
+            picked(file);
+        });
     }
 
     private async void Open(string file, SettingsPanel panel)

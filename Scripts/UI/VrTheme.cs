@@ -279,6 +279,7 @@ public static class Icons
 {
     public const string Account = "\U000F0013";          // account-outline
     public const string Alert = "\U000F05D6";            // alert-circle-outline
+    public const string ArrowUp = "\U000F005D";          // arrow-up
     public const string Backspace = "\U000F0B5C";        // backspace-outline
     public const string Box = "\U000F15DD";              // circle-box-outline
     public const string Cards = "\U000F0DAB";            // card-account-details-outline
@@ -292,6 +293,7 @@ public static class Icons
     public const string Close = "\U000F0156";            // close
     public const string Cog = "\U000F08BB";              // cog-outline
     public const string Delete = "\U000F09E7";           // delete-outline
+    public const string Folder = "\U000F0256";           // folder-outline
     public const string Gamepad = "\U000F0B83";          // controller-classic-outline
     public const string Graphics = "\U000F0E0C";         // palette-outline
     public const string Help = "\U000F0625";             // help-circle-outline
@@ -314,6 +316,7 @@ public static class Icons
     public const string Room = "\U000F156D";             // sofa-outline
     public const string Shirt = "\U000F053F";            // tshirt-crew-outline
     public const string Sound = "\U000F057E";            // volume-high
+    public const string StartFile = "\U000F1728";        // script-text-play-outline
     public const string Tune = "\U000F062E";             // tune
     public const string Update = "\U000F0CE2";           // arrow-up-circle-outline
     public const string Video = "\U000F0BDC";            // video-outline
