@@ -1,0 +1,25 @@
+<!--
+  End-to-end test of the sound hook without Godot or a real game: sound_test_app.exe plays known
+  signals on a virtual render device and the hook copies them into shared memory. Run it with
+  native/sound_hook/tests/run-tests.ps1, or directly after building the hook.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="TestApp.cs" />
+    <Compile Include="Audio.cs" />
+    <Compile Include="Cases.cs" />
+    <Compile Include="../../Scripts/Sound/SoundBlock.cs" Link="Linked/SoundBlock.cs" />
+    <Compile Include="../../Scripts/Sound/SoundHookService.cs" Link="Linked/SoundHookService.cs" />
+    <Compile Include="../../Scripts/Serial/SerialHookInjector.cs" Link="Linked/SerialHookInjector.cs" />
+    <Compile Include="../../Scripts/Serial/SerialHookNames.cs" Link="Linked/SerialHookNames.cs" />
+  </ItemGroup>
+</Project>
