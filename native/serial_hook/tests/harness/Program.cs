@@ -14,6 +14,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Xrcade.Cabinets;
 using Xrcade.Serial;
 
 static class Program
@@ -78,6 +79,8 @@ static class Program
             ("settings-redirect", SettingsRedirect),
             ("settings-malformed", SettingsMalformed),
             ("settings-memory", SettingsMemory),
+            ("pause", PauseSimulation),
+            ("pause-timeout", PauseTimeout),
         };
         using var slots = new SemaphoreSlim(Environment.ProcessorCount >= 16 ? groups.Count : Math.Max(1, Environment.ProcessorCount / 2));
         var tasks = groups.Where(g => only == null || g.Name.StartsWith(only)).Select(g => Task.Factory.StartNew(() =>
@@ -104,6 +107,17 @@ static class Program
     }
 
     static void Note(string text) => Console.WriteLine($"{Group.Value}| {text}");
+
+    static bool WaitFor(Func<bool> condition, int timeoutMs)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < timeoutMs)
+        {
+            if (condition()) return true;
+            Thread.Sleep(2);
+        }
+        return condition();
+    }
 
     // ISerialChannel behaviour while no game is connected.
     static void ChannelBasics()
@@ -484,6 +498,266 @@ static class Program
         Check(ReadSharedMapping(name, 4096) == null, "settings_mapping_gone_after_close");
     }
 
+    // Rule 9: a reader like a game's touch thread (36 byte frames, header, checksum, timeout) is
+    // paused 100 times for 0.2 to 6 s while frames keep arriving. The first frame after each pause
+    // must be whole and fresh, and no timeout or stale frame may appear.
+    static void PauseSimulation()
+    {
+        const string port = "COM50";
+        using var responder = new PauseResponder(port);
+        var gate = new object();
+        long lastSeq = -1;
+        int frames = 0, appFailures = 0, staleFrames = 0;
+        bool ready = false;
+        long continueTarget = 0, staleFloor = 0;
+        bool watchingContinue = false;
+        var app = StartApp($"pause {port}", null, line =>
+        {
+            if (line.StartsWith("F ", StringComparison.Ordinal))
+            {
+                long seq = long.Parse(line.AsSpan(2));
+                lock (gate)
+                {
+                    // Lines printed just before the pause may arrive late; only frames from after
+                    // the suspension that are older than the resume frame are stale.
+                    if (watchingContinue && seq > staleFloor && seq < continueTarget) staleFrames++;
+                    if (seq > lastSeq) lastSeq = seq;
+                    frames++;
+                }
+            }
+            else if (line == "PAUSE_READY")
+            {
+                lock (gate) ready = true;
+            }
+            else if (line.StartsWith("FAIL ", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref appFailures);
+            }
+        });
+
+        Check(WaitFor(() => { lock (gate) return ready; }, 15000), "pause_app_ready");
+        Check(WaitFor(() => { lock (gate) return frames >= 10; }, 5000), "pause_app_reads_initially");
+
+        int[] holds = BuildHolds(100);
+        int done = 0;
+        for (int i = 0; i < holds.Length; i++)
+        {
+            long caught = responder.Sequence;
+            if (!WaitFor(() => { lock (gate) return lastSeq >= caught - 2; }, 3000))
+            {
+                Check(false, "pause_reader_caught_up", $"cycle {i}: app seq {lastSeq}, sent {caught}");
+                break;
+            }
+
+            // On one cycle leave half a frame in the game's pending read; the resume must drop it.
+            bool partial = i == 9;
+            if (partial)
+            {
+                responder.StopPeriodic();
+                responder.WritePartial();
+                Thread.Sleep(30);
+            }
+
+            string problem = GamePause.Pause(app.Id);
+            if (problem.Length > 0)
+            {
+                Check(false, "pause_pause_call", $"cycle {i}: {problem}");
+                break;
+            }
+            if (!WaitFor(() => GamePause.IsPaused(app.Id), 3000))
+            {
+                Check(false, "pause_process_stopped", $"cycle {i}");
+                break;
+            }
+            if (partial) responder.StartPeriodic();
+            long floor = responder.Sequence;
+            Thread.Sleep(holds[i]);
+            long target = responder.WriteLatestFrame();
+            lock (gate)
+            {
+                continueTarget = target;
+                staleFloor = floor;
+                watchingContinue = true;
+            }
+            GamePause.Continue(app.Id);
+            bool resumed = WaitFor(() => !GamePause.IsPaused(app.Id), 3000);
+            bool fresh = WaitFor(() => { lock (gate) return lastSeq >= target; }, 3000);
+            lock (gate) watchingContinue = false;
+            if (!resumed || !fresh)
+            {
+                Check(false, "pause_reader_resumed_fresh",
+                      $"cycle {i}: resumed={resumed}, fresh={fresh}, target={target}, last={lastSeq}");
+                break;
+            }
+            done++;
+            Thread.Sleep(20);
+        }
+
+        responder.StopPeriodic();
+        long stopCaught = responder.Sequence;
+        WaitFor(() => { lock (gate) return lastSeq >= stopCaught - 2; }, 2000);
+        responder.WriteStopFrame();
+        int code = WaitApp(app, 10000);
+        Check(code == 0, "pause_app_exit_code", $"exit={code}");
+        Check(Volatile.Read(ref appFailures) == 0, "pause_app_checks_passed", $"{appFailures} failed checks");
+        Check(staleFrames == 0, "pause_no_stale_frames_after_resume", $"{staleFrames}");
+        Check(done == holds.Length, "pause_cycles_completed", $"{done}/{holds.Length}");
+        Check(holds.All(h => h >= 200 && h <= 6000) && holds.Min() == 200 && holds.Max() == 6000,
+              "pause_holds_cover_0_2_to_6_s", $"{holds.Min()}-{holds.Max()} ms");
+    }
+
+    // A blocking read with a 600 ms timeout starts, the game is paused for 1.5 s, and the read must
+    // still wait out its timeout in active time after resume instead of timing out at once.
+    static void PauseTimeout()
+    {
+        const string port = "COM51";
+        using var channel = new HookedSerialChannel(Game, port);
+        channel.Open();
+        var gate = new object();
+        bool started = false, ended = false;
+        long endTick = 0, bytes = -1;
+        var app = StartApp($"pause-timeout {port}", null, line =>
+        {
+            if (line.StartsWith("TIMEOUT_START ", StringComparison.Ordinal))
+            {
+                lock (gate) started = true;
+            }
+            else if (line.StartsWith("TIMEOUT_END ", StringComparison.Ordinal))
+            {
+                string[] parts = line.Split(' ');
+                lock (gate)
+                {
+                    endTick = long.Parse(parts[1]);
+                    bytes = long.Parse(parts[2]);
+                    ended = true;
+                }
+            }
+        });
+        Check(WaitFor(() => { lock (gate) return started; }, 10000), "timeout_read_started");
+        string problem = GamePause.Pause(app.Id);
+        Check(problem.Length == 0, "timeout_pause_call", problem);
+        Check(WaitFor(() => GamePause.IsPaused(app.Id), 3000), "timeout_process_stopped");
+        Thread.Sleep(1500);
+        GamePause.Continue(app.Id);
+        Check(WaitFor(() => !GamePause.IsPaused(app.Id), 3000), "timeout_process_resumed");
+        long resumeTick = Environment.TickCount64;
+        Check(WaitFor(() => { lock (gate) return ended; }, 5000), "timeout_read_ended");
+        int code = WaitApp(app, 5000);
+        long activeAfterResume, readBytes;
+        lock (gate)
+        {
+            activeAfterResume = endTick - resumeTick;
+            readBytes = bytes;
+        }
+        Check(code == 0 && readBytes == 0, "timeout_read_timed_out", $"exit={code}, bytes={readBytes}");
+        Check(activeAfterResume >= 250 && activeAfterResume <= 1200, "timeout_not_shortened_by_pause",
+              $"waited {activeAfterResume} ms after resume for a 600 ms read");
+    }
+
+    static int[] BuildHolds(int count)
+    {
+        var list = new List<int>();
+        foreach ((int n, int ms) in new[] { (60, 200), (15, 400), (10, 800), (5, 1500), (5, 2500), (3, 4000), (1, 5000), (1, 6000) })
+            for (int i = 0; i < n; i++) list.Add(ms);
+        var random = new Random(20261230);
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int j = random.Next(i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+        while (list.Count < count) list.Add(200);
+        return list.Take(count).ToArray();
+    }
+
+    /// <summary>Sends 36 byte frames at about 125 Hz to a hooked port.</summary>
+    sealed class PauseResponder : IDisposable
+    {
+        readonly HookedSerialChannel _ch;
+        readonly object _gate = new();
+        readonly Thread _thread;
+        volatile bool _stop;
+        bool _periodic = true;
+        long _seq;
+
+        public PauseResponder(string port)
+        {
+            _ch = new HookedSerialChannel(Game, port);
+            _ch.Open();
+            _thread = new Thread(Loop) { IsBackground = true };
+            _thread.Start();
+        }
+
+        public long Sequence { get { lock (_gate) return _seq; } }
+
+        void Loop()
+        {
+            while (!_stop)
+            {
+                lock (_gate)
+                {
+                    if (_periodic) WriteFrameLocked(0x81);
+                }
+                Thread.Sleep(8);
+            }
+        }
+
+        static byte[] Frame(byte header, long seq)
+        {
+            var frame = new byte[36];
+            frame[0] = header;
+            frame[1] = (byte)seq;
+            frame[2] = (byte)(seq >> 8);
+            frame[3] = (byte)(seq >> 16);
+            frame[4] = (byte)(seq >> 24);
+            frame[34] = 0xA5;
+            byte sum = 0;
+            for (int i = 0; i < 35; i++) sum ^= frame[i];
+            frame[35] = (byte)(sum & 0x7F);
+            return frame;
+        }
+
+        void WriteFrameLocked(byte header)
+        {
+            _seq++;
+            byte[] frame = Frame(header, _seq);
+            _ch.Write(frame, 0, frame.Length);
+        }
+
+        public long WriteLatestFrame()
+        {
+            lock (_gate)
+            {
+                WriteFrameLocked(0x81);
+                return _seq;
+            }
+        }
+
+        public void WriteStopFrame()
+        {
+            lock (_gate) WriteFrameLocked(0x82);
+        }
+
+        public void WritePartial()
+        {
+            lock (_gate)
+            {
+                _seq++;
+                byte[] frame = Frame(0x81, _seq);
+                _ch.Write(frame, 0, 10);
+            }
+        }
+
+        public void StopPeriodic() { lock (_gate) _periodic = false; }
+        public void StartPeriodic() { lock (_gate) _periodic = true; }
+
+        public void Dispose()
+        {
+            _stop = true;
+            _thread.Join(2000);
+            _ch.Dispose();
+        }
+    }
+
     static byte[] ReadSharedMapping(string name, int size)
     {
         IntPtr mapping = OpenFileMappingW(0x0004, false, name);
@@ -535,7 +809,8 @@ static class Program
         p.OutputDataReceived += (_, e) =>
         {
             if (e.Data == null) return;
-            Console.WriteLine($"{group}/game| {e.Data}");
+            if (!e.Data.StartsWith("F ", StringComparison.Ordinal))
+                Console.WriteLine($"{group}/game| {e.Data}");
             if (e.Data.Contains("PASS ")) Interlocked.Increment(ref _passes);
             onLine?.Invoke(e.Data);
         };

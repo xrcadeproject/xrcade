@@ -6,6 +6,7 @@
 
 #include "baud_config.h"
 #include "paced_wire.h"
+#include "pause_config.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -70,8 +71,13 @@ private:
 	bool try_connect(bool first);
 	void disconnect(const char *why, DWORD err);
 	void send_to_pipe(const void *buf, DWORD n);
-	void on_data(const uint8_t *data, DWORD n);
+	void on_data(const uint8_t *data, DWORD n, unsigned drains);
 	void receive(const uint8_t *data, DWORD n); // mutex_ held
+	ULONGLONG now_ms();
+	LONGLONG now_ticks();
+	void sync_pause();
+	void drain_pipe();
+	void cancel_pipe_read(); // pipe_mutex_ held
 	double byte_ticks(); // mutex_ held; 0 = no baud override
 	void pump_wires(); // worker: moves bytes whose time has come
 	bool pacing_timeout(LONGLONG *relative_100ns); // worker: when pump_wires is due next
@@ -93,6 +99,9 @@ private:
 
 	std::mutex pipe_mutex_; // guards pipe_ against writers while the worker (dis)connects
 	HANDLE pipe_ = INVALID_HANDLE_VALUE;
+	OVERLAPPED pipe_read_ = {}; // the worker's read of pipe_, guarded by pipe_mutex_ like read_pending_
+	bool read_pending_ = false;
+	std::mutex resume_mutex_; // serializes resume handshakes, pipe drains and disconnect clearing
 
 	// Bytes from the game, in order. Without a baud override they go straight to the pipe and the
 	// wire stays empty; with one, the worker sends them at the chosen rate. Lock order: tx_mutex_,
@@ -106,6 +115,9 @@ private:
 	mutable std::mutex mutex_; // everything below
 	PacedWire rx_wire_; // bytes from XRCade still "on the line" (baud override only)
 	BaudConfig baud_config_;
+	PauseClock pause_clock_;
+	std::atomic<int> seen_resume_{ 0 };
+	std::atomic<unsigned> drains_{ 0 }; // raised under mutex_
 	DWORD logged_baud_ = 0;
 	bool closing_ = false;
 	bool connected_ = false;

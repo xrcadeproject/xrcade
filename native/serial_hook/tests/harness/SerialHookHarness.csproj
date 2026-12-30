@@ -26,6 +26,7 @@
     <Compile Include="../../../../Scripts/Serial/SerialHookNames.cs" />
     <Compile Include="../../../../Scripts/Serial/SerialHookService.cs" />
     <Compile Include="../../../../Scripts/Serial/SerialLog.cs" />
+    <Compile Include="../../../../Scripts/Cabinets/GamePause.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />

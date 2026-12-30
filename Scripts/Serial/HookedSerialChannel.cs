@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
+using Xrcade.Cabinets;
 
 namespace Xrcade.Serial;
 
@@ -37,6 +40,8 @@ public sealed class HookedSerialChannel : ISerialChannel
     private volatile string _name;
     private volatile bool _open;
     private NamedPipeServerStream _pipe; // set while the game is connected
+    private volatile int _pipePid;
+    private byte[] _pausedLatest;
     private bool _warnedOverflow;
     private int _baudOverride;
     private string[] _requiredGameSettings = Array.Empty<string>();
@@ -50,6 +55,7 @@ public sealed class HookedSerialChannel : ISerialChannel
         public SharedSettings Settings;
         public CancellationTokenSource Cts;
         public Thread Thread;
+        public Thread PauseThread;
     }
 
     public HookedSerialChannel(string gameProcess, string gamePort) => ApplyTarget(gameProcess, gamePort);
@@ -60,6 +66,8 @@ public sealed class HookedSerialChannel : ISerialChannel
     public string Name => _name;
 
     public bool IsOpen => Volatile.Read(ref _pipe) is { IsConnected: true };
+
+    private int PortNumber => _port != null && _port.Length > 3 && int.TryParse(_port.AsSpan(3), out int number) ? number : 0;
 
     public int BytesToRead
     {
@@ -251,8 +259,10 @@ public sealed class HookedSerialChannel : ISerialChannel
             SerialLog.Warning($"{Name}: another channel already serves this port; the game connects to only one of them");
         s.Cts = new CancellationTokenSource();
         s.Thread = new Thread(() => ServeLoop(s, Name)) { IsBackground = true, Name = $"Serial {Name}" };
+        s.PauseThread = new Thread(() => FlushPausedLoop(s)) { IsBackground = true, Name = $"Serial {Name} pause" };
         _session = s;
         s.Thread.Start();
+        s.PauseThread.Start();
         SerialHookService.Watch(s.Exe);
         SerialLog.Info($"{Name}: waiting for the game");
     }
@@ -268,7 +278,14 @@ public sealed class HookedSerialChannel : ISerialChannel
         s.Settings?.Dispose();
         s.Cts.Cancel();
         s.Thread.Join(1000);
-        try { Interlocked.Exchange(ref _pipe, null)?.Dispose(); } catch (Exception) { }
+        s.PauseThread?.Join(1000);
+        lock (_writeLock)
+        {
+            NamedPipeServerStream pipe = Interlocked.Exchange(ref _pipe, null);
+            _pipePid = 0;
+            _pausedLatest = null;
+            try { pipe?.Dispose(); } catch (Exception) { }
+        }
         lock (_rxLock) _rxHead = _rxCount = 0;
         // Cts is not disposed: a reader thread may still look at its token.
     }
@@ -303,35 +320,119 @@ public sealed class HookedSerialChannel : ISerialChannel
 
     public void Write(byte[] buffer, int offset, int count)
     {
-        var pipe = Volatile.Read(ref _pipe);
-        if (pipe == null || count <= 0) return; // the game is not connected: drop, like an unplugged cable
-        lock (_writeLock)
+        if (buffer == null || count <= 0)
+            return;
+        if (Volatile.Read(ref _pipe) == null)
+            return;
+        for (int attempt = 0; attempt < 4; attempt++)
         {
-            try
+            NamedPipeServerStream pipe = Volatile.Read(ref _pipe);
+            if (pipe == null)
+                return;
+            int pid = _pipePid;
+            using (GamePause.EnterSerialWrite(pid))
             {
-                // Bounded wait: a game stopped in a debugger must not freeze the caller.
-                if (!WaitWritten(pipe.WriteAsync(buffer, offset, count), count))
+                lock (_writeLock)
                 {
-                    SerialLog.Warning($"{Name}: the game stopped reading; dropping the connection");
-                    pipe.Dispose();
+                    if (Volatile.Read(ref _pipe) != pipe || _pipePid != pid)
+                        continue;
+                    int port = PortNumber;
+                    if (GamePause.IsSerialWriteBlocked(pid, port))
+                    {
+                        _pausedLatest = buffer.AsSpan(offset, count).ToArray();
+                        return;
+                    }
+                    FlushPausedLocked(pipe, pid, port);
+                    WriteToPipeLocked(pipe, buffer, offset, count, pid, port);
+                    return;
                 }
             }
-            catch (Exception) { } // disconnected meanwhile; the serve loop notices
+        }
+    }
+
+    private void FlushPausedLocked(NamedPipeServerStream pipe, int pid, int port)
+    {
+        if (_pausedLatest == null)
+            return;
+        byte[] latest = _pausedLatest;
+        _pausedLatest = null;
+        if (Volatile.Read(ref _pipe) != pipe)
+            return;
+        WriteToPipeLocked(pipe, latest, 0, latest.Length, pid, port);
+    }
+
+    private void WriteToPipeLocked(NamedPipeServerStream pipe, byte[] buffer, int offset, int count, int pid, int port)
+    {
+        try
+        {
+            if (!WaitWritten(pipe.WriteAsync(buffer, offset, count), count, pid, port))
+            {
+                SerialLog.Warning($"{Name}: the game stopped reading; dropping the connection");
+                pipe.Dispose();
+            }
+        }
+        catch (Exception) { } // disconnected meanwhile; the serve loop notices
+    }
+
+    private void FlushPausedLoop(Session session)
+    {
+        CancellationToken ct = session.Cts.Token;
+        while (!ct.IsCancellationRequested)
+        {
+            NamedPipeServerStream pipe = Volatile.Read(ref _pipe);
+            int pid = _pipePid;
+            bool pending;
+            lock (_writeLock)
+                pending = _pausedLatest != null;
+            if (pipe != null && pid > 0 && pending)
+            {
+                using (GamePause.EnterSerialWrite(pid))
+                {
+                    int port = PortNumber;
+                    if (!GamePause.IsSerialWriteBlocked(pid, port))
+                    {
+                        lock (_writeLock)
+                        {
+                            if (Volatile.Read(ref _pipe) == pipe && _pipePid == pid)
+                                FlushPausedLocked(pipe, pid, port);
+                        }
+                    }
+                }
+            }
+            ct.WaitHandle.WaitOne(pending ? 10 : 100);
         }
     }
 
     // A paced line takes bytes no faster than its baud rate, so once its buffers are full the caller
     // waits like on a real port, at most for the time the bytes ahead of it need.
-    private bool WaitWritten(Task written, int count)
+    private bool WaitWritten(Task written, int count, int pid, int port)
     {
-        var waited = Stopwatch.StartNew();
-        while (!written.Wait(100))
+        var active = Stopwatch.StartNew();
+        bool paused = false;
+        while (true)
         {
+            if (written.Wait(50))
+            {
+                active.Stop();
+                return true;
+            }
+            bool blocked = GamePause.IsPaused(pid) || GamePause.IsSerialWriteBlocked(pid, port);
+            if (blocked && !paused)
+            {
+                active.Stop();
+                paused = true;
+            }
+            else if (!blocked && paused)
+            {
+                active.Start();
+                paused = false;
+            }
+            if (paused)
+                continue;
             int baud = ExperimentalBaudOverride;
             double limit = WriteTimeoutMs + (baud == 0 ? 0 : (2.0 * BufferSize + count) * 12 * 1000 / baud);
-            if (waited.ElapsedMilliseconds >= limit) return false;
+            if (active.ElapsedMilliseconds >= limit) return false;
         }
-        return true;
     }
 
     public void Dispose()
@@ -389,7 +490,13 @@ public sealed class HookedSerialChannel : ISerialChannel
                 pipe.Dispose();
                 continue; // cancelled, or the client vanished before we saw it
             }
-            var previous = Interlocked.Exchange(ref _pipe, pipe);
+            NamedPipeServerStream previous;
+            lock (_writeLock)
+            {
+                previous = Interlocked.Exchange(ref _pipe, pipe);
+                _pipePid = ClientProcessId(pipe);
+                _pausedLatest = null;
+            }
             if (previous != null)
             {
                 SerialLog.Info($"{label}: game reconnected");
@@ -420,7 +527,16 @@ public sealed class HookedSerialChannel : ISerialChannel
         catch (IOException) { }
         catch (ObjectDisposedException) { }
         catch (Exception e) { SerialLog.Warning($"{label}: {e.Message}"); }
-        bool wasCurrent = Interlocked.CompareExchange(ref _pipe, null, pipe) == pipe;
+        bool wasCurrent;
+        lock (_writeLock)
+        {
+            wasCurrent = Interlocked.CompareExchange(ref _pipe, null, pipe) == pipe;
+            if (wasCurrent)
+            {
+                _pipePid = 0;
+                _pausedLatest = null;
+            }
+        }
         try { pipe.Dispose(); } catch (Exception) { }
         if (wasCurrent && !ct.IsCancellationRequested) SerialLog.Info($"{label}: game disconnected");
     }
@@ -462,6 +578,16 @@ public sealed class HookedSerialChannel : ISerialChannel
             PipeOptions.Asynchronous, BufferSize, BufferSize);
     }
 
+    private static int ClientProcessId(NamedPipeServerStream pipe)
+    {
+        try
+        {
+            return OperatingSystem.IsWindows() && GetNamedPipeClientProcessId(pipe.SafePipeHandle, out uint pid)
+                ? (int)pid : 0;
+        }
+        catch (Exception) { return 0; }
+    }
+
     internal static EventWaitHandle CreateClaim(string name, out bool createdNew)
     {
         if (OperatingSystem.IsWindows())
@@ -475,4 +601,8 @@ public sealed class HookedSerialChannel : ISerialChannel
         }
         return new EventWaitHandle(false, EventResetMode.ManualReset, name, out createdNew);
     }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientProcessId);
 }

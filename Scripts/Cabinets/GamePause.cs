@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
@@ -60,6 +61,8 @@ public static class GamePause
         CloseHandle(handle);
         if (GuardianIsMissing(GuardPath))
             return "The pause guard is missing.";
+        if (EnsurePauseMap(processId, creation) == null)
+            return "The pause state cannot be created.";
         lock (QueueLock)
         {
             long sequence = ++_sequence;
@@ -255,26 +258,47 @@ public static class GamePause
                 || guard.HasExited || !StillPausable(handle))
                 return;
 
-            var entry = new PausedProcess(wish.ProcessId, creation, handle, guard, readyEvent, exitEvent)
+            PauseMap map = EnsurePauseMap(wish.ProcessId, creation);
+            if (map == null)
+                return;
+            ReaderWriterLockSlim gate = GateFor(wish.ProcessId);
+            if (!gate.TryEnterWriteLock(2000))
+                return;
+            try
             {
-                Stopped = false,
-            };
-            lock (NativeLock)
+                lock (NativeLock)
+                    map.BeginPause();
+                var entry = new PausedProcess(wish.ProcessId, creation, handle, guard, readyEvent, exitEvent, map)
+                {
+                    Stopped = false,
+                };
+                lock (NativeLock)
+                {
+                    if (_shuttingDown)
+                    {
+                        map.CancelPause();
+                        return;
+                    }
+                    // NtSuspendProcess suspends all threads in one kernel pass, so a thread created
+                    // while a per-thread walk would race is covered as well.
+                    int status = NtSuspendProcess(handle);
+                    if (status < 0)
+                    {
+                        map.CancelPause();
+                        return;
+                    }
+                    entry.Stopped = true;
+                    Paused[wish.ProcessId] = entry;
+                    adopted = true;
+                    handle = IntPtr.Zero;
+                    guard = null;
+                    readyEvent = null;
+                    exitEvent = null;
+                }
+            }
+            finally
             {
-                if (_shuttingDown)
-                    return;
-                // NtSuspendProcess suspends all threads in one kernel pass, so a thread created
-                // while a per-thread walk would race is covered as well.
-                int status = NtSuspendProcess(handle);
-                if (status < 0)
-                    return;
-                entry.Stopped = true;
-                Paused[wish.ProcessId] = entry;
-                adopted = true;
-                handle = IntPtr.Zero;
-                guard = null;
-                readyEvent = null;
-                exitEvent = null;
+                gate.ExitWriteLock();
             }
         }
         finally
@@ -329,6 +353,12 @@ public static class GamePause
                     continue;
                 Paused.Remove(entry.ProcessId);
                 Process guard = ReleaseEntry(entry, resume: gameAlive && entry.Stopped);
+                if (!gameAlive && entry.Map != null)
+                {
+                    if (PauseMaps.TryGetValue(entry.ProcessId, out PauseMap current) && current == entry.Map)
+                        PauseMaps.Remove(entry.ProcessId);
+                    entry.Map.Dispose();
+                }
                 if (guard != null)
                     (finished ??= new()).Add(guard);
             }
@@ -365,6 +395,8 @@ public static class GamePause
     {
         if (resume && entry.Stopped)
         {
+            lock (NativeLock)
+                entry.Map?.EndPause();
             NtResumeProcess(entry.ProcessHandle);
             entry.Stopped = false;
         }
@@ -536,6 +568,13 @@ public static class GamePause
     {
         const string name = "xrcade_game_guard.exe";
         var starts = new List<string> { AppContext.BaseDirectory };
+        try
+        {
+            string executable = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(executable))
+                starts.Add(Path.GetDirectoryName(executable) ?? "");
+        }
+        catch (Exception) { }
         try { starts.Add(Directory.GetCurrentDirectory()); }
         catch (Exception) { }
         string assembly = typeof(GamePause).Assembly.Location;
@@ -563,10 +602,230 @@ public static class GamePause
 
     private readonly record struct Wish(int ProcessId, bool Pause, long CreationTime, long Sequence);
 
+    private const uint PauseMagic = 0x32505358; // "XSP2"
+    private const int PauseMapSize = 1088;
+    private const int ResumeAckTimeoutMs = 1000;
+    private const int OffUpdates = 4, OffPaused = 8, OffTotal = 16, OffSince = 24, OffResume = 32, OffAck = 36;
+
+    private static readonly Dictionary<int, PauseMap> PauseMaps = new();
+    private static readonly Dictionary<int, ReaderWriterLockSlim> SerialGates = new();
+    private static readonly object SerialGateLock = new();
+    private static readonly NoopDisposable Noop = new();
+
+    internal static IDisposable EnterSerialWrite(int processId)
+    {
+        if (processId <= 0)
+            return Noop;
+        ReaderWriterLockSlim gate;
+        lock (SerialGateLock)
+        {
+            if (!SerialGates.TryGetValue(processId, out gate))
+                SerialGates[processId] = gate = new ReaderWriterLockSlim(LockRecursionPolicy.NoRecursion);
+        }
+        gate.EnterReadLock();
+        return new GateGuard(gate);
+    }
+
+    internal static bool IsSerialWriteBlocked(int processId, int port)
+    {
+        if (processId <= 0)
+            return false;
+        lock (NativeLock)
+        {
+            return PauseMaps.TryGetValue(processId, out PauseMap map)
+                && map.IsBlocked(port, Environment.TickCount64);
+        }
+    }
+
+    private static ReaderWriterLockSlim GateFor(int processId)
+    {
+        lock (SerialGateLock)
+        {
+            if (!SerialGates.TryGetValue(processId, out ReaderWriterLockSlim gate))
+                SerialGates[processId] = gate = new ReaderWriterLockSlim(LockRecursionPolicy.NoRecursion);
+            return gate;
+        }
+    }
+
+    private static PauseMap EnsurePauseMap(int processId, long creationTime)
+    {
+        lock (NativeLock)
+        {
+            if (PauseMaps.TryGetValue(processId, out PauseMap existing))
+            {
+                if (existing.CreationTime == creationTime)
+                    return existing;
+                existing.Dispose();
+                PauseMaps.Remove(processId);
+            }
+            var map = new PauseMap($@"Local\xrcade-game-paused-{processId}", creationTime);
+            if (!map.IsValid)
+            {
+                map.Dispose();
+                return null;
+            }
+            PauseMaps[processId] = map;
+            return map;
+        }
+    }
+
+    private sealed class NoopDisposable : IDisposable
+    {
+        public void Dispose() { }
+    }
+
+    private sealed class GateGuard : IDisposable
+    {
+        private ReaderWriterLockSlim _gate;
+        public GateGuard(ReaderWriterLockSlim gate) => _gate = gate;
+        public void Dispose()
+        {
+            ReaderWriterLockSlim gate = Interlocked.Exchange(ref _gate, null);
+            gate?.ExitReadLock();
+        }
+    }
+
+    private sealed class PauseMap : IDisposable
+    {
+        private IntPtr _mapping, _view;
+        private long _lastResumeMs = long.MinValue;
+
+        public PauseMap(string name, long creationTime)
+        {
+            CreationTime = creationTime;
+            if (!OperatingSystem.IsWindows())
+                return;
+            string sddl = $"D:(A;;GA;;;{WindowsIdentity.GetCurrent().User})(A;;GA;;;BA)";
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out IntPtr sd, IntPtr.Zero))
+                return;
+            try
+            {
+                var sa = new SECURITY_ATTRIBUTES
+                {
+                    nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(),
+                    lpSecurityDescriptor = sd,
+                };
+                _mapping = CreateFileMappingW(new IntPtr(-1), ref sa, 0x4, 0, PauseMapSize, name);
+            }
+            finally { LocalFree(sd); }
+            if (_mapping == IntPtr.Zero)
+                return;
+            _view = MapViewOfFile(_mapping, 0x2 | 0x4, 0, 0, (UIntPtr)PauseMapSize);
+            if (_view == IntPtr.Zero)
+            {
+                CloseHandle(_mapping);
+                _mapping = IntPtr.Zero;
+                return;
+            }
+            if (Marshal.ReadInt32(_view, 0) != unchecked((int)PauseMagic))
+            {
+                for (int offset = 0; offset < PauseMapSize; offset += 4)
+                    Marshal.WriteInt32(_view, offset, 0);
+                Marshal.WriteInt32(_view, 0, unchecked((int)PauseMagic));
+                return;
+            }
+            // Reuse a block left behind by an earlier XRCade that stopped while the game was paused.
+            long now = Environment.TickCount64;
+            _lastResumeMs = now;
+            if (Marshal.ReadInt32(_view, OffPaused) != 0)
+            {
+                BeginUpdate();
+                long since = Marshal.ReadInt64(_view, OffSince);
+                long total = Marshal.ReadInt64(_view, OffTotal) + Math.Max(0, now - since);
+                Marshal.WriteInt64(_view, OffTotal, total);
+                Marshal.WriteInt64(_view, OffSince, 0);
+                Marshal.WriteInt32(_view, OffPaused, 0);
+                Marshal.WriteInt32(_view, OffResume, Marshal.ReadInt32(_view, OffResume) + 1);
+                EndUpdate();
+            }
+        }
+
+        public long CreationTime { get; }
+        public bool IsValid => _view != IntPtr.Zero;
+        public bool Paused => _view != IntPtr.Zero && Marshal.ReadInt32(_view, OffPaused) != 0;
+
+        public void BeginPause()
+        {
+            if (_view == IntPtr.Zero)
+                return;
+            BeginUpdate();
+            Marshal.WriteInt64(_view, OffSince, Environment.TickCount64);
+            Marshal.WriteInt32(_view, OffPaused, 1);
+            EndUpdate();
+        }
+
+        public void CancelPause()
+        {
+            if (_view == IntPtr.Zero)
+                return;
+            BeginUpdate();
+            Marshal.WriteInt32(_view, OffPaused, 0);
+            Marshal.WriteInt64(_view, OffSince, 0);
+            EndUpdate();
+        }
+
+        public void EndPause()
+        {
+            if (_view == IntPtr.Zero)
+                return;
+            long now = Environment.TickCount64;
+            BeginUpdate();
+            long since = Marshal.ReadInt64(_view, OffSince);
+            long total = Marshal.ReadInt64(_view, OffTotal) + Math.Max(0, now - since);
+            Marshal.WriteInt64(_view, OffTotal, total);
+            Marshal.WriteInt64(_view, OffSince, 0);
+            Marshal.WriteInt32(_view, OffPaused, 0);
+            Marshal.WriteInt32(_view, OffResume, Marshal.ReadInt32(_view, OffResume) + 1);
+            EndUpdate();
+            _lastResumeMs = now;
+        }
+
+        public bool IsBlocked(int port, long now)
+        {
+            if (_view == IntPtr.Zero)
+                return false;
+            if (Marshal.ReadInt32(_view, OffPaused) != 0)
+                return true;
+            if (port <= 0 || port > 255)
+                return false;
+            int seq = Marshal.ReadInt32(_view, OffResume);
+            int ack = Marshal.ReadInt32(_view, OffAck + port * 4);
+            return seq > ack && _lastResumeMs != long.MinValue && now - _lastResumeMs < ResumeAckTimeoutMs;
+        }
+
+        private void BeginUpdate()
+        {
+            for (int spin = 0; spin < 1000 && Marshal.ReadInt32(_view, OffUpdates) != 0; spin++)
+                Thread.Yield();
+            Marshal.WriteInt32(_view, OffUpdates, 1);
+            Interlocked.MemoryBarrier();
+        }
+
+        private void EndUpdate()
+        {
+            Interlocked.MemoryBarrier();
+            Marshal.WriteInt32(_view, OffUpdates, 0);
+        }
+
+        public void Dispose()
+        {
+            if (_view != IntPtr.Zero)
+            {
+                UnmapViewOfFile(_view);
+                _view = IntPtr.Zero;
+            }
+            if (_mapping != IntPtr.Zero)
+            {
+                CloseHandle(_mapping);
+                _mapping = IntPtr.Zero;
+            }
+        }
+    }
+
     private sealed class PausedProcess
     {
         public PausedProcess(int processId, long creationTime, IntPtr processHandle, Process guard,
-            EventWaitHandle readyEvent, EventWaitHandle exitEvent)
+            EventWaitHandle readyEvent, EventWaitHandle exitEvent, PauseMap pauseMap)
         {
             ProcessId = processId;
             CreationTime = creationTime;
@@ -574,6 +833,7 @@ public static class GamePause
             Guard = guard;
             ReadyEvent = readyEvent;
             ExitEvent = exitEvent;
+            Map = pauseMap;
             Stopped = false;
         }
 
@@ -583,6 +843,7 @@ public static class GamePause
         public Process Guard { get; set; }
         public EventWaitHandle ReadyEvent { get; }
         public EventWaitHandle ExitEvent { get; }
+        public PauseMap Map { get; }
         public bool Stopped { get; set; }
     }
 
@@ -593,6 +854,14 @@ public static class GamePause
     {
         public uint Low;
         public uint High;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SECURITY_ATTRIBUTES
+    {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        public int bInheritHandle;
     }
 
     [DllImport("ntdll.dll")]
@@ -622,6 +891,24 @@ public static class GamePause
 
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateFileMappingW(IntPtr file, ref SECURITY_ATTRIBUTES attributes, uint protect,
+        uint sizeHigh, uint sizeLow, string name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr MapViewOfFile(IntPtr mapping, uint access, uint offsetHigh,
+        uint offsetLow, UIntPtr size);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool UnmapViewOfFile(IntPtr view);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl,
+        uint revision, out IntPtr sd, IntPtr size);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr pointer);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
