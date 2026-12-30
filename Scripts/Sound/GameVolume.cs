@@ -643,7 +643,7 @@ public sealed class GameVolume : IDisposable
             if (record == null)
                 continue;
             bool changed = Math.Abs(snapshot.Volume - record.Own) > Epsilon;
-            if (!changed || WriteVolume(snapshot.Control, record.Own))
+            if ((!changed || WriteVolume(snapshot.Control, record.Own)) && processes.Processes.Contains(snapshot.ProcessId))
             {
                 lock (_gate)
                     _journal.Remove(record);
@@ -766,7 +766,7 @@ public sealed class GameVolume : IDisposable
         {
             var snapshot = snapshots.FirstOrDefault(s => s.ExactKey == state.Key);
             if (snapshot != null && (snapshot.ProcessId == target.ProcessId || IsDescendant(processes, snapshot.ProcessId, target.ProcessId)))
-                RestoreSession(state, takeUserChange: true);
+                RestoreSession(state, takeUserChange: true, keepRecord: !processes.Processes.Contains(snapshot.ProcessId));
             else
             {
                 lock (_gate)
@@ -788,7 +788,8 @@ public sealed class GameVolume : IDisposable
                 record = FindJournalRecord(snapshot);
             if (record == null)
                 continue;
-            if (Math.Abs(snapshot.Volume - record.Own) <= Epsilon || WriteVolume(snapshot.Control, record.Own))
+            if ((Math.Abs(snapshot.Volume - record.Own) <= Epsilon || WriteVolume(snapshot.Control, record.Own))
+                && processes.Processes.Contains(snapshot.ProcessId))
             {
                 lock (_gate)
                     _journal.Remove(record);
@@ -834,7 +835,11 @@ public sealed class GameVolume : IDisposable
         return false;
     }
 
-    private void RestoreSession(SessionState session, bool takeUserChange)
+    /// <summary>
+    /// Windows lists the session of a program for a moment after it ended, and may forget what is written there.
+    /// Its record stays in the journal until the program runs again.
+    /// </summary>
+    private void RestoreSession(SessionState session, bool takeUserChange, bool keepRecord = false)
     {
         float own = session.Own;
         bool restored = true;
@@ -853,7 +858,10 @@ public sealed class GameVolume : IDisposable
         {
             if (session.Record != null && restored)
             {
-                _journal.Remove(session.Record);
+                if (keepRecord)
+                    session.Record.Own = own;
+                else
+                    _journal.Remove(session.Record);
                 session.Record = null;
             }
             _sessions.Remove(session.Key);
