@@ -54,6 +54,10 @@ func _run() -> void:
 	root.add_child(_camera)
 	_camera.fov = 60
 	_camera.look_at_from_position(Vector3(2.1, 2.5, 1.0), Vector3(2.1, 0, -1.8))
+	# Cabinets load in the background, on a slow PC for longer than the wait.
+	var loaded_by := Time.get_ticks_msec() + 60000
+	while (_cabinets.IsBusy or _api.GetCabinet("ring") == null or _api.GetCabinet("washer") == null) and Time.get_ticks_msec() < loaded_by:
+		await process_frame
 	await _wait(0.7)
 	_anchors = _cabinets.Anchors
 	_prompt = _anchors.Prompt

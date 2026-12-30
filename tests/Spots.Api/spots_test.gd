@@ -23,7 +23,7 @@ func _run() -> void:
 		quit()
 		return
 	# A script error would otherwise leave the program running.
-	create_timer(40).timeout.connect(func() -> void: print("FAIL  timed out"); quit(1))
+	create_timer(120).timeout.connect(func() -> void: print("FAIL  timed out"); quit(1))
 	_api = root.get_node("XRCade")
 	_states = root.get_node("GameStates")
 	var main: Node = load("res://Scenes/Main/main.tscn").instantiate()
@@ -33,7 +33,7 @@ func _run() -> void:
 	_cabinets = main.get_node("SceneRoot/CabinetRoot")
 	_origin = main.get_node("XROrigin3D")
 	_head = _origin.get_node("XRCamera3D")
-	await _wait(0.5)
+	await _until(func() -> bool: return not _cabinets.IsBusy and _at("washer", "middle") and _at("ring", "left"), 60.0)
 
 	_check(_api.ApiVersion >= 2 and _api.Has("spots"), "ApiVersion and feature")
 	_check(_api.GetSpotIds() == PackedStringArray(["middle", "right", "left"]), "GetSpotIds in scene order")
@@ -70,7 +70,7 @@ func _run() -> void:
 
 	var ring: Node = _api.GetCabinet("ring")
 	_put("right", "WACVR")
-	await _wait(0.3)
+	await _until(func() -> bool: return not _cabinets.IsBusy and _at("ring", "right") and _api.GetCabinet("ring") == ring, 15.0)
 	_check(_at("ring", "right") and _api.GetCabinet("ring") == ring, "moved without loading it again")
 	_check(_events == ["ring arrived right"], "cabinet_arrived once: %s" % [_events])
 	_check(lamp.visible and not plant.visible, "ShowWhenTaken and ShowWhenEmpty")
@@ -79,14 +79,14 @@ func _run() -> void:
 	await _wait(0.8)
 	_check(is_equal_approx(light.light_energy, 1.0), "OneSpot ignores the other cabinet")
 	_states.ForcePhase("ring", "Playing")
-	await _wait(0.8)
+	await _until(func() -> bool: return is_equal_approx(light.light_energy, 3.0) and right.Phase == GamePhase.Playing, 15.0)
 	_check(is_equal_approx(light.light_energy, 3.0), "OneSpot follows its own cabinet")
 	_check(right.Phase == GamePhase.Playing, "the spot's phase")
 	_check(_events == ["middle phase %d" % GamePhase.Playing, "right phase %d" % GamePhase.Playing], "phase_changed of each spot: %s" % [_events])
 	_events.clear()
 
 	_put("right", "MaiDXR")
-	await _wait(0.3)
+	await _until(func() -> bool: return not _cabinets.IsBusy and _at("washer", "right") and _at("ring", "middle"), 15.0)
 	_check(_at("washer", "right") and _at("ring", "middle"), "two cabinets change places")
 
 	# A new room with a wall spot and a narrow one, while the player stands at the ring.
@@ -94,7 +94,7 @@ func _run() -> void:
 	await _wait(0.2)
 	_load_room([["wall", Vector3(-3, 0, 1), 90.0, 0.0], ["narrow", Vector3(2, 0, -1), 0.0, 1.2]])
 	_cabinets_changed()
-	await _wait(0.5)
+	await _until(func() -> bool: return not _cabinets.IsBusy and _at("washer", "wall") and _at("ring", "narrow"), 15.0)
 	_check(_api.GetSpotIds() == PackedStringArray(["wall", "narrow"]), "the new room's spots")
 	_check(_at("washer", "wall") and _at("ring", "narrow"), "both found a spot that fits")
 	_check(_api.GetCabinet("ring") == ring, "the change of room keeps the cabinet")
@@ -104,7 +104,7 @@ func _run() -> void:
 
 	# Hands reach the parts of a cabinet that was turned.
 	_put("wall", "WACVR")
-	await _wait(0.4)
+	await _until(func() -> bool: return not _cabinets.IsBusy and _at("ring", "wall") and _api.GetSpotOf("washer") == "", 15.0)
 	_check(_at("ring", "wall") and _api.GetSpotOf("washer") == "", "the wide one does not fit in the narrow spot and leaves")
 	var areas: Array[Node] = ring.find_children("*", "Area3D", true, false).filter(func(a: Area3D) -> bool:
 		return a.monitoring and a.find_children("*", "CollisionShape3D", true, false).any(func(s: CollisionShape3D) -> bool: return s.shape is ConvexPolygonShape3D))
@@ -122,13 +122,13 @@ func _run() -> void:
 	for point: Vector3 in shape.shape.points:
 		centre += point / shape.shape.points.size()
 	finger.global_position = shape.global_transform * centre
-	await _wait(0.3)
+	await _until(func() -> bool: return cell.overlaps_area(finger), 10.0)
 	_check(cell.overlaps_area(finger), "a finger reaches a touch cell of a turned cabinet")
 	finger.queue_free()
 
 	# A room without spots: a row as before.
 	_load_room([])
-	await _wait(0.4)
+	await _until(func() -> bool: return not _cabinets.IsBusy and _api.GetSpotIds().is_empty() and is_zero_approx(_api.GetCabinet("ring").global_position.x) and is_zero_approx(_api.GetCabinet("ring").global_rotation.y), 15.0)
 	_check(_api.GetSpotIds().is_empty() and is_zero_approx(_api.GetCabinet("ring").global_position.x), "without spots a single cabinet stands in the middle")
 	_check(is_zero_approx(_api.GetCabinet("ring").global_rotation.y), "and faces the player")
 
@@ -190,6 +190,15 @@ func _at(cabinet: String, spot: String) -> bool:
 
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
+
+
+func _until(condition: Callable, seconds: float) -> bool:
+	var started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < int(seconds * 1000.0):
+		if condition.call():
+			return true
+		await process_frame
+	return condition.call()
 
 
 func _check(ok: bool, what: String) -> void:
