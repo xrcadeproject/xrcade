@@ -46,7 +46,17 @@ $settings = $env:APPDATA
 try {
     if ($Only -contains 'dotnet') {
         # The tests of in-store connect need a test program built from native/relay_hook and run with the native code.
+        # These two need programs of a native build. The run-tests.ps1 of sound_hook and room_sound build and run them.
+        $needsBuild = @{
+            'SoundHook.Tests' = @('native/sound_hook/build/Release/sound_test_app.exe')
+            'RoomMode.Tests' = @('native/sound_hook/build/Release/sound_test_app.exe', 'native/room_sound/build/Release/room_sound_loopback_probe.exe')
+        }
         foreach ($project in Get-ChildItem tests -Directory -Filter *.Tests | Where-Object { $_.Name -ne 'InStore.Tests' -and (Test-Path (Join-Path $_.FullName '*.csproj')) }) {
+            $missing = @($needsBuild[$project.Name] | Where-Object { $_ -and -not (Test-Path -LiteralPath $_) })
+            if ($missing) {
+                Write-Host "skipped $($project.Name) (not built: $($missing -join ', '))"
+                continue
+            }
             Test-Step $project.Name { dotnet run --project $project.FullName }
         }
         Test-Step 'release tools' { pwsh -NoProfile -File tests/Release.Tools/run.ps1 }
