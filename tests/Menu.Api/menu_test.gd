@@ -26,6 +26,15 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
+func _until(condition: Callable, seconds := 8.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not condition.call():
+		if Time.get_ticks_msec() > end:
+			return false
+		await process_frame
+	return true
+
+
 ## The control of the open page with this accessible name or text.
 func _control(name: String) -> Control:
 	for node in _panel.find_children("*", "Control", true, false):
@@ -80,9 +89,11 @@ func _lights_of(main: Node, cabinet_name: String, property: String) -> Array:
 
 
 func _open(tab: String) -> void:
+	await _until(func() -> bool: return tab in _panel.TabTitles, 60.0)
 	var at: int = _panel.TabTitles.find(tab)
 	_check(at >= 0, "tab '%s'" % tab)
-	_panel.SelectTab(at)
+	if at >= 0:
+		_panel.SelectTab(at)
 	await _wait(0.1)
 
 
@@ -121,6 +132,10 @@ func _run() -> void:
 	_origin = main.get_node("XROrigin3D")
 	await _wait(1.5)
 
+	var expected: Array = ["Cabinets", "Room / Rooms", "Room / Room settings", "Player / Avatar", "Player / Colours", "Player / Body", "Play together / Friends", "Voice / Microphone", "MaiDXR / Look", "Player / Menu"]
+	if FileAccess.file_exists("res://mods/ring/manifest.json"):
+		expected.append("WACVR / Look")
+	await _until(func() -> bool: return expected.all(func(tab: String) -> bool: return tab in _panel.TabTitles), 60.0)
 	var tabs: PackedStringArray = _panel.TabTitles
 	print("     ", ", ".join(tabs))
 	for tab in ["Cabinets", "Room / Rooms", "Room / Room settings", "Player / Avatar", "Player / Colours", "Player / Body", "Play together / Friends", "Voice / Microphone", "MaiDXR / Look", "WACVR / Look", "Player / Menu"]:

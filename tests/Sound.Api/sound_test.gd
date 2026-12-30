@@ -33,6 +33,15 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
+func _until(condition: Callable, seconds := 8.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not condition.call():
+		if Time.get_ticks_msec() > end:
+			return false
+		await process_frame
+	return true
+
+
 func _run() -> void:
 	if not FileAccess.file_exists("res://mods/ring/manifest.json"):
 		print("SKIPPED: needs WACVR in mods/ring")
@@ -98,11 +107,13 @@ func _press_page(name: String) -> void:
 
 
 func _page_rows() -> void:
+	await _until(func() -> bool: return "Sound" in _panel.TabTitles, 60.0)
 	var tabs: PackedStringArray = _panel.TabTitles
 	var at := tabs.find("Sound")
 	_check(at >= 0, "there is a Sound page")
 	_check(tabs.find("Room / Rooms") >= 0 and tabs.find("Room / Rooms") < at, "Sound comes after Room")
-	_panel.SelectTab(at)
+	if at >= 0:
+		_panel.SelectTab(at)
 	await _wait(0.25)
 
 	var title := _page_label("Game sound")
@@ -208,6 +219,7 @@ func _page_rows() -> void:
 func _room_modes() -> void:
 	if _capture == null:
 		return
+	await _until(func() -> bool: return "Sound" in _panel.TabTitles, 60.0)
 	_panel.SelectTab(_panel.TabTitles.find("Sound"))
 	await _wait(0.2)
 	await _press_page("Room")
@@ -237,6 +249,7 @@ func _room_modes() -> void:
 
 
 func _levels() -> void:
+	await _until(func() -> bool: return _api.GetCabinet("washer") != null, 60.0)
 	_cabinet = _api.GetCabinet("washer")
 	_check(_cabinet != null, "there is the washer cabinet")
 	if _cabinet == null:
@@ -299,6 +312,7 @@ func _room_change() -> void:
 	_stand_at(pose_before * Vector3(0, 0, FRONT + 3.5))
 	await _wait(0.2)
 	_check(_near(_sounds.LevelOf("washer"), 0.2, 0.002), "level 0.2 at 3 m before the room change")
+	await _until(func() -> bool: return "Room / Rooms" in _panel.TabTitles, 60.0)
 	_panel.SelectTab(_panel.TabTitles.find("Room / Rooms"))
 	await _wait(0.25)
 	var plain := _panel_control("Plain floor") as Button

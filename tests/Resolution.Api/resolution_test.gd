@@ -115,6 +115,7 @@ func _run() -> void:
 
 
 func _open(tab: String) -> void:
+	await _until(func() -> bool: return tab in _panel.TabTitles, 60.0)
 	var at: int = _panel.TabTitles.find(tab)
 	_check(at >= 0, "tab '%s'" % tab)
 	if at >= 0:

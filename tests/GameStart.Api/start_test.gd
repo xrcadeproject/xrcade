@@ -26,7 +26,7 @@ func _run() -> void:
 	_panel = _menu.get_node("Viewport/SettingsPanel")
 	await _wait(1.0)
 
-	_open("MaiDXR / Play")
+	await _open("MaiDXR / Play")
 	_check(await _until(func() -> bool: return _label("Running"), 15.0), "a game started from Windows shows as running")
 	_check(_button("Stop game") != null and not _button("Stop game").disabled, "it can be stopped")
 	await _shoot("running")
@@ -94,7 +94,7 @@ func _run() -> void:
 
 	# ---- another game that XRCade never saw ----
 	if FileAccess.file_exists("res://mods/ring/manifest.json"):
-		_open("WACVR / Play")
+		await _open("WACVR / Play")
 		await _wait(0.2)
 		_press("Start game")
 		_check(await _until(func() -> bool: return _label("Choose start file") and _button("C:") != null), "an unknown game opens the folders")
@@ -105,9 +105,11 @@ func _run() -> void:
 
 
 func _open(tab: String) -> void:
+	await _until(func() -> bool: return tab in _panel.TabTitles, 60.0)
 	var at: int = _panel.TabTitles.find(tab)
 	_check(at >= 0, "tab '%s'" % tab)
-	_panel.SelectTab(at)
+	if at >= 0:
+		_panel.SelectTab(at)
 
 
 ## The control of the open page with this accessible name or text.

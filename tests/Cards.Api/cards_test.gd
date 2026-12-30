@@ -35,6 +35,7 @@ func _run() -> void:
 	await _wait(0.5)
 
 	# ---- menu ----
+	await _until(func() -> bool: return _button("Cards") != null, 60.0)
 	_press("Cards")
 	await _wait(0.2)
 	_check(_cards().is_empty(), "no cards at first")
@@ -104,6 +105,7 @@ func _run() -> void:
 	_check(card.IsHeld, "a squeeze takes the card")
 
 	# ---- readers ----
+	_check(await _until(func() -> bool: return root.get_node("XRCade").GetCabinet("ring") != null and root.get_node("XRCade").GetCabinet("washer") != null, 60.0), "both cabinets are in the room")
 	var ring: Node3D = main.find_child("RingCab", true, false).get_node("CardReader")
 	var washer: Node3D = main.find_child("WasherCab", true, false).get_node("CardReader")
 	for reader in [ring, washer]:
