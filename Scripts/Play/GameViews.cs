@@ -141,6 +141,10 @@ public sealed partial class GameViews : Node3D
     /// <summary>What is sent of this PC's game.</summary>
     public Godot.Collections.Dictionary SentStats(string cabinet) => _sources.GetValueOrDefault(cabinet)?.Sender?.Stats ?? new();
 
+    /// <summary>Another player is watching this cabinet's screen.</summary>
+    public bool IsSeenByOthers(string cabinet) =>
+        cabinet != null && _sources.TryGetValue(cabinet, out Source source) && source.Sender is { Count: > 0 };
+
     public override void _Process(double delta)
     {
         foreach (var source in _sources.Values)

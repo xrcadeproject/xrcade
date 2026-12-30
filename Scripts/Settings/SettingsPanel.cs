@@ -343,6 +343,13 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     /// <summary>All tabs of all pages in order, as "Page" or "Page / Tab".</summary>
     public string[] TabTitles => _pages.SelectMany(p => p.Content.Select(t => p.Content.Count > 1 ? $"{p.Title} / {t.Title}" : p.Title)).ToArray();
 
+    /// <summary>Settings section of the page that is open now, "" when there is none.</summary>
+    public string CurrentSection =>
+        _pages.Find(p => p.Content.Exists(t => t.Id == _currentId))?.Section ?? "";
+
+    /// <summary>Title of the tab that is open now, "" when there is none.</summary>
+    public string CurrentTabTitle => _pages.SelectMany(p => p.Content).FirstOrDefault(t => t.Id == _currentId)?.Title ?? "";
+
     /// <summary>Opens a tab by its position in <see cref="TabTitles"/>.</summary>
     public void SelectTab(int index)
     {

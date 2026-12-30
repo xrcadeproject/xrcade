@@ -47,5 +47,5 @@ target_compile_definitions(xrcade_serial_hook PRIVATE
   XRCADE_SERIAL_HOOK_VERSION="${PROJECT_VERSION}")
 
 add_executable(serial_test_app tests/serial_test_app.cpp tests/extended_io.cpp tests/baud_override.cpp
-  tests/redirects.cpp tests/settings_test.cpp)
+  tests/redirects.cpp tests/settings_test.cpp tests/pause_test.cpp)
 target_link_libraries(serial_test_app PRIVATE minhook advapi32)

@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://Scripts/Play/GameViews.cs" id="12_views"]
 [ext_resource type="Script" path="res://Scripts/Cards/CardRack.cs" id="11_cards"]
 [ext_resource type="Script" path="res://Scripts/Sound/GameSounds.cs" id="13_sounds"]
+[ext_resource type="Script" path="res://Scripts/Cabinets/GamePauses.cs" id="14_pauses"]
 
 [sub_resource type="SphereMesh" id="SphereMesh_hy7gp"]
 radius = 0.035
@@ -38,6 +39,9 @@ script = ExtResource("1_xrstart")
 
 [node name="GameSounds" type="Node" parent="."]
 script = ExtResource("13_sounds")
+
+[node name="GamePauses" type="Node" parent="."]
+script = ExtResource("14_pauses")
 
 [node name="PlayerBody" type="CharacterBody3D" parent="XROrigin3D" unique_id=867171910 node_paths=PackedStringArray("Origin", "Camera", "Collider", "MoveController", "TurnController")]
 input_ray_pickable = false

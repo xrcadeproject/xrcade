@@ -23,6 +23,7 @@ public partial class GameSounds : Node
     private sealed class CabinetState
     {
         public string Id;
+        public float Distance = float.NaN;
         public float Level;
         public bool Audible;
         public double BelowSeconds;
@@ -155,6 +156,12 @@ public partial class GameSounds : Node
         return _states.TryGetValue(cabinet ?? "", out var state) ? state.Level : 0f;
     }
 
+    /// <summary>Distance to the cabinet's front in metres, NaN when its game is not running or the cabinet left.</summary>
+    public float DistanceOf(string cabinet)
+    {
+        return _states.TryGetValue(cabinet ?? "", out var state) ? state.Distance : float.NaN;
+    }
+
     public bool IsAudible(string cabinet)
     {
         return _states.TryGetValue(cabinet ?? "", out var state) && state.Audible;
@@ -239,10 +246,15 @@ public partial class GameSounds : Node
                 continue;
             if (state.Level != 0f || state.Audible)
             {
+                state.Distance = float.NaN;
                 state.Level = 0f;
                 if (state.Audible)
                     EmitAudible(state, false);
                 state.BelowSeconds = 0;
+            }
+            else if (float.IsFinite(state.Distance))
+            {
+                state.Distance = float.NaN;
             }
             if (state.OutputActive)
             {
@@ -272,6 +284,7 @@ public partial class GameSounds : Node
             if (!_states.TryGetValue(id, out var state))
                 _states[id] = state = new CabinetState { Id = id };
             state.Level = level;
+            state.Distance = distance;
             state.ProcessId = pid;
 
             if (level < SilentThreshold)

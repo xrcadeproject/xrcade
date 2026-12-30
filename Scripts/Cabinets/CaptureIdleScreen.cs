@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Xrcade.Cabinets;
 
 /// <summary>
 /// Shows an idle picture on a cabinet screen while no game frames arrive (game not started, closed or
@@ -53,6 +54,11 @@ public partial class CaptureIdleScreen : Node
 
     public override void _Process(double delta)
     {
+        if (!_idle && Capture != null && GamePause.IsPaused(Capture.Get("pid").AsInt32()))
+        {
+            _sinceFrame = 0;
+            return;
+        }
         _sinceFrame += delta;
         if (!_idle && IdleTimeout > 0f && _sinceFrame > IdleTimeout)
             SetIdle(true);

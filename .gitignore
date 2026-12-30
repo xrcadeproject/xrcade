@@ -459,6 +459,7 @@ addons/**/~*.dll
 !native/depth_hook/bin/
 !native/room_sound/bin/
 !native/sound_hook/bin/
+!native/game_guard/bin/
 
 ### Picture stream: the release DLL is committed, its build output is not ###
 !addons/xrcade_stream/bin/

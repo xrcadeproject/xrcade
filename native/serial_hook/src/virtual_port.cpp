@@ -31,12 +31,6 @@ bool skips_completion_port(OVERLAPPED *ov) {
 	return ((ULONG_PTR)ov->hEvent & 1) != 0;
 }
 
-LONGLONG ticks_now() {
-	LARGE_INTEGER t;
-	QueryPerformanceCounter(&t);
-	return t.QuadPart;
-}
-
 LONGLONG ticks_per_second() {
 	static const LONGLONG f = [] {
 		LARGE_INTEGER t;
@@ -147,13 +141,13 @@ bool VirtualPort::try_connect(bool first) {
 	// Between two connections (the game reopens its port quickly, or XRCade has just claimed it) there
 	// is a moment without a free pipe instance. Wait it out when the game opens the port: what it
 	// writes next would be lost otherwise.
-	ULONGLONG give_up = GetTickCount64() + (first ? kOpenConnectMs : 0);
+	ULONGLONG give_up = now_ms() + (first ? kOpenConnectMs : 0);
 	HANDLE h;
 	for (;;) {
 		h = g_orig.CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
 		if (h != INVALID_HANDLE_VALUE) break;
 		DWORD err = GetLastError();
-		if ((err != ERROR_PIPE_BUSY && err != ERROR_FILE_NOT_FOUND) || GetTickCount64() >= give_up || !is_port_claimed(number_)) {
+		if ((err != ERROR_PIPE_BUSY && err != ERROR_FILE_NOT_FOUND) || now_ms() >= give_up || !is_port_claimed(number_)) {
 			SetLastError(err);
 			break;
 		}
@@ -165,14 +159,19 @@ bool VirtualPort::try_connect(bool first) {
 		return false;
 	}
 	{
-		std::lock_guard<std::mutex> lock(pipe_mutex_);
-		pipe_ = h;
-		XSH_VLOG("COM%d: pipe handle %p connected", number_, h);
+		std::lock_guard<std::mutex> resume_lock(resume_mutex_);
+		{
+			std::lock_guard<std::mutex> lock(pipe_mutex_);
+			pipe_ = h;
+			XSH_VLOG("COM%d: pipe handle %p connected", number_, h);
+		}
+		seen_resume_.store(pause_clock_.resume_seq(), std::memory_order_release);
+		pause_clock_.acknowledge(number_);
 	}
 	std::lock_guard<std::mutex> lock(mutex_);
 	baud_config_.open(baud_name(number_)); // a restarted XRCade publishes a new block
 	connected_ = true;
-	raise_events(EV_CTS | EV_DSR | EV_RLSD, GetTickCount64());
+	raise_events(EV_CTS | EV_DSR | EV_RLSD, now_ms());
 	logf("COM%d: connected to XRCade", number_);
 	return true;
 }
@@ -182,12 +181,17 @@ void VirtualPort::disconnect(const char *why, DWORD err) {
 		std::lock_guard<std::mutex> lock(pipe_mutex_);
 		if (pipe_ == INVALID_HANDLE_VALUE) return;
 		XSH_VLOG("COM%d: closing pipe handle %p (%s, error %lu)", number_, pipe_, why, err);
+		cancel_pipe_read();
 		g_orig.CloseHandle(pipe_);
 		pipe_ = INVALID_HANDLE_VALUE;
 	}
+	if (!closing_) {
+		std::lock_guard<std::mutex> resume_lock(resume_mutex_);
+		pause_clock_.clear_if_paused();
+	}
 	std::lock_guard<std::mutex> lock(mutex_);
 	connected_ = false;
-	raise_events(EV_CTS | EV_DSR | EV_RLSD, GetTickCount64());
+	raise_events(EV_CTS | EV_DSR | EV_RLSD, now_ms());
 	if (!closing_) logf("COM%d: disconnected from XRCade (%s, error %lu); the port stays open and idle until XRCade is back", number_, why, err);
 }
 
@@ -212,13 +216,13 @@ void VirtualPort::send_to_pipe(const void *buf, DWORD n) {
 	g_orig.CloseHandle(ov.hEvent);
 }
 
-void VirtualPort::on_data(const uint8_t *data, DWORD n) {
+void VirtualPort::on_data(const uint8_t *data, DWORD n, unsigned drains) {
 	XSH_VLOG("COM%d: %lu bytes from XRCade", number_, n);
 	std::lock_guard<std::mutex> lock(mutex_);
-	if (closing_) return;
+	if (closing_ || drains != drains_) return; // read before a stop that has been drained since
 	double ticks = byte_ticks();
 	if (ticks > 0 || !rx_wire_.empty()) {
-		LONGLONG now = ticks_now();
+		LONGLONG now = now_ticks();
 		rx_wire_.set_byte_ticks(ticks, now);
 		rx_wire_.push(data, n, now);
 		return; // pump_wires delivers
@@ -248,7 +252,82 @@ void VirtualPort::receive(const uint8_t *data, DWORD n) {
 	}
 	DWORD events = EV_RXCHAR;
 	if ((mask_ & EV_RXFLAG) && memchr(data, (uint8_t)dcb_.EvtChar, n - dropped)) events |= EV_RXFLAG;
-	raise_events(events, GetTickCount64());
+	raise_events(events, now_ms());
+}
+
+ULONGLONG VirtualPort::now_ms() {
+	return pause_clock_.active_ms();
+}
+
+LONGLONG VirtualPort::now_ticks() {
+	return pause_clock_.active_ticks();
+}
+
+void VirtualPort::sync_pause() {
+	if (!pause_clock_.open_if_due()) return;
+	int seq = pause_clock_.resume_seq();
+	if (seq <= seen_resume_.load(std::memory_order_acquire)) return;
+	std::lock_guard<std::mutex> resume_lock(resume_mutex_);
+	seq = pause_clock_.resume_seq();
+	if (seq <= seen_resume_.load(std::memory_order_relaxed)) return;
+	drain_pipe();
+	seen_resume_.store(seq, std::memory_order_release);
+	pause_clock_.acknowledge(number_);
+}
+
+// pipe_mutex_ held. Whatever the read already took from the pipe is dropped with it.
+void VirtualPort::cancel_pipe_read() {
+	if (!read_pending_) return;
+	DWORD n;
+	g_orig.CancelIoEx(pipe_, &pipe_read_);
+	g_orig.GetOverlappedResult(pipe_, &pipe_read_, &n, TRUE);
+	read_pending_ = false;
+}
+
+// The game was stopped while bytes were in flight. Drop everything the pipe buffered during the
+// stop before a single fresh frame is accepted; XRCade waits for this port's acknowledgement.
+void VirtualPort::drain_pipe() {
+	{
+		std::lock_guard<std::mutex> lock(pipe_mutex_);
+		if (pipe_ != INVALID_HANDLE_VALUE) {
+			cancel_pipe_read();
+			uint8_t sink[1024];
+			OVERLAPPED ov = {};
+			ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+			if (ov.hEvent) {
+				for (int guard = 0; guard < 4096; ++guard) {
+					DWORD avail = 0;
+					if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &avail, nullptr) || avail == 0) break;
+					DWORD want = std::min<DWORD>(avail, sizeof(sink));
+					ResetEvent(ov.hEvent);
+					DWORD n = 0;
+					BOOL ok = g_orig.ReadFile(pipe_, sink, want, nullptr, &ov);
+					if (!ok) {
+						DWORD err = GetLastError();
+						if (err != ERROR_IO_PENDING) break;
+						if (WaitForSingleObject(ov.hEvent, 50) != WAIT_OBJECT_0) {
+							g_orig.CancelIoEx(pipe_, &ov);
+							g_orig.GetOverlappedResult(pipe_, &ov, &n, TRUE);
+							break;
+						}
+					}
+					if (!g_orig.GetOverlappedResult(pipe_, &ov, &n, TRUE) || n == 0) break;
+				}
+				g_orig.CloseHandle(ov.hEvent);
+			}
+		}
+	}
+	std::lock_guard<std::mutex> lock(mutex_);
+	++drains_;
+	rx_head_ = rx_count_ = 0;
+	rx_wire_.clear();
+	history_ = 0;
+	for (Request *r : reads_) {
+		if (r->got > 0 && r->got < r->want) {
+			r->got = 0;
+			r->last_byte = 0;
+		}
+	}
 }
 
 // ---- experimental baud override -----------------------------------------------------------------
@@ -275,7 +354,7 @@ void VirtualPort::pump_wires() {
 		std::lock_guard<std::mutex> lock(mutex_);
 		ticks = byte_ticks();
 		if (!rx_wire_.empty()) {
-			LONGLONG now = ticks_now();
+			LONGLONG now = now_ticks();
 			rx_wire_.set_byte_ticks(ticks, now);
 			if (size_t n = rx_wire_.due(now)) {
 				receive(rx_wire_.data(), (DWORD)n);
@@ -287,7 +366,7 @@ void VirtualPort::pump_wires() {
 	bool drained = false;
 	{
 		std::lock_guard<std::mutex> lock(tx_mutex_);
-		LONGLONG now = ticks_now();
+		LONGLONG now = now_ticks();
 		tx_wire_.set_byte_ticks(ticks, now);
 		if (size_t n = tx_wire_.due(now)) {
 			send_to_pipe(tx_wire_.data(), (DWORD)n);
@@ -299,7 +378,7 @@ void VirtualPort::pump_wires() {
 	}
 	if (drained) {
 		std::lock_guard<std::mutex> lock(mutex_);
-		raise_events(EV_TXEMPTY, GetTickCount64());
+		raise_events(EV_TXEMPTY, now_ms());
 	}
 }
 
@@ -314,7 +393,7 @@ bool VirtualPort::pacing_timeout(LONGLONG *relative_100ns) {
 		if (!tx_wire_.empty() && (next == 0 || tx_wire_.next_due() < next)) next = tx_wire_.next_due();
 	}
 	if (next == 0) return false;
-	double wait = (next - (double)ticks_now()) * 1e7 / (double)ticks_per_second();
+	double wait = (next - (double)now_ticks()) * 1e7 / (double)ticks_per_second();
 	// Never sleep long: a changed or removed override must reach the queued bytes soon.
 	*relative_100ns = -(LONGLONG)std::min(std::max(wait, (double)kPacingStep100ns), 200000.0);
 	return true;
@@ -322,15 +401,15 @@ bool VirtualPort::pacing_timeout(LONGLONG *relative_100ns) {
 
 void VirtualPort::worker() {
 	uint8_t tmp[4096];
-	OVERLAPPED rov = {};
-	rov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-	bool read_pending = false;
-	ULONGLONG next_connect = GetTickCount64();
+	pipe_read_ = {};
+	pipe_read_.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+	ULONGLONG next_connect = now_ms();
 	HANDLE pipe = INVALID_HANDLE_VALUE; // the worker's copy; only the worker closes pipe_
 	HANDLE pace_timer = nullptr; // created when a baud override is first used
 
 	for (;;) {
-		ULONGLONG now = GetTickCount64();
+		sync_pause();
+		ULONGLONG now = now_ms();
 		{
 			std::lock_guard<std::mutex> lock(mutex_);
 			if (closing_) break;
@@ -341,7 +420,7 @@ void VirtualPort::worker() {
 		}
 		if (pipe == INVALID_HANDLE_VALUE && now >= next_connect) {
 			bool claimed = try_connect(false);
-			next_connect = now + (claimed || is_port_claimed(number_) ? kReconnectMs : kIdleReconnectMs);
+			next_connect = now_ms() + (claimed || is_port_claimed(number_) ? kReconnectMs : kIdleReconnectMs);
 			continue;
 		}
 		pump_wires();
@@ -350,19 +429,32 @@ void VirtualPort::worker() {
 			std::lock_guard<std::mutex> lock(mutex_);
 			rx_full = rx_wire_.size() >= kMaxWireBytes; // holds XRCade back through the pipe
 		}
-		if (pipe != INVALID_HANDLE_VALUE && !read_pending && !rx_full) {
-			ResetEvent(rov.hEvent);
-			DWORD n = 0;
-			if (g_orig.ReadFile(pipe, tmp, sizeof(tmp), nullptr, &rov)) {
-				if (g_orig.GetOverlappedResult(pipe, &rov, &n, FALSE) && n) on_data(tmp, n);
+		if (pipe != INVALID_HANDLE_VALUE) {
+			DWORD n = 0, err = 0;
+			unsigned drains;
+			{
+				std::lock_guard<std::mutex> lock(pipe_mutex_);
+				drains = drains_;
+				if (!read_pending_ && !rx_full) {
+					ResetEvent(pipe_read_.hEvent);
+					if (g_orig.ReadFile(pipe, tmp, sizeof(tmp), nullptr, &pipe_read_) || (err = GetLastError()) == ERROR_IO_PENDING) {
+						read_pending_ = true;
+						err = 0;
+					}
+				}
+				if (read_pending_) {
+					if (g_orig.GetOverlappedResult(pipe, &pipe_read_, &n, FALSE)) read_pending_ = false;
+					else if ((err = GetLastError()) == ERROR_IO_INCOMPLETE) err = 0;
+					else read_pending_ = false;
+				}
+			}
+			if (err != 0 && err != ERROR_MORE_DATA) {
+				disconnect(err == ERROR_BROKEN_PIPE ? "pipe closed" : "pipe read failed", err);
+				next_connect = now_ms() + kReconnectMs;
 				continue;
 			}
-			DWORD err = GetLastError();
-			if (err == ERROR_IO_PENDING) {
-				read_pending = true;
-			} else {
-				disconnect(err == ERROR_BROKEN_PIPE ? "pipe closed" : "pipe read failed", err);
-				next_connect = now + kReconnectMs;
+			if (n) {
+				on_data(tmp, n, drains);
 				continue;
 			}
 		}
@@ -370,12 +462,17 @@ void VirtualPort::worker() {
 		DWORD timeout;
 		{
 			std::lock_guard<std::mutex> lock(mutex_);
-			timeout = next_timeout(now);
+			timeout = next_timeout(now_ms());
 		}
-		if (pipe == INVALID_HANDLE_VALUE) timeout = std::min<DWORD>(timeout, (DWORD)(next_connect > now ? next_connect - now : 0));
+		if (pipe == INVALID_HANDLE_VALUE) {
+			ULONGLONG now2 = now_ms();
+			timeout = std::min<DWORD>(timeout, (DWORD)(next_connect > now2 ? next_connect - now2 : 0));
+		}
+		// A resume wakes nobody: look for it often enough that XRCade is not kept waiting.
+		timeout = std::min<DWORD>(timeout, pause_clock_.is_open() ? 20 : 100);
 		HANDLE waits[3] = { wake_ };
 		DWORD count = 1;
-		if (read_pending) waits[count++] = rov.hEvent;
+		if (pipe != INVALID_HANDLE_VALUE && !rx_full) waits[count++] = pipe_read_.hEvent;
 		LARGE_INTEGER pace;
 		if (pacing_timeout(&pace.QuadPart)) {
 			if (!pace_timer) {
@@ -386,36 +483,14 @@ void VirtualPort::worker() {
 			else timeout = std::min<DWORD>(timeout, 1);
 		}
 		WaitForMultipleObjects(count, waits, FALSE, timeout);
-
-		if (read_pending) {
-			DWORD n = 0;
-			if (g_orig.GetOverlappedResult(pipe, &rov, &n, FALSE)) {
-				read_pending = false;
-				if (n) on_data(tmp, n);
-			} else {
-				DWORD err = GetLastError();
-				if (err != ERROR_IO_INCOMPLETE) {
-					read_pending = false;
-					if (err == ERROR_MORE_DATA) {
-						on_data(tmp, n);
-					} else {
-						disconnect(err == ERROR_BROKEN_PIPE ? "pipe closed" : "pipe read failed", err);
-						next_connect = GetTickCount64() + kReconnectMs;
-					}
-				}
-			}
+		{
+			std::lock_guard<std::mutex> lock(mutex_);
+			pump(now_ms());
 		}
-		std::lock_guard<std::mutex> lock(mutex_);
-		pump(GetTickCount64());
 	}
 
-	if (read_pending) {
-		DWORD n;
-		g_orig.CancelIoEx(pipe, &rov);
-		g_orig.GetOverlappedResult(pipe, &rov, &n, TRUE);
-	}
 	disconnect("port closed", 0);
-	g_orig.CloseHandle(rov.hEvent);
+	g_orig.CloseHandle(pipe_read_.hEvent);
 	if (pace_timer) g_orig.CloseHandle(pace_timer);
 }
 
@@ -542,7 +617,8 @@ BOOL VirtualPort::finish_sync_or_pending(Request *r, std::unique_lock<std::mutex
 // ---- API ------------------------------------------------------------------------------------------
 
 BOOL VirtualPort::read(void *buf, DWORD n, DWORD *done, OVERLAPPED *ov, LPOVERLAPPED_COMPLETION_ROUTINE routine) {
-	ULONGLONG now = GetTickCount64();
+	sync_pause();
+	ULONGLONG now = now_ms();
 	bool async = overlapped_ && ov;
 	if (done) *done = 0;
 	if (!buf && n) {
@@ -621,6 +697,7 @@ BOOL VirtualPort::read(void *buf, DWORD n, DWORD *done, OVERLAPPED *ov, LPOVERLA
 }
 
 BOOL VirtualPort::write(const void *buf, DWORD n, DWORD *done, OVERLAPPED *ov, LPOVERLAPPED_COMPLETION_ROUTINE routine) {
+	sync_pause();
 	if (done) *done = 0;
 	double ticks;
 	{
@@ -644,7 +721,7 @@ BOOL VirtualPort::write(const void *buf, DWORD n, DWORD *done, OVERLAPPED *ov, L
 				SetLastError(ERROR_OPERATION_ABORTED);
 				return FALSE;
 			}
-			LONGLONG now = ticks_now();
+			LONGLONG now = now_ticks();
 			tx_wire_.set_byte_ticks(ticks, now);
 			tx_wire_.push(buf, n, now);
 			tx_queued_ = tx_wire_.size();
@@ -663,12 +740,13 @@ BOOL VirtualPort::write(const void *buf, DWORD n, DWORD *done, OVERLAPPED *ov, L
 	}
 	if (done) *done = n;
 	tx_total_ += n;
-	if (!paced) raise_events(EV_TXEMPTY, GetTickCount64()); // paced: once the line is empty
+	if (!paced) raise_events(EV_TXEMPTY, now_ms()); // paced: once the line is empty
 	SetLastError(ERROR_SUCCESS);
 	return TRUE;
 }
 
 BOOL VirtualPort::flush() {
+	sync_pause();
 	if (tx_queued_ != 0) {
 		std::unique_lock<std::mutex> lock(tx_mutex_);
 		tx_moved_.wait(lock, [&] { return tx_closed_ || tx_wire_.empty(); });
@@ -677,6 +755,7 @@ BOOL VirtualPort::flush() {
 }
 
 BOOL VirtualPort::wait_comm_event(DWORD *mask_out, OVERLAPPED *ov) {
+	sync_pause();
 	bool async = overlapped_ && ov;
 	std::unique_lock<std::mutex> lock(mutex_);
 	if (closing_) {
@@ -717,6 +796,7 @@ BOOL VirtualPort::wait_comm_event(DWORD *mask_out, OVERLAPPED *ov) {
 }
 
 BOOL VirtualPort::set_comm_mask(DWORD mask) {
+	sync_pause();
 	std::lock_guard<std::mutex> lock(mutex_);
 	mask_ = mask;
 	history_ = 0;
@@ -731,6 +811,7 @@ BOOL VirtualPort::set_comm_mask(DWORD mask) {
 }
 
 BOOL VirtualPort::get_comm_mask(DWORD *mask) {
+	sync_pause();
 	if (!mask) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -741,6 +822,7 @@ BOOL VirtualPort::get_comm_mask(DWORD *mask) {
 }
 
 BOOL VirtualPort::purge(DWORD flags) {
+	sync_pause();
 	if ((flags & PURGE_TXCLEAR) && tx_queued_ != 0) {
 		std::lock_guard<std::mutex> lock(tx_mutex_);
 		tx_wire_.clear();
@@ -760,6 +842,7 @@ BOOL VirtualPort::purge(DWORD flags) {
 }
 
 BOOL VirtualPort::clear_comm_error(DWORD *errors, COMSTAT *stat) {
+	sync_pause();
 	std::lock_guard<std::mutex> lock(mutex_);
 	if (errors) *errors = errors_;
 	errors_ = 0;
@@ -772,6 +855,7 @@ BOOL VirtualPort::clear_comm_error(DWORD *errors, COMSTAT *stat) {
 }
 
 BOOL VirtualPort::get_comm_state(DCB *dcb) {
+	sync_pause();
 	if (!dcb) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -782,6 +866,7 @@ BOOL VirtualPort::get_comm_state(DCB *dcb) {
 }
 
 BOOL VirtualPort::set_comm_state(const DCB *dcb) {
+	sync_pause();
 	if (!dcb) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -797,6 +882,7 @@ BOOL VirtualPort::set_comm_state(const DCB *dcb) {
 }
 
 BOOL VirtualPort::get_comm_timeouts(COMMTIMEOUTS *t) {
+	sync_pause();
 	if (!t) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -807,6 +893,7 @@ BOOL VirtualPort::get_comm_timeouts(COMMTIMEOUTS *t) {
 }
 
 BOOL VirtualPort::set_comm_timeouts(const COMMTIMEOUTS *t) {
+	sync_pause();
 	if (!t) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -817,6 +904,7 @@ BOOL VirtualPort::set_comm_timeouts(const COMMTIMEOUTS *t) {
 }
 
 BOOL VirtualPort::setup_comm(DWORD in_queue, DWORD out_queue) {
+	sync_pause();
 	std::lock_guard<std::mutex> lock(mutex_);
 	in_queue_ = in_queue;
 	out_queue_ = out_queue;
@@ -832,6 +920,7 @@ BOOL VirtualPort::setup_comm(DWORD in_queue, DWORD out_queue) {
 }
 
 BOOL VirtualPort::escape(DWORD func) {
+	sync_pause();
 	std::lock_guard<std::mutex> lock(mutex_);
 	switch (func) {
 		case SETDTR: modem_lines_ |= 1; break;
@@ -844,6 +933,7 @@ BOOL VirtualPort::escape(DWORD func) {
 }
 
 BOOL VirtualPort::get_modem_status(DWORD *status) {
+	sync_pause();
 	if (!status) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -854,6 +944,7 @@ BOOL VirtualPort::get_modem_status(DWORD *status) {
 }
 
 BOOL VirtualPort::get_properties(COMMPROP *p) {
+	sync_pause();
 	if (!p) {
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
@@ -963,6 +1054,7 @@ constexpr ULONG kSerialDtrState = 1, kSerialRtsState = 2;
 // some games reach us only through these IOCTLs (a loader may translate their comm calls). Each
 // one maps to the same port state as the comm API.
 BOOL VirtualPort::device_io_control(DWORD code, void *in, DWORD in_size, void *out, DWORD out_size, DWORD *returned, OVERLAPPED *ov) {
+	sync_pause();
 	if ((code >> 16) != kFileDeviceSerialPort) {
 		SetLastError(ERROR_INVALID_FUNCTION);
 		return FALSE;
@@ -1199,6 +1291,7 @@ BOOL VirtualPort::device_io_control(DWORD code, void *in, DWORD in_size, void *o
 }
 
 BOOL VirtualPort::cancel(bool calling_thread_only, OVERLAPPED *ov) {
+	sync_pause();
 	std::lock_guard<std::mutex> lock(mutex_);
 	DWORD tid = GetCurrentThreadId();
 	int cancelled = 0;

@@ -1,4 +1,5 @@
 using Godot;
+using Xrcade.Cabinets;
 
 namespace Xrcade.Api;
 
@@ -119,7 +120,14 @@ public partial class GameScreen : MeshInstance3D
 
     public override void _Process(double delta)
     {
-        if (!IsLive || IdleSeconds <= 0f)
+        if (!IsLive)
+            return;
+        if (_capture != null && _capture.Node != null && GamePause.IsPaused(_capture.Node.Get("pid").AsInt32()))
+        {
+            _sinceFrame = 0;
+            return;
+        }
+        if (IdleSeconds <= 0f)
             return;
         _sinceFrame += delta;
         if (_sinceFrame > IdleSeconds)

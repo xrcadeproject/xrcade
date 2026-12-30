@@ -37,6 +37,8 @@ int run_pace_tail(const char *name);
 int run_unpaced(const char *name);
 int run_real(const char *real, const char *plain, const char *control);
 void install_fake_driver();
+int run_pause(const char *port);
+int run_pause_timeout(const char *port);
 
 // redirects.cpp / settings_test.cpp
 void install_loader_redirect();

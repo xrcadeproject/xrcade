@@ -58,6 +58,26 @@ public static class SoundSettings
         Format = "0",
     };
 
+    public static readonly BoolSetting PauseGames = new()
+    {
+        Path = "sound.pause_games",
+        Label = "Pause games you walk away from (experimental)",
+        Default = false,
+    };
+
+    public static readonly FloatSetting PauseAfter = new()
+    {
+        Path = "sound.pause_after",
+        Label = "Pause after",
+        Min = 5f,
+        Max = 120f,
+        Step = 1f,
+        Default = 20f,
+        Unit = "s",
+        Format = "0",
+        Enabled = () => PauseGames.Value,
+    };
+
     public static readonly ChoiceSetting Room = new()
     {
         Path = "sound.room",
@@ -106,6 +126,8 @@ public static class SoundSettings
     public static bool Muted => Mute.Value;
     public static float VolumeScale => Math.Clamp(Volume.Value / 100f, 0f, 1f);
     public static float ReachMeters => Math.Clamp(Reach.Value, Reach.Min, Reach.Max);
+    public static bool PauseGamesOn => PauseGames.Value;
+    public static double PauseAfterSeconds => Math.Clamp(PauseAfter.Value, PauseAfter.Min, PauseAfter.Max);
 
     /// <summary>Overall game sound factor: the Volume slider and the Mute games switch.</summary>
     public static float OutputScale => ModeValue == GameSoundMode.Off ? 1f : Muted ? 0f : VolumeScale;

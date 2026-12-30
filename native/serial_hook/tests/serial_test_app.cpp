@@ -21,6 +21,8 @@
 //                                             required .ini settings override
 //   serial_test_app ping COM9                 one PING/PONG
 //   serial_test_app numbers en-US             the user's region this process sees
+//   serial_test_app pause COM50               reads 36 byte frames (header, checksum, timeout) until a stop frame
+//   serial_test_app pause-timeout COM51       one 600 ms read with no data, for a paused timeout check
 // Before testing, the app waits (up to 15 s) until xrcade_serial_hook.dll is loaded, like a game
 // that opens its ports a while after start-up. Exit code = number of failed checks.
 #include "test_support.h"
@@ -579,6 +581,8 @@ int main(int argc, char **argv) {
 	else if (cmd == "real" && argc > 4) run_real(argv[2], argv[3], argv[4]);
 	else if (cmd == "redirect" && argc > 4) run_redirect(argv[2], argv[3], argv[4]);
 	else if (cmd == "settings" && argc > 3) run_settings(argc, argv);
+	else if (cmd == "pause" && argc > 2) run_pause(argv[2]);
+	else if (cmd == "pause-timeout" && argc > 2) run_pause_timeout(argv[2]);
 	else check(false, "known_command", "%s", cmd.c_str());
 	printf("DONE failures=%d\n", g_failures);
 	return g_failures;

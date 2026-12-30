@@ -199,6 +199,21 @@ internal sealed class GameStart
     {
         if (_state != State.Running)
             return;
+        int stoppedPid = Pid;
+        if (stoppedPid > 0)
+        {
+            if (GodotObject.IsInstanceValid(GamePauses.Instance))
+            {
+                GamePauses.Instance.ContinueBeforeStop(_section, stoppedPid);
+            }
+            else
+            {
+                GamePause.Continue(stoppedPid);
+                var wait = Stopwatch.StartNew();
+                while (GamePause.IsPaused(stoppedPid) && wait.ElapsedMilliseconds < 2000)
+                    System.Threading.Thread.Sleep(5);
+            }
+        }
         string program = Program;
         Pid = 0;
         SetState(State.Stopping);

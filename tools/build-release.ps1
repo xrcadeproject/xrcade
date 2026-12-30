@@ -70,6 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw "The export failed ($LASTEXITCODE)" }
 
 Get-ChildItem -Path (Join-Path $root 'native\*\bin\xrcade_*_hook.dll') | Copy-Item -Destination $out
 Copy-Item -LiteralPath (Join-Path $root 'native\room_sound\bin\xrcade_room_sound.dll') -Destination (Join-Path $out 'xrcade_room_sound.dll') -Force
+Copy-Item -LiteralPath (Join-Path $root 'native\game_guard\bin\xrcade_game_guard.exe') -Destination $out
 # The mod that mai cross connect loads into the game.
 $cross = Join-Path $root 'addons\xrcade_cross_connect\game'
 if (Test-Path -LiteralPath $cross) {
@@ -95,7 +96,7 @@ foreach ($addon in 'vrm', 'Godot-MToon-Shader') {
     Copy-Item -LiteralPath (Join-Path $root "addons\$addon\LICENSE") -Destination (Join-Path $notices "$addon.txt")
 }
 
-foreach ($file in 'XRCade.exe', 'XRCade.pck', 'gpu_capture_hook.windows.x86_64.dll', 'gpu_capture_hook.windows.x86_32.dll', 'xrcade_stream.windows.x86_64.dll', 'xrcade_serial_hook.dll', 'xrcade_relay_hook.dll', 'xrcade_sound_hook.dll', 'xrcade_room_sound.dll', 'data_xrcade_windows_x86_64\datachannel.dll', 'data_xrcade_windows_x86_64\libcrypto-3-x64.dll', 'data_xrcade_windows_x86_64\libssl-3-x64.dll') {
+foreach ($file in 'XRCade.exe', 'XRCade.pck', 'xrcade_game_guard.exe', 'gpu_capture_hook.windows.x86_64.dll', 'gpu_capture_hook.windows.x86_32.dll', 'xrcade_stream.windows.x86_64.dll', 'xrcade_serial_hook.dll', 'xrcade_relay_hook.dll', 'xrcade_sound_hook.dll', 'xrcade_room_sound.dll', 'data_xrcade_windows_x86_64\datachannel.dll', 'data_xrcade_windows_x86_64\libcrypto-3-x64.dll', 'data_xrcade_windows_x86_64\libssl-3-x64.dll') {
     if (-not (Test-Path -LiteralPath (Join-Path $out $file))) { throw "$file is missing in $out" }
 }
 $size = (Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
