@@ -69,7 +69,11 @@ bool in_temp_dir(const std::wstring &path) {
 	wchar_t dir[MAX_PATH + 1];
 	DWORD n = GetTempPathW(MAX_PATH + 1, dir);
 	if (!n || n >= MAX_PATH + 1) return false;
-	std::wstring prefix = strip_prefix(std::wstring(dir, n));
+	// TEMP may be a short name such as RUNNER~1, the path of a handle never is.
+	wchar_t long_dir[MAX_PATH + 1];
+	DWORD long_n = GetLongPathNameW(dir, long_dir, MAX_PATH + 1);
+	if (!long_n || long_n >= MAX_PATH + 1) return false;
+	std::wstring prefix = strip_prefix(std::wstring(long_dir, long_n));
 	std::wstring p = strip_prefix(path);
 	return p.size() > prefix.size() && _wcsnicmp(p.c_str(), prefix.c_str(), prefix.size()) == 0;
 }
