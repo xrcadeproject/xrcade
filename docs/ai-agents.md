@@ -110,6 +110,11 @@ dotnet run --project tests/Depth.Tests                # depth block layout and l
 dotnet run --project tests/InStore.Tests              # three machines linked, after native/relay_hook/build.ps1
 dotnet run --project tests/Play.Tests                 # plan of the pictures, flow over the internet
 dotnet run --project tests/Avatars.Tests              # avatar files, broken ones too; add paths of .vrm files to check them
+dotnet run --project tests/PausePlan.Tests            # automatic pause decisions
+dotnet run --project tests/GamePause.Tests            # stop and continue a process, guard, and exit paths
+./native/room_sound/tests/run-tests.ps1               # builds both sound DLLs, then RoomSound.Tests and RoomMode.Tests
+dotnet run --project tests/RoomMode.Tests             # room sound chain; needs native/sound_hook and native/room_sound builds
+dotnet run --project tests/SoundHook.Tests            # sound hook cases; needs native/sound_hook build
 ```
 
 In Godot, with an empty folder as settings. The cabinets are repositories of their own in `mods/`: `./tools/get-cabinets.ps1 -Source` gets them. Lines with `ring` or `washer` need them:
@@ -118,9 +123,11 @@ In Godot, with an empty folder as settings. The cabinets are repositories of the
 $env:APPDATA = "<empty folder>"
 godot --headless --xr-mode off --path . --import      # script and scene errors
 godot --headless --xr-mode off --path . --script res://tests/Start.Api/start_screen_test.gd -- --world=arcade --cabinets=washer,ring
+godot --headless --xr-mode off --path . --script res://tests/Loading.Api/loading_test.gd -- --world=arcade --cabinets=washer,ring
 godot --headless --xr-mode off --path . --script res://tests/Spots.Api/spots_test.gd -- --world=arcade --cabinets=washer,ring@left
 godot --headless --xr-mode off --path . --script res://tests/Spots.Api/anchors_test.gd -- --world=arcade --cabinets=washer,ring@left
 godot --headless --xr-mode off --path . --script res://tests/Sound.Api/sound_test.gd -- --world=arcade --cabinets=washer,ring
+godot --headless --xr-mode off --path . --script res://tests/Pause.Api/pause_test.gd -- --world=arcade --cabinets=washer,ring   # about 80 s
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/api_test.gd -- --game-phase=washer:Result
 godot --headless --xr-mode off --path . --script res://mods/washer/tests/serial_test.gd      # touch and light protocols of MaiDXR
 godot --headless --xr-mode off --path . --script res://tests/GameState.Api/effects_test.gd
@@ -138,7 +145,7 @@ godot --xr-mode off --path . --script res://tests/Xr.Api/cameras_test.gd -- --wo
 godot --headless --xr-mode off --path . --script res://tests/Xr.Api/hands_test.gd -- --world=plain --cabinets=washer,ring   # hands stop at each cabinet
 ```
 
-`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. `GODOT=<godot> sh tests/GameStart.Api/run.sh <empty folder>` starts a test game from the menu. `GODOT=<godot> sh tests/Resolution.Api/run.sh <empty folder>` opens a test window for the custom resolution. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first. `native/depth_hook/tests/run-tests.ps1` also runs `layer_plan_test`, the rule plan and the stable plan without Direct3D, and an end-to-end layer, overlap and rules scene.
+`GODOT=<godot> sh tests/Packages.Api/run.sh <empty folder>` creates, exports, imports, updates and removes a sample cabinet and room, then installs and updates them from a stand-in for GitHub (it needs Node.js). With `SHOT_OUT=<folder>` and without `--headless` in `run.sh` it writes pictures of the menus. `GODOT=<godot> sh tests/InStore.Api/run.sh <empty folder>` links two XRCades with a test game each. `GODOT=<godot> sh tests/Avatars.Api/run.sh <empty folder>` loads and changes avatars, then lets two XRCades see each other, in the local network and through a local room service; no other XRCade may run meanwhile. `GODOT=<godot> sh tests/Cards.Api/run.sh <empty folder>` types on the on-screen keyboard and holds cards to both cabinets, with a test game that reads them. `GODOT=<godot> sh tests/GameStart.Api/run.sh <empty folder>` starts a test game from the menu. `GODOT=<godot> sh tests/Resolution.Api/run.sh <empty folder>` opens a test window for the custom resolution. `tests/Play.Api/places_test.gd` checks shared places with two XRCades and a local room service; its header has the command lines. The hooks have `native/<name>_hook/tests/run-tests.ps1`, and `tests/IoBoard.Api/api_test.gd` needs the I/O board one first. `native/sound_hook/tests/run-tests.ps1` builds and tests the sound hook, and `native/game_guard/tests/run-tests.ps1` builds and tests the pause guard. `native/depth_hook/tests/run-tests.ps1` also runs `layer_plan_test`, the rule plan and the stable plan without Direct3D, and an end-to-end layer, overlap and rules scene.
 
 - The program ends with 0 when all checks passed. Read the output as well: a script error does not always change the exit code.
 - No test starts a real game. For a test with one, ask the owner, use a copy of its folder and mute the PC.

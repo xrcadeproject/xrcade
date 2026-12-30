@@ -66,7 +66,8 @@ A **CabinetSpot** is a place where a cabinet can stand. Add one with **Ctrl+A** 
 The **Cabinets** page has one button per spot, with the cabinet that stands there. The player picks a spot, picks a cabinet and presses **Update room**. **Empty spot** takes the cabinet out.
 
 - Every cabinet can stand in the room once. When the player puts it into another spot, it moves. If a cabinet was there, the two change places.
-- The choice is saved for each room.
+- A player's own choice is saved for each room.
+- In a Play together room, the player who opened it keeps one arrangement for everyone. Every player's cabinets get their own place; if the room has no free place, XRCade adds one when the floor has room. Moving a place moves it for all players; a guest cannot move another player's place. Guest changes and guest-added places are not saved, and each player returns to their own layout when the room ends.
 - When the player changes rooms, the cabinets move over and their games stay connected. A player who stands at a cabinet moves with it.
 - If a room has fewer fitting spots than chosen cabinets, the rest is left out in this room. The log says so.
 - In a room without a CabinetSpot, the cabinets stand in a row around 0, 0, -1.5. Keep about 5 metres along X free then.

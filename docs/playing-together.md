@@ -40,6 +40,8 @@ change the port for every connection. Two players who both sit behind one of tho
 
 All PCs need the same version of XRCade.
 
+**Places.** In a shared room, the player who opened it keeps one layout for everyone. Every player's cabinets get a place of their own, and moving a place moves it for all players. You cannot move another player's place. A guest's places are not saved; places a guest adds are removed when the guest leaves, and each guest gets their own layout back when the shared room ends.
+
 **Voice.** The microphone is off until you switch it on: on the "Voice" page, with the microphone beside "Lock" in the menu,
 with X on the left controller (A on an Index), or with V on the PC keyboard. The "Voice" page also has the device, volume, noise suppression, talking only while the button is
 held, and "Hear yourself". "Activation level" is how loud you have to be: the bar above it has to pass the mark.
@@ -63,7 +65,7 @@ plain body, or the avatar you wore before.
 ## Screens of the others
 
 Everybody in the room can play their own game on their own PC. XRCade puts the cabinet of the other player into your room:
-in a free spot, or beside yours. You see the player there and a small picture of their game.
+in its shared place, or in a free spot or beside yours when the room has no shared place. You see the player there and a small picture of their game.
 
 - The "Shared games" tab of the "Together" page sets the size (240 to 1080 lines), the pictures per second (5 to 60) and the quality of the picture
   you send. It starts with 480 lines, 15 pictures and medium quality. The picture goes to every viewer separately, so a high setting needs a lot of upload.

@@ -2,7 +2,7 @@
 
 What someone has to know about XRCade that the code does not say: how it fits together, why it was built this way, what is done, what is open, and which mistakes were already made. Read the part about your topic before you start. Update it when your work changes something here.
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-30.
 
 - [What XRCade is](#what-xrcade-is)
 - [How it fits together](#how-it-fits-together)
@@ -80,12 +80,17 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Rooms place spots, players fill them | The creator knows where a cabinet looks good, the player knows what they want to play | Fixed row, or free placing by the player |
 | A cabinet stands in the room once | Each has one game, one capture and one set of ports | Copies |
 | A room change moves cabinets and does not load them again | Running games keep their connection | Loading everything again |
+| Background loading keeps the old room, cabinet and settings page until the new one is ready | The player does not see an empty room or page while a change runs; a newer choice replaces the old job | Loading on the main thread before the swap |
+| Loaded rooms and cabinets stay in memory until XRCade closes (`KeptScenes`) | Loading a scene again before .NET garbage collection freed its script resources ended the program (`gchandle.is_released()`), and keeping it avoids breaking a running game | Freeing and reloading the same scene during the session |
 | The chosen spot is saved per room | A spot id only means something in its room | One list for all rooms |
+| In a shared room the player who opened it keeps one layout for everyone | Each player's cabinets get their own claims; moving a place moves the copies for everyone. Guest changes are not saved, and a guest returns to their own saved layout when the room ends | Each player arranging the same room differently |
 | The upper screens of MaiDXR lie on the plane of the round ones, 46 mm behind the front, behind a clear plate | The real cabinet has one monitor for both. The window is the whole printed frame, so an eye at 1.6 m still sees the picture down to its last few lines | A panel right behind the front, which showed everything but looked printed on. A smaller window hid the edges |
 | Each cabinet knows where the game's play field sits in a 9:16 picture (`KnownCircle`, `KnownAspect` on `GameCircleFit`), so the picture is in place from the first frame and after each size change | No visible jump, and the detection is only a precaution for a game with another layout | Detecting the play field again after every start and size change |
 | The menu starts a game through its batch file, minimized, and stops the game's program; only the player can do it | The batch file has the loader and its options, the game alone would not run. A package that could start programs could do anything, so `start_file` and `game_path` are reserved names and there is no method for it in the API | Starting and ending the game's program, a method in `XRCade` |
 | Stopping from the menu ends only the game's program, not the batch file that started it | The batch file can close its helpers once the game's window is gone. Ending the whole tree would not let it | Ending the batch file's process tree |
 | Cabinet lights follow the game's phase, not the game's process | They also follow a game on another PC in a shared game, and a phase that a test sets with `--game-phase` | Asking the cabinet whether its game program runs |
+| Simple sound changes only the game's Windows volume; Room sound takes the game's sound before Windows adds its delay and plays it through XRCade's own engine | Simple keeps other programs untouched and restores the game's own volume. Room gives the cabinet room effects, speaker width and sound delay; a game that Room cannot take over stays in Simple and changes back when it can | Using one capture path for every mode |
+| Automatic pause is off by default and marked experimental | After the player is out of hearing for `Pause after` seconds, the whole game program stops and continues when they return. A guard continues it if XRCade closes or crashes; other players, links, shared sound and the spectator camera keep it running. Songs are not special, so a song can skip | Leaving every game running for the whole session |
 | The cabinet page is ordered by use, with folds for the rest | The game's state and its buttons come first, the program and rarely needed rows sit behind groups that open, so Play and Look are near the top | One tab per topic with every row open |
 | Operator buttons (Test, Service, Coin) are on the Play tab of a cabinet's page | The real cabinets do not have them on the outside | Buttons on the cabinet |
 | The card number is written to the loader's card file, and the card key is held | The loader reads the file again while its key is down, so nothing has to be hooked. The owner asked for this one exception to "nothing in the game's folder changes" | Emulating a card reader |
@@ -114,6 +119,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Without usable depth the screen stays flat | The picture is still right, only flat, and the game keeps running | Hiding the screen or guessing depth |
 | MaiDXR is taken apart by runs of draws, not by depth | It is a flat game with no depth buffer. The cabinet's rules give each draw a fixed layer from its own facts; consecutive draws of the same layer are one run, and the difference before and after the run is that layer's picture | Reading depth that does not exist |
 | Every layer is a tile of its own picture, at `TotalDepth * depth[k]` behind the glass, with the rule layers at 1, 0.15, 0.10, 0.05 and 0 of `TotalDepth` | What a note hides is still real in the layer below, so nothing has to be guessed and thin notes do not smear when seen from the side. The ring lies 9 cm behind the glass in MaiDXR, so a 30 cm spread hid it behind the cabinet rim from the side | One ray into one picture, which fills hidden parts with the nearest visible place |
+| Two players in one MaiDXR window get a layer stack per half | One stack let a part of the right play field take the layer the left one had reached, so it looked enlarged and too close. Each half now has its own order and split, and the picture stays flat until a new split is known | One depth order for the whole window |
 | A new split is used only after the background has been stable for 0.5 s, and layers are cleared on sleep or resize | The draw list changes every frame; a split at once would flicker and leave stale tiles | A new atlas every frame |
 | Fixed rules decide the layer while a start was seen in the last 500 ms; otherwise the learned split does | MaiDXR's menus and its song need different plans, and a fixed layer must not jump when the draw order changes. Rule layers may go back down within a frame; the later difference is composited over that lower tile | Ranking every draw again on each frame |
 
@@ -126,7 +132,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Capture, touch, LEDs of WACVR | Real game, whole songs |
 | Capture, touch, buttons, lamps of MaiDXR, one and two players | Real game, whole songs |
 | Game phases, room effects, statistics banner | Real game |
-| Depth for a cabinet screen | WACVR: real game, title, song select, result and a song. The song shows the estimated tunnel, the menus the layers. MaiDXR: the layers in a song and on the song list. Not in a headset |
+| Depth for a cabinet screen | WACVR: real game, title, song select, result and a song. The song shows the estimated tunnel, the menus the layers. MaiDXR: the layers in a song and on the song list. Not in a headset. Two players: hook test programs only, not in the real game or a headset |
 | I/O board next to a loader | Real game. WACVR with free play off: every Coin from the Play tab raised the credit counter by one, Service gave a credit, Test opened the test menu. MaiDXR with free play off: five coins gave one credit, as its settings ask, Service gave a credit, Test opened the test menu and Service moved its cursor |
 | Serial port speed (experimental) | WACVR: starts with it on, touch works on both ports, no serial errors. It makes nothing faster. From touch to picture, 60 touches each: off 41 to 42 ms, 921600 41 ms, 115200 45 ms, 9600 81 ms. MaiDXR: the same, median of 60 touches: off 43 to 45 ms, 921600 43 to 47 ms, 9600 69 ms |
 | Virtual camera, photo taken and saved | Real game (MaiDXR) |
@@ -137,8 +143,12 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Graphics page, effects | Desktop |
 | Frame time | About 355 fps at headset size with both cabinets and glow on an RTX 4070, see [performance.md](performance.md) |
 | On-screen keyboard | Automatic test and pictures |
+| Background loading | Automatic test (`loading_test`) and stall probe. Longest loading frames 20 to 80 ms, start 221 ms; the 20 ms goal is missed. Not in a headset |
+| Game sound Simple and Room | Automatic tests, including the sound hook and room engine against a test sound program. Not tried with a real game |
+| Automatic pause | Automatic tests (`PausePlan.Tests`, `GamePause.Tests`, `Pause.Api`). Off by default and experimental; not tried with a real game or in a headset |
+| Shared places in a room | Automatic test with two XRCades on one PC and the local room service. Not between two PCs, in a real game or in a headset |
 | Player cards, also lying on the reader | Automatic test with a test game that reads the file while the key is down. Not with a real game, not in a headset |
-| Playing together | See [below](#playing-together-where-it-stands-2026-12-25) |
+| Playing together | See [below](#playing-together-where-it-stands-2026-12-30) |
 | VRM avatars | Loading takes 12 to 200 ms in the background, the longest frame meanwhile was 20 ms. The own avatar costs about 0.25 ms per frame (desktop 1600 x 1200, RTX 4070, a detailed avatar). Automatic test and pictures with seven real VRM 0.x files and generated ones of 0.x and 1.0. Sending between two XRCades on one PC, also through a room service. Not in a headset, not with a real file of VRM 1.0, not between two PCs |
 | Exported build | Starts, loads both cabinets, finds a room in the online list and joins it: two copies on one PC |
 | Browser for avatars, cabinets and rooms | Automatic test with a list on the PC. The official list is read from the main branch of the repository |
@@ -150,12 +160,15 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 - Note reading, sticky hands, touch areas and note haptics: not tried in a headset.
 - Depth for a cabinet screen: WACVR's estimated tunnel and layers were seen in the real game, not in a headset.
 - MaiDXR's layers: seen in the real game with one player, in a song and on the song list. Two players, harder charts and a headset are open.
+- Automatic pause, Room sound and MaiDXR layers with two players: automatic tests only, not tried with a real game or in a headset.
 - The new way to change the resolution, in a real headset. `tests/Xr.Api` only uses a stand-in.
 - Everything in a headset: reach, sizes, menu, glow, foveated rendering, turned cabinets, comfort when a room change moves the player.
 
 **Known gaps**
 
 - Avatars: body trackers were only tried with made-up ones. Arms get at most 30 % longer to reach a controller, so very short ones do not arrive. An avatar without a picture of its own shows a symbol in the menu.
+- Automatic pause is experimental and off by default. It does not work properly during a song: the song can skip.
+- Loading rooms, cabinets and avatars runs in the background, but the longest loading frames are 20 to 80 ms and start is 221 ms. The 20 ms goal is missed.
 - **Plain floor** has no spots on purpose. It shows the row.
 - MaiDXR, 95 % of the model lines against the drawings: back sheets, side lamps, camera, speaker panel and arm in plan within 3 mm; arm ends, casters, foot recess and mains recess within 5 mm; speaker openings 5.5 mm, levelling feet 6.3 mm. The mat outline is within 1 mm. The back is measured on the picture of the rear, not on dimensions. Not copied: the outline of the name plate (it is the MaiDXR logo, as wide as the real one), the type labels on the back. WACVR: wheel holders within 4 mm.
 - Of 32-bit games only the picture works. The serial, I/O, touch, camera and state hooks are 64-bit only.
@@ -183,6 +196,7 @@ Each of these cost time once.
 - **Shared functions.** A function that sends LED colours may send other commands too. Use `when` in the profile.
 - **Restart of the game.** Windows can give the new process the old id. Compare the start time as well.
 - **Administrator.** A game that runs as administrator can only be hooked by an XRCade that does too.
+- **Delete `native/<hook>/build` before building a DLL to commit.** Run `native/<hook>/tests/run-tests.ps1` again to build the release DLL.
 - **The depth buffer is not the window.** It starts at the window's top left corner and is shorter than the window; map the window into it instead of assuming it fills the window.
 - **The backdrop covers the rim of the depth picture.** The rim pixel is not the glass: `RimFit` fits a straight line through the notes and reads that line at the rim.
 - **The depth shader needs `EYE_OFFSET`.** `INV_VIEW_MATRIX` belongs to the middle between both eyes, so without it both get the same picture.
@@ -222,6 +236,8 @@ Each of these cost time once.
 - **A test program may need its DLL beside it.** `io_test_app.exe` ends at once without it, and the I/O board test then reports that nothing connects.
 - **A release build ignores `--script`.** Start a test in it through an `override.cfg` with an autoload beside the `.exe`, and delete that file afterwards.
 - **Averages hide stalls.** XRCade ran at high frame rates and still froze twice a second. List the longest frames.
+- **Loaded rooms and cabinets stay in memory for the session.** Loading one again before .NET garbage collection ran crashed with `gchandle.is_released()`. `KeptScenes` keeps them until exit, and `tests/Loading.Api/loading_test.gd` guards the loading path. Do not free them early.
+- **`sticky_test` can crash at exit after passing under heavy load.** .NET finalizers run during shutdown; not fixed.
 
 - **A second XRCade in the network joins the test.** Two pairs at a time spoil each other's result. Check that UDP port 47630 is free.
 - **Two programs that test each other must wait for each other**, not for a time. One that is done leaves the room.
@@ -246,6 +262,7 @@ Each of these cost time once.
 | 2026-12-25 | Player cards with card readers on both cabinets, on-screen keyboard |
 | 2026-12-25 | VRM avatars: import, change during a game, sent to other players |
 | 2026-12-27 | Settings menu: cabinets first, Play / Look / Touch / Setup, groups that open, Start and Stop game, lights that follow the game |
+| 2026-12-30 | Background loading and loading signs; shared places; Sound page Simple and Room; automatic pause; two-player layers for MaiDXR |
 
 `git log` has the details. The commit bodies say why.
 
@@ -258,7 +275,7 @@ Each of these cost time once.
 - No names of real games, no passwords, no paths of a private PC.
 - Change the date at the top.
 
-## Playing together: where it stands (2026-12-25)
+## Playing together: where it stands (2026-12-30)
 
 | Part | State |
 |---|---|
@@ -269,6 +286,7 @@ Each of these cost time once.
 | MaiDXR shared by one PC (PyroWave) | Real game on one PC. Not with two PCs |
 | Rooms over the internet: code, invitation, list | Automatic test, two XRCades on one PC with the service on the same PC. The list and the code also with the real service. Not between two PCs |
 | Cabinets and screens of players with their own game | Automatic test, two XRCades on one PC. Not between two PCs |
+| Shared places of cabinets in a room | Automatic test, two XRCades on one PC with the local room service. Guest places are not saved; not between two PCs, in a real game or in a headset |
 | H.264 picture and Opus sound for the internet | Same test |
 | In-store connect (`Scripts/InStore`) | WACVR: two, three and four copies on one PC, each with its own XRCade, from the matching room through a song to the result. Versus with two and three, co-op with two and four, and three of the machines took a turn as host. Not over the internet, and not with a game that is logged in to a server: the test copies were offline with only the lock on the mode removed. MaiDXR: two copies on one PC, one guest on each, two songs together to the result, each machine recruited once, with mai cross connect off. With two guests on each, four in all, one song to the result, and both machines showed the same four scores. A test driver pressed the buttons and set the machine group and the standard machine. Not with two PCs, or players who are logged in |
 | mai cross connect (`mai-cross-connect`) | Common state and transport tested. The mod loads in the game's script runtime. Not played |

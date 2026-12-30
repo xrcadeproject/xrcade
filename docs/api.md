@@ -68,6 +68,8 @@ A place in a room where a cabinet can stand. The player chooses which one. See [
 | signal `phase_changed(old: int, new: int)` | The game of this spot's cabinet changed its phase. Not sent when another cabinet arrives: read `Phase` then |
 | signal `detail_changed(detail: Dictionary)` | The detail of that game changed |
 
+In a room shared through Play together, the player who opened it keeps one arrangement for everyone. Every player's cabinets get their own places; guest changes are not saved, and a guest's own saved arrangement returns when the shared room ends.
+
 ## GameScreen (MeshInstance3D)
 
 Shows the cabinet's game. Without a mesh it makes a flat rectangle that faces +Z. All screens of a cabinet share one capture.
@@ -87,6 +89,8 @@ Shows the cabinet's game. Without a mesh it makes a flat rectangle that faces +Z
 | signal `live_changed(live: bool)` | The picture came or went |
 
 A `StandardMaterial3D` as `ScreenMaterial` gets the picture as its emission. A `ShaderMaterial` gets `capture_texture` (sampler2D), `crop` (vec4 with x, y, width, height) and `live` (bool).
+
+While XRCade has paused a live game, `IdleSeconds` does not run: `IsLive` stays true and the last frame stays until the game continues.
 
 ## PressArea (Area3D)
 
@@ -135,6 +139,8 @@ The other end of a serial port that the game opens. The PC needs no real COM por
 | signal `opened`, `closed` | The game opened or closed the port |
 
 A signal comes with the next frame. A device whose setup is many questions is faster with a `Responder`: it gets the bytes and returns the answer. It also gets an empty array each time the game opens the port. It runs on another thread. Use only variables that nothing else uses, and of this node `Send`, `Post`, `SetRepeated`, `Repeating` and `SessionNote`.
+
+When XRCade pauses a game, its open serial ports stay open. Bytes left in flight are dropped, and only the latest state written while the port is blocked is sent once the game reads again.
 
 ```gdscript
 extends Node

@@ -23,7 +23,7 @@ The **Start game** button is off while the game starts or stops. When the game d
 - If Windows asks for permission to run the file, that question is only on the PC screen.
 - XRCade closes only the game's program, not the batch file that started it.
 
-Choose on the **Cabinets** page of the settings panel, in VR. At the top are the places of the room: pick a place, pick a cabinet and press **Update room**. Put a cabinet into another place and it moves there; if one was there, the two change places. **Empty spot** takes it out. The choice is saved for each room. In a room without places, such as **Plain floor**, select the cards of the cabinets you want and they stand in a row. A cabinet that stays keeps its running game connected. The desktop start-up menu (`Scenes/UI/start_up_menu.tscn`) sets the same choice, and the world, before entering the room.
+Choose on the **Cabinets** page of the settings panel, in VR. At the top are the places of the room: pick a place, pick a cabinet and press **Update room**. Put a cabinet into another place and it moves there; if one was there, the two change places. **Empty spot** takes it out. A player's own choice is saved for each room. In a room shared with other players, the player who opened it keeps one layout for everyone: every player's cabinets get a place of their own, moving a place moves it for all players, and you cannot move another player's place. A guest's changes are not saved, and a guest gets their own layout back when the shared room ends. In a room without places, such as **Plain floor**, select the cards of the cabinets you want and they stand in a row. A cabinet that stays keeps its running game connected. The desktop start-up menu (`Scenes/UI/start_up_menu.tscn`) sets the same choice, and the world, before entering the room.
 
 The choice is saved as `cabinets.selected` in the settings file (see [Settings](#settings); a choice saved in the older `user://cabinets.cfg` is taken over once). Without a saved choice only MaiDXR is loaded, or the first cabinet there is. For a single run you can override it on the command line: `-- --cabinets=washer,ring`, or with places `-- --cabinets=washer@middle,ring@left`.
 
@@ -61,7 +61,7 @@ The room around the cabinets is a separate scene. XRCade ships three:
 | `midnight` | Midnight grid: dark, open, a glowing floor grid; the cheapest to render | `Scenes/Worlds/midnight_grid.tscn` |
 | `plain` | Plain floor under a sky (the earlier start-up world) | `Scenes/Worlds/plain_floor.tscn` |
 
-Pick one on the **Room** page of the settings panel, where it changes at once, or in the desktop start-up menu. It is saved as `world.selected`. The page also sets the room brightness and the ambient light. For a single run you can override the world on the command line: `-- --world=midnight`. New worlds are registered in `Scripts/Worlds/WorldRegistry.cs`; a world scene needs a floor with collision at y = 0, a `WorldEnvironment` and a `CabinetSpot` for each place where a cabinet can stand. See [docs/creating-rooms.md](creating-rooms.md).
+Pick one on the **Room** page of the settings panel, where it changes at once, or in the desktop start-up menu. It is saved as `world.selected`. The page also sets the room brightness and the ambient light. For a single run you can override the world on the command line: `-- --world=midnight`. Changing the room loads the new one in the background and fades briefly through the start screen's dark grey before showing it. The current room stays on screen until then, and a turning ring appears if the wait is longer than a quarter second. New worlds are registered in `Scripts/Worlds/WorldRegistry.cs`; a world scene needs a floor with collision at y = 0, a `WorldEnvironment` and a `CabinetSpot` for each place where a cabinet can stand. See [docs/creating-rooms.md](creating-rooms.md).
 
 The arcade room and the midnight grid react to the game: the light goes down and the neon up during a song, with a short warm glow on the result. Turn it off with **Room reacts to the game** on the Room page. It needs a profile for the game on your PC. [docs/game-state.md](game-state.md) explains how to make one, and how rooms and cabinets use the game state for their own light and animation.
 
@@ -69,7 +69,7 @@ The worlds' textures and the decoration cabinet's mesh are original and generate
 
 ## Avatars
 
-XRCade shows you as a built-in figure, or as a VRM avatar (0.x and 1.0). On the **Player** page of the settings, tab **Avatar**, press **Browse…** for the official list, or **Import…** and pick a `.vrm` file, or drop one on the desktop window. The avatar is put on at once. Change it on the same page whenever you like, also during a game.
+XRCade shows you as a built-in figure, or as a VRM avatar (0.x and 1.0). On the **Player** page of the settings, tab **Avatar**, press **Browse…** for the official list, or **Import…** and pick a `.vrm` file, or drop one on the desktop window. The new avatar is worn when it is ready; the old one stays until then. Change it on the same page whenever you like, also during a game.
 
 - Players in your room see your avatar. XRCade sends them the file, so only use avatars whose terms allow that. Point at an avatar's card to see its author and licence. See [docs/playing-together.md](playing-together.md#avatars).
 - **Your height** sets the size, so that the avatar's eyes are where yours are.
@@ -98,6 +98,7 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 
 - **Cabinets:** which cabinet stands in which place of the room, import of new ones, and the update channel and updates (Updates).
 - **Room:** the room around the cabinets and import of new ones (Rooms); its brightness, ambient light, and whether it reacts to the game, and the settings of an imported room (Room settings). See [Worlds](#worlds).
+- **Sound:** game sound off, simple or room; volume, mute and hearing distance; pausing games you walk away from; and in Room mode sound delay and room effects. See [Sound](#sound).
 - **Cards:** your player cards (see [Player cards](#player-cards)).
 - **Player:** your name, a built-in figure or VRM avatar, avatars of other players (Avatar); its colours and size (Colours); your height, own body, body trackers, view height (Body), see [Avatars](#avatars); walking speed and stick, stick dead zone, turning (Movement); hand ball size, touch area size, controller vibration and feel of the notes, with the hand position, sticky hands and the touch checks per second in groups (Hands); size and distance of the menu, hold B / Y to open it (Menu).
 - **Play together:** open or join a room and the players in it (Friends); room password, local network, in-store connect, room service (Connection); cabinets, sound and pictures of shared games (Shared games), with more rows in the groups **Playing on one cabinet** and **Screens beside each other**. See [docs/playing-together.md](playing-together.md).
@@ -106,6 +107,25 @@ Without a headset, click it with the mouse and scroll with the wheel. A **?** be
 - **Spectator:** smoothed first- or third-person desktop camera (shown in the main window while in VR), up to four third-person cameras in the room to grab and move (a short press on one selects it), settings button on the PC screen, field of view, desktop frame limit.
 - **MaiDXR** (when loaded): see [its repository](https://github.com/xrcadeproject/maidxr-cabinet).
 - **WACVR** (when loaded): see [its repository](https://github.com/xrcadeproject/wacvr-cabinet).
+
+### Sound
+
+The **Sound** page has these rows for every game:
+
+| Row | Default | What it does |
+|---|---|---|
+| Game sound | Simple | **Off**, **Simple** or **Room** |
+| Mute games | Off | Silences game sound in Simple and Room |
+| Volume | 100% | Volume of game sound in Simple and Room |
+| Hearing distance | 6 m | Distance at which a game can still be heard, 1.5 to 20 m |
+| Pause games you walk away from (experimental) | Off | Stops a game after it has been out of hearing |
+| Pause after | 20 s | Wait before pausing, 5 to 120 s; shown when pausing is on |
+
+**Simple** changes only the volume of the game's program in Windows as you walk away. Windows and other programs stay as they are, and the game gets its own volume back when XRCade closes or crashes.
+
+**Room** plays the game's sound through XRCade's own engine from the cabinet, with **Sound delay** (0 to 150 ms, 0 at first) and the group **Room effects**: **Room** (**Off**, **Small room**, **Arcade** or **Large hall**; **Arcade** at first), **Reverb** (50% at first), **Bass** (0 dB at first) and **Speaker width** (100% at first). The game stays silent in Windows while XRCade plays it. A game that Room cannot take over keeps **Simple**, with a line on the page, and changes to **Room** by itself when it can. A game that was already playing its sound before XRCade started keeps **Simple** until it is started again.
+
+With pausing on, a game out of hearing for **Pause after** seconds stops with its last picture dimmed and a pause sign on each main screen, and goes on when you come back. It is left alone while another player uses, watches or stands near it, while it is linked or its sound is shared, while the spectator camera shows it, during its first minute, and while the start screen, play lock or the cabinet's **Play** tab is open. XRCade continues a paused game when it closes or crashes, when the setting is turned off, and when the room or cabinet changes. It does not work properly during a song: the song can skip.
 
 ### Cabinet page
 
@@ -174,7 +194,7 @@ Both cabinets have the same two rows on the **Look** tab, off by default.
 | 3D effect (experimental) | Off | The picture is taken apart into at most five fixed layers that go back behind the glass, the background farthest |
 | Depth | 30 cm | How far the background goes back behind the glass. 5 to 60 cm, steps of 5 |
 
-**Depth** is greyed out while the effect is off. MaiDXR's layers stay off while another player's game shows on the cabinet. Nothing comes out of the glass. Other players in the room see the flat picture.
+When two players use MaiDXR side by side, each half of the picture gets its own layers. **Depth** is greyed out while the effect is off. MaiDXR's layers stay off while another player's game shows on the cabinet. Nothing comes out of the glass. Other players in the room see the flat picture.
 
 To change a button's key, press it on the PC keyboard while the key dialog is open, or pick it there.
 
@@ -182,7 +202,7 @@ Press a text field to open the **on-screen keyboard**; a field for numbers opens
 
 **English number format** (Setup > Advanced of a cabinet) helps games that freeze or misread their songs when Windows writes numbers with a decimal comma. It only changes what the game sees, takes effect the next time the game starts, and is on by default for MaiDXR.
 
-Everything is saved to `%APPDATA%\Godot\app_userdata\xrcade\settings.json` (sections `player`, `cards`, `avatar`, `play`, `voice`, `graphics`, `spectator`, `world`, `cabinets`, `washer`, `ring`). Only changed values are written; delete the file, or press **Reset** and confirm, to get the defaults back. Edit it by hand only while XRCade is closed.
+Everything is saved to `%APPDATA%\Godot\app_userdata\xrcade\settings.json` (sections `player`, `sound`, `cards`, `avatar`, `play`, `voice`, `graphics`, `spectator`, `world`, `cabinets`, `washer`, `ring`). Only changed values are written; delete the file, or press **Reset** and confirm, to get the defaults back. Edit it by hand only while XRCade is closed.
 
 The cabinets' test, service, coin and side box buttons are in the menu, on the **Play** tab of the cabinet's page. A key stays down for as long as you hold its button, for service menus that need a long press. Their keys are on **Setup > Button keys**.
 
