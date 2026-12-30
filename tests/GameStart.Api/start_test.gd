@@ -97,8 +97,7 @@ func _run() -> void:
 		_open("WACVR / Play")
 		await _wait(0.2)
 		_press("Start game")
-		await _wait(0.3)
-		_check(_label("No start file found. Start the game once from Windows, then it is listed here."), "an unknown game says what to do")
+		_check(await _until(func() -> bool: return _label("Choose start file") and _button("C:") != null), "an unknown game opens the folders")
 		await _shoot("unknown")
 
 	print("%d failed" % _failed)

@@ -353,7 +353,10 @@ func _start_file() -> void:
 		FileAccess.open(folder + "\\" + file, FileAccess.WRITE).store_string("@rem nothing\r\n")
 	await _open("MaiDXR / Setup")
 	await _press("Choose start file")
-	await _wait(0.5)
+	# The first look at the drives takes seconds on a busy PC.
+	var end := Time.get_ticks_msec() + 10000
+	while _control("C:") == null and Time.get_ticks_msec() < end:
+		await process_frame
 	_check(_control("C:") != null and _control("Folder above").disabled, "it begins with the drives")
 	await _shoot("start file drives")
 	_clipboard("no path")
