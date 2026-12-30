@@ -25,6 +25,8 @@ public partial class GameDepth : Node
     [Export] public Rect2 LayerArea = new(0f, 0f, 1f, 1f);
     /// <summary>Most layers the hook should keep, 2 to 16.</summary>
     [Export(PropertyHint.Range, "2,16,1")] public int LayerLimit = 5;
+    /// <summary>True while the picture holds two players side by side, so each half gets its own layers.</summary>
+    [Export] public bool TwoPlayers { get; set; }
     /// <summary>The rules that give each draw its layer, in the order they are tried.</summary>
     [Export] public LayerRule[] LayerRules { get; set; } = Array.Empty<LayerRule>();
 
@@ -103,7 +105,10 @@ public partial class GameDepth : Node
             SetProcess(wantsHook);
             return;
         }
-        _link.Configure(_mode == 3 ? DepthRequest.Layers : DepthRequest.Depth,
+        DepthRequest request = _mode == 3
+            ? (TwoPlayers ? DepthRequest.LayersTwoHalves : DepthRequest.Layers)
+            : DepthRequest.Depth;
+        _link.Configure(request,
             LayerArea.Position.X, LayerArea.Position.Y, LayerArea.Size.X, LayerArea.Size.Y, LayerLimit, Rules());
         bool live = Receive(_mode == 3 ? 1 : 0);
         if (_mode == 3)

@@ -535,6 +535,437 @@ void test_no_rules_shared_signature() {
 	check(plan.layer_of(shared) == 1, "shared signature: its own layer stays 1");
 }
 
+void test_two_halves_raise_per_half() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t background = 1;
+	const uint64_t left[3] = { 10, 11, 12 };
+	const uint64_t right[3] = { 20, 21, 22 };
+	auto measure = [&](uint64_t t) {
+		plan.set_coverage_halves(background, 0.9f, 0.9f, t);
+		for (int i = 0; i < 3; ++i) {
+			plan.set_coverage_halves(left[i], 0.1f, 0.0f, t);
+			plan.set_coverage_halves(right[i], 0.0f, 0.1f, t);
+		}
+	};
+	for (uint64_t t = 0; t <= 500; t += 100) {
+		plan.begin_frame(t, 4);
+		int layer[2];
+		plan.use_two(background, layer);
+		for (int i = 0; i < 3; ++i) plan.use_two(left[i], layer);
+		for (int i = 0; i < 3; ++i) plan.use_two(right[i], layer);
+		measure(t);
+		plan.end_frame();
+	}
+	check(plan.count() == 4, "two halves: four layers from the background and three parts per half");
+	check(plan.layer_of(background, 0) == 0 && plan.layer_of(background, 1) == 0,
+			"two halves: the background is layer 0 on both sides");
+	check(plan.layer_of(left[0], 0) == 1 && plan.layer_of(right[0], 1) == 1
+			&& plan.layer_of(left[2], 0) == 3 && plan.layer_of(right[2], 1) == 3,
+			"two halves: the same order gets the same layers on both sides");
+
+	plan.begin_frame(600, 4);
+	int layer[2];
+	plan.use_two(background, layer);
+	int left_layers[3][2];
+	int right_layers[3][2];
+	for (int i = 0; i < 3; ++i) plan.use_two(left[i], left_layers[i]);
+	for (int i = 0; i < 3; ++i) plan.use_two(right[i], right_layers[i]);
+	measure(600);
+	plan.end_frame();
+	check(left_layers[0][0] == 1 && left_layers[1][0] == 2 && left_layers[2][0] == 3,
+			"two halves: the left half keeps its own order");
+	check(right_layers[0][1] == 1 && right_layers[1][1] == 2 && right_layers[2][1] == 3,
+			"two halves: the right half is raised only by draws of its own half");
+	check(right_layers[0][0] < 0 && right_layers[1][0] < 0 && right_layers[2][0] < 0,
+			"two halves: a draw that touches only the right half leaves the left half alone");
+}
+
+void test_two_halves_shared_signature_and_order() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t background = 1, x = 10, left_only = 11, right_only = 12;
+	auto measure = [&](uint64_t t) {
+		plan.set_coverage_halves(background, 0.9f, 0.9f, t);
+		plan.set_coverage_halves(x, 0.5f, 0.1f, t);
+		plan.set_coverage_halves(left_only, 0.1f, 0.0f, t);
+		plan.set_coverage_halves(right_only, 0.0f, 0.1f, t);
+	};
+	for (uint64_t t = 0; t <= 500; t += 100) {
+		plan.begin_frame(t, 8);
+		int layer[2];
+		plan.use_two(background, layer);
+		plan.use_two(left_only, layer);
+		plan.use_two(x, layer);
+		plan.use_two(right_only, layer);
+		measure(t);
+		plan.end_frame();
+	}
+	check(plan.layer_of(background, 0) == 0 && plan.layer_of(left_only, 0) == 1
+			&& plan.layer_of(x, 0) == 2,
+			"two halves: the left half follows its own first-use order");
+	check(plan.layer_of(background, 1) == 0 && plan.layer_of(x, 1) == 1
+			&& plan.layer_of(right_only, 1) == 2,
+			"two halves: the right half follows its own first-use order");
+	check(plan.layer_of(x, 0) != plan.layer_of(x, 1),
+			"two halves: one signature can have a different layer per half");
+	check(plan.is_veil(x, 0) && !plan.is_veil(x, 1),
+			"two halves: veil coverage is judged per half");
+}
+
+void test_two_halves_full_width_count_run() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t background = 1, left_a = 10, left_b = 11, right_a = 20, right_b = 21, full = 30;
+	auto measure = [&](uint64_t t) {
+		plan.set_coverage_halves(background, 0.9f, 0.9f, t);
+		plan.set_coverage_halves(left_a, 0.1f, 0.0f, t);
+		plan.set_coverage_halves(left_b, 0.1f, 0.0f, t);
+		plan.set_coverage_halves(right_a, 0.0f, 0.1f, t);
+		plan.set_coverage_halves(right_b, 0.0f, 0.1f, t);
+		plan.set_coverage_halves(full, 0.5f, 0.5f, t);
+	};
+	for (uint64_t t = 0; t <= 500; t += 100) {
+		plan.begin_frame(t, 8);
+		int layer[2];
+		plan.use_two(background, layer);
+		plan.use_two(left_a, layer);
+		plan.use_two(right_a, layer);
+		plan.use_two(full, layer);
+		plan.use_two(left_b, layer);
+		plan.use_two(right_b, layer);
+		measure(t);
+		plan.end_frame();
+	}
+	check(plan.layer_of(full, 0) == 2 && plan.layer_of(full, 1) == 2,
+			"two halves: a draw over both halves is in the same place on both sides");
+	plan.begin_frame(600, 8);
+	int layer[2];
+	plan.use_two(background, layer);
+	plan.use_two(left_a, layer);
+	plan.use_two(full, layer);
+	plan.use_two(left_b, layer);
+	int right_after[2];
+	plan.use_two(right_a, right_after);
+	int right_last[2];
+	plan.use_two(right_b, right_last);
+	measure(600);
+	plan.end_frame();
+	check(right_after[1] == 2 && right_after[0] < 0,
+			"two halves: a draw over both halves raises the right half to its own layer, not the left half's");
+	check(right_last[1] == 3 && right_last[0] < 0,
+			"two halves: the right half keeps its own order after the full draw");
+}
+
+void test_two_halves_flat_until_usable() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t bg = 1, a = 2, b = 3, new_bg = 4, new_a = 5, new_b = 6;
+	auto measure_first = [&](uint64_t t) {
+		plan.set_coverage_halves(bg, 0.9f, 0.9f, t);
+		plan.set_coverage_halves(a, 0.1f, 0.1f, t);
+		plan.set_coverage_halves(b, 0.1f, 0.1f, t);
+	};
+	for (uint64_t t = 0; t <= 500; t += 100) {
+		plan.begin_frame(t, 5);
+		int layer[2];
+		plan.use_two(bg, layer);
+		plan.use_two(a, layer);
+		plan.use_two(b, layer);
+		measure_first(t);
+		plan.end_frame();
+	}
+	check(plan.count() == 3 && plan.two_halves_usable(),
+			"two halves: a learned split with a measured background is usable");
+	check(near(plan.depth(0), 1.0f) && near(plan.depth(2), 0.0f),
+			"two halves: a usable split runs from depth 1 to 0");
+
+	// A new screen before its probes return: the old split is still there, but it is not this screen's.
+	plan.begin_frame(600, 5);
+	int layer[2];
+	plan.use_two(new_bg, layer);
+	plan.use_two(new_a, layer);
+	plan.use_two(new_b, layer);
+	plan.end_frame();
+	check(!plan.two_halves_usable(),
+			"two halves: a new screen with an unmeasured background has no usable split");
+	check(near(plan.depth(0), 0.0f),
+			"two halves: no usable split has no full-depth layer");
+
+	// Even with the new background measured at once, the stale split is not usable until it is rebuilt.
+	plan.begin_frame(700, 5);
+	plan.use_two(new_bg, layer);
+	plan.use_two(new_a, layer);
+	plan.use_two(new_b, layer);
+	plan.set_coverage_halves(new_bg, 0.9f, 0.9f, 700);
+	plan.set_coverage_halves(new_a, 0.1f, 0.1f, 700);
+	plan.set_coverage_halves(new_b, 0.1f, 0.1f, 700);
+	plan.end_frame();
+	check(!plan.two_halves_usable() && near(plan.depth(0), 0.0f),
+			"two halves: the stale split stays flat while the new draws are gathered in layer 0");
+
+	for (uint64_t t = 800; t <= 1300; t += 100) {
+		plan.begin_frame(t, 5);
+		plan.use_two(new_bg, layer);
+		plan.use_two(new_a, layer);
+		plan.use_two(new_b, layer);
+		plan.set_coverage_halves(new_bg, 0.9f, 0.9f, t);
+		plan.set_coverage_halves(new_a, 0.1f, 0.1f, t);
+		plan.set_coverage_halves(new_b, 0.1f, 0.1f, t);
+		plan.end_frame();
+	}
+	check(plan.two_halves_usable(),
+			"two halves: the rebuilt split is usable after the background stayed for half a second");
+	check(plan.layer_of(new_bg, 0) == 0 && plan.layer_of(new_bg, 1) == 0
+			&& plan.layer_of(new_a, 0) == 1 && plan.layer_of(new_a, 1) == 1
+			&& plan.layer_of(new_b, 0) == 2 && plan.layer_of(new_b, 1) == 2,
+			"two halves: the rebuilt split spreads each half's order the same way");
+	check(near(plan.depth(0), 1.0f), "two halves: the rebuilt split gives layer 0 depth 1");
+}
+
+// The real two-player frame draws every signature once for the left player and then the same signature
+// again for the right player. The two draws are separate occurrences, so the right player's draw must not
+// inherit the layer the left player raised the signature to.
+void test_two_halves_same_signatures_per_half() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t bg = 1, a = 2, b = 3;
+	auto measure = [&](uint64_t t) {
+		for (uint64_t sig : { bg, a, b }) {
+			float share = sig == bg ? 0.9f : 0.1f;
+			plan.set_coverage_occurrence(sig, 0, 2, share, 0.0f, t);
+			plan.set_coverage_occurrence(sig, 1, 2, 0.0f, share, t);
+		}
+	};
+	plan.begin_frame(0, 8);
+	int layer[2];
+	plan.use_two(bg, layer);
+	plan.use_two(a, layer);
+	plan.use_two(b, layer);
+	plan.use_two(bg, layer);
+	plan.use_two(a, layer);
+	plan.use_two(b, layer);
+	check(!plan.two_halves_usable() && near(plan.depth(0), 0.0f),
+			"same signatures: two unmeasured halves stay flat");
+	plan.end_frame();
+	measure(0);
+	for (uint64_t t = 100; t <= 600; t += 100) {
+		plan.begin_frame(t, 8);
+		plan.use_two(bg, layer);
+		plan.use_two(a, layer);
+		plan.use_two(b, layer);
+		plan.use_two(bg, layer);
+		plan.use_two(a, layer);
+		plan.use_two(b, layer);
+		plan.end_frame();
+		measure(t);
+	}
+	check(plan.count() == 3, "same signatures: the same draws in both halves give three layers");
+	check(plan.two_halves_usable(), "same signatures: both halves with the same parts are usable");
+	plan.begin_frame(700, 8);
+	int l_bg[2], l_a[2], l_b[2], r_bg[2], r_a[2], r_b[2];
+	plan.use_two(bg, l_bg);
+	plan.use_two(a, l_a);
+	plan.use_two(b, l_b);
+	plan.use_two(bg, r_bg);
+	plan.use_two(a, r_a);
+	plan.use_two(b, r_b);
+	plan.end_frame();
+	measure(700);
+	check(l_bg[0] == 0 && l_a[0] == 1 && l_b[0] == 2,
+			"same signatures: player 1 runs 0, 1, 2 on the left");
+	check(r_bg[1] == 0 && r_a[1] == 1 && r_b[1] == 2,
+			"same signatures: player 2 runs 0, 1, 2 on the right instead of inheriting 2");
+	check(l_bg[1] < 0 && l_a[1] < 0 && l_b[1] < 0 && r_bg[0] < 0 && r_a[0] < 0 && r_b[0] < 0,
+			"same signatures: every draw counts only for its own half");
+}
+
+// A card signature drawn twice in each half: occurrences 0 and 1 belong to the left, 2 and 3 to the right.
+void test_two_halves_repeated_occurrences_in_half() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t bg = 1, card = 2, other = 3;
+	auto measure = [&](uint64_t t) {
+		plan.set_coverage_occurrence(bg, 0, 2, 0.9f, 0.0f, t);
+		plan.set_coverage_occurrence(bg, 1, 2, 0.0f, 0.9f, t);
+		plan.set_coverage_occurrence(card, 0, 4, 0.1f, 0.0f, t);
+		plan.set_coverage_occurrence(card, 1, 4, 0.1f, 0.0f, t);
+		plan.set_coverage_occurrence(card, 2, 4, 0.0f, 0.1f, t);
+		plan.set_coverage_occurrence(card, 3, 4, 0.0f, 0.1f, t);
+		plan.set_coverage_occurrence(other, 0, 2, 0.1f, 0.0f, t);
+		plan.set_coverage_occurrence(other, 1, 2, 0.0f, 0.1f, t);
+	};
+	for (uint64_t t = 0; t <= 600; t += 100) {
+		plan.begin_frame(t, 8);
+		int layer[2];
+		plan.use_two(bg, layer);
+		plan.use_two(card, layer);
+		plan.use_two(card, layer);
+		plan.use_two(other, layer);
+		plan.use_two(bg, layer);
+		plan.use_two(card, layer);
+		plan.use_two(card, layer);
+		plan.use_two(other, layer);
+		plan.end_frame();
+		measure(t);
+	}
+	check(plan.count() == 3 && plan.two_halves_usable(),
+			"repeated occurrences: two cards per half still make three layers and a usable split");
+	check(plan.layer_of(card, 0) == 1 && plan.layer_of(card, 1) == 1,
+			"repeated occurrences: the card holds the same layer on both sides");
+	plan.begin_frame(700, 8);
+	int layers[8][2];
+	plan.use_two(bg, layers[0]);
+	plan.use_two(card, layers[1]);
+	plan.use_two(card, layers[2]);
+	plan.use_two(other, layers[3]);
+	plan.use_two(bg, layers[4]);
+	plan.use_two(card, layers[5]);
+	plan.use_two(card, layers[6]);
+	plan.use_two(other, layers[7]);
+	plan.end_frame();
+	measure(700);
+	check(layers[0][0] == 0 && layers[1][0] == 1 && layers[2][0] == 1 && layers[3][0] == 2,
+			"repeated occurrences: the two left cards are on layer 1, the left other on 2");
+	check(layers[4][1] == 0 && layers[5][1] == 1 && layers[6][1] == 1 && layers[7][1] == 2,
+			"repeated occurrences: the two right cards are on layer 1, the right other on 2");
+	check(layers[1][1] < 0 && layers[2][1] < 0 && layers[3][1] < 0 && layers[5][0] < 0
+			&& layers[6][0] < 0 && layers[7][0] < 0,
+			"repeated occurrences: cards of one half leave the other half alone");
+}
+
+// A busy screen without rules for two at 60 frames per second: the number of notes changes several times a second, coverage comes back
+// two frames after a probe and at most two signatures are probed per frame, as in the hook.
+void test_two_halves_busy() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t bg = 1, note = 2, ring = 3, text = 4;
+	struct Pending { uint64_t signature; int due; int notes_left; int notes_right; };
+	std::vector<Pending> pending;
+	int usable = 0, frames = 0, changes = 0, wrong = 0, notes = 0;
+	bool before = false;
+	for (int f = 0; f < 900; ++f) {
+		uint64_t t = 1000 + (uint64_t)f * 1000 / 60;
+		int left = 1 + (f / 20) % 4, right = 1 + (f / 28) % 3;
+		plan.begin_frame(t, 5);
+		for (int i = 0; i < 2; ++i) {
+			uint64_t signature = plan.next_probe();
+			if (signature) pending.push_back({ signature, f + 2, left, right });
+		}
+		int layer[2];
+		for (int h = 0; h < 2; ++h) {
+			plan.use_two(bg, layer);
+			for (int n = 0; n < (h == 0 ? left : right); ++n) {
+				plan.use_two(note, layer);
+				if (f >= 300) {
+					++notes;
+					if (layer[h] != plan.layer_of(note, h)) ++wrong;
+				}
+			}
+			plan.use_two(ring, layer);
+			plan.use_two(text, layer);
+		}
+		bool now = plan.two_halves_usable();
+		plan.end_frame();
+		if (f >= 300) {
+			++frames;
+			if (now) ++usable;
+			if (f > 300 && now != before) ++changes;
+		}
+		before = now;
+		for (size_t i = 0; i < pending.size();) {
+			if (pending[i].due > f) { ++i; continue; }
+			Pending p = pending[i];
+			pending.erase(pending.begin() + i);
+			int l = p.signature == note ? p.notes_left : 1, r = p.signature == note ? p.notes_right : 1;
+			float share = p.signature == bg ? 0.9f : 0.05f;
+			for (int o = 0; o < l + r; ++o)
+				plan.set_coverage_occurrence(p.signature, o, l + r, o < l ? share : 0.0f, o < l ? 0.0f : share, t);
+		}
+	}
+	printf("busy: 3D in %d of %d frames, %d changes between flat and 3D, %d of %d notes on another layer\n",
+			usable, frames, changes, wrong, notes);
+	check(usable == frames && changes == 0, "busy: the effect stays while the number of notes changes");
+	check(wrong * 5 < notes, "busy: at most a fifth of the notes wait for their new half");
+}
+
+// When a signature starts being drawn a different number of times, the picture keeps its depth with the old
+// halves until the new ones are measured.
+void test_two_halves_occurrence_count_change() {
+	xdh::LayerPlan plan;
+	plan.set_two_halves(true);
+	const uint64_t bg = 1, ui = 2, other = 3;
+	auto measure = [&](uint64_t t, int ui_count) {
+		plan.set_coverage_occurrence(bg, 0, 2, 0.9f, 0.0f, t);
+		plan.set_coverage_occurrence(bg, 1, 2, 0.0f, 0.9f, t);
+		if (ui_count == 2) {
+			plan.set_coverage_occurrence(ui, 0, 2, 0.1f, 0.0f, t);
+			plan.set_coverage_occurrence(ui, 1, 2, 0.0f, 0.1f, t);
+		} else {
+			plan.set_coverage_occurrence(ui, 0, 3, 0.1f, 0.0f, t);
+			plan.set_coverage_occurrence(ui, 1, 3, 0.1f, 0.0f, t);
+			plan.set_coverage_occurrence(ui, 2, 3, 0.0f, 0.1f, t);
+		}
+		plan.set_coverage_occurrence(other, 0, 2, 0.1f, 0.0f, t);
+		plan.set_coverage_occurrence(other, 1, 2, 0.0f, 0.1f, t);
+	};
+	for (uint64_t t = 0; t <= 600; t += 100) {
+		plan.begin_frame(t, 8);
+		int layer[2];
+		plan.use_two(bg, layer);
+		plan.use_two(ui, layer);
+		plan.use_two(other, layer);
+		plan.use_two(bg, layer);
+		plan.use_two(ui, layer);
+		plan.use_two(other, layer);
+		plan.end_frame();
+		measure(t, 2);
+	}
+	check(plan.two_halves_usable(), "occurrence count: one ui draw per half is usable");
+
+	plan.begin_frame(700, 8);
+	int layer[2];
+	plan.use_two(bg, layer);
+	plan.use_two(ui, layer);
+	plan.use_two(ui, layer);
+	plan.use_two(other, layer);
+	plan.use_two(bg, layer);
+	plan.use_two(ui, layer);
+	plan.use_two(other, layer);
+	check(plan.two_halves_usable() && near(plan.depth(0), 1.0f),
+			"occurrence count: a new draw count keeps the effect");
+	plan.end_frame();
+
+	plan.begin_frame(716, 8);
+	plan.use_two(bg, layer);
+	plan.use_two(ui, layer);
+	plan.use_two(ui, layer);
+	plan.use_two(other, layer);
+	plan.use_two(bg, layer);
+	plan.use_two(ui, layer);
+	plan.use_two(other, layer);
+	check(plan.two_halves_usable(), "occurrence count: also while the new halves are not measured");
+	plan.end_frame();
+	measure(716, 3);
+
+	plan.begin_frame(732, 8);
+	int l_bg[2], l_ui0[2], l_ui1[2], l_other[2], r_bg[2], r_ui[2], r_other[2];
+	plan.use_two(bg, l_bg);
+	plan.use_two(ui, l_ui0);
+	plan.use_two(ui, l_ui1);
+	plan.use_two(other, l_other);
+	plan.use_two(bg, r_bg);
+	plan.use_two(ui, r_ui);
+	plan.use_two(other, r_other);
+	check(plan.two_halves_usable(),
+			"occurrence count: and with the new halves");
+	plan.end_frame();
+	check(l_ui0[0] == 1 && l_ui1[0] == 1 && l_ui0[1] < 0 && l_ui1[1] < 0,
+			"occurrence count: both left ui draws stay on the left layer 1");
+	check(r_ui[1] == 1 && r_ui[0] < 0,
+			"occurrence count: the right ui draw uses the new right mask instead of the stale one");
+}
+
 void test_forgetting() {
 	xdh::LayerPlan plan;
 	const uint64_t a = 1, b = 2, c = 3;
@@ -665,6 +1096,14 @@ int main() {
 	test_plan_id();
 	test_rules_plan_id_stable();
 	test_no_rules_shared_signature();
+	test_two_halves_raise_per_half();
+	test_two_halves_shared_signature_and_order();
+	test_two_halves_full_width_count_run();
+	test_two_halves_flat_until_usable();
+	test_two_halves_same_signatures_per_half();
+	test_two_halves_repeated_occurrences_in_half();
+	test_two_halves_busy();
+	test_two_halves_occurrence_count_change();
 	test_forgetting();
 	test_overflow();
 	test_rules_free_random();

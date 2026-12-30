@@ -34,7 +34,7 @@ The switch follows the cabinet's game phase. **Playing** and **Unknown** (a game
 
 ## MaiDXR: layers of a flat picture
 
-The game draws into one colour target. With `DepthRequest.Layers` the hook gives every draw a layer and copies the target before and after each run of the same layer; one compute pass composites the difference over that layer's tile. The atlas holds up to 16 see-through tiles, layer 0 opaque. Columns are `ceil(sqrt(layers * tile_height / tile_width))`, and tiles are halved until both atlas sides fit 8192 px.
+The game draws into one colour target. With `DepthRequest.Layers` the hook gives every draw a layer and copies the target before and after each run of the same layer; one compute pass composites the difference over that layer's tile. With `DepthRequest.LayersTwoHalves` the same is done for each half of the area as its own stack. The atlas holds up to 16 see-through tiles, layer 0 opaque. Columns are `ceil(sqrt(layers * tile_height / tile_width))`, and tiles are halved until both atlas sides fit 8192 px.
 
 ### Fixed layers by rules
 
@@ -64,9 +64,19 @@ Rule 6 is the second ring of a two-player frame. It comes before rule 7 because 
 
 When no rules are active, the hook learns one split. It is made once the first visible draw (the background) has stayed the same for 0.5 s and is then kept. A known signature never changes its layer. A new signature takes the layer of the nearest earlier draw. A visible draw whose signature is shared by several parts is raised to the highest layer used so far in the frame, so a later part is never hidden behind an earlier one; the signature's own layer stays. A new split is made only when the background signature is gone for 0.5 s or fewer than half of the split's signatures were used in the last 2 s. Signatures unused for 60 s are forgotten.
 
+### Two players side by side
+
+When two players share the window, the cabinet sets `GameDepth.TwoPlayers`, and `GameDepth` asks for `DepthRequest.LayersTwoHalves` (2) in mode 3. `screens.gd` sets it from `shows_two_players()` when it places the layers, and `settings.gd` when it applies the depth settings. A hook or block that never sends 2 behaves exactly as before: request 1 keeps one stack and request 0 stays the depth picture.
+
+Viewport, scissor and render target do not tell the halves apart: in real two-player frames every draw that was logged had the full-window viewport, scissor disabled and the same render target. Only changed pixels do. The coverage probe counts changed pixels per half, and per occurrence of the probed signature in the frame, in `cs_count`. A draw with changed pixels in one half counts only for that half; a draw over both halves counts for both.
+
+Each half keeps its own current layer, highest layer so far, first-use order and visible coverage. A draw that touches only one half is raised only by earlier draws of that half. Each signature also counts occurrences within a frame: the same signature drawn once for player 1 and once for player 2 has one coverage mask per occurrence, so the two draws can take different layers, and repeated cards of one half each count for that half alone. The split spreads each half's own order over the same number of layers, the larger of both halves' visible draw counts capped by `layer_limit`; both halves share the layer depth table, so the same parts get the same depth on both sides.
+
+A split is built once every draw of the frame was measured per half, at the latest after 1.5 s. Until then, and from 100 ms after the background of either half was last drawn (another screen), no atlas is sent and the cabinet shows the flat picture instead of a full-depth layer 0 with black crescents. When a signature is drawn a different number of times, the effect stays: the old halves are used until the new ones are measured, so a part can sit on a neighbouring layer for a few frames. Going flat each time made a busy screen flicker.
+
 ### Runs and the screens
 
-A change of layer starts a new run, at most 24 per frame. A draw whose viewport or enabled scissor lies outside `LayerArea` starts no run, and runs that differ only by "stay" merge.
+A change of layer starts a new run, at most 24 per frame. A draw whose viewport or enabled scissor lies outside `LayerArea` starts no run, and runs that differ only by "stay" merge. In the two-half request each half has its own run: the before and after copies cover only that half's width, one compute pass composites the run into that half's part of the layer's tile, and the background fill also fills one half at a time. A draw over both halves can end a run in one half and continue a run in the other, and a run that goes to a lower layer in one half never hides or overwrites the other half.
 
 `LayerScreen` draws the tiles back to front along the eye ray, each at its own `w`. Every layer is its own picture, so what a note hides is still real in the layer below. When `plan_id` or `rules_active` changes, or an atlas appears after none, the layers rise from 0 to their depth in 0.4 s instead of jumping. `GameDepth` shows a depth picture only when `sent_kind` is 0, and an atlas only when it is 1; either way the texture must have the block's `width` and `height`, so one kind never shows as the other.
 
@@ -81,7 +91,7 @@ For a cabinet with a `Fit` that has found its circle, `GameDepth` takes `LayerAr
 | 0 | `magic` | `0x50454458` ("XDEP") |
 | 4 | `version` | 3 |
 | 8 | `heartbeat_ms` | `GetTickCount64` of XRCade, 0 lets the DLL sleep |
-| 16 | `request` | 0 depth buffer, 1 layers |
+| 16 | `request` | 0 depth buffer, 1 layers, 2 layers with two halves |
 | 20 | `area_x`, `area_y`, `area_width`, `area_height` | Part of the window to take apart, 0..1, written by XRCade |
 | 36 | `layer_limit` | Most layers wanted, 2..16 |
 | 40 | `status` | 0 sleeping, 1 looking, 2 sending, 3 not found, 4 unsupported, 5 failed |
@@ -107,6 +117,8 @@ One `DepthRule` is 44 bytes: blend 0, min width 4, max width 8, min height 12, m
 
 Pictures arrive through GPU Capture's shared textures under `XrcadeDepth_<pid>`. For depth, R is the high, G the middle and B the low byte of a 24-bit nearness, A is 255. Layers are RGBA8 as the game stores them, premultiplied; tile k is at column `k % layer_columns` and row `k / layer_columns`.
 
+Request 2 uses the same block layout, version 3 and size. Its fields keep their meaning, so XRCade and a hook that predate request 2 still meet safely on request 0 or 1.
+
 ## Choosing the depth buffer
 
 The hook groups depth buffers by description (size, format, samples, mips, array size), so a texture the game creates again joins the same group. Draws per frame are averaged over 30 frames. A group takes part when it was drawn within the last three frames and is at least half the window in both directions.
@@ -123,7 +135,7 @@ For layers the target is a colour render target of the window's size, one sample
 
 ## Cost
 
-Measured in WACVR on the owner's PC, one game, 8 s slices, average / 5 % low / 1 % low frames per second: depth off 165.0/117.9/111.3, depth on 165.0/114.0/106.8. A second run with the final hook: off 165.0/108.5/102.3, on 165.0/101.7/95.2. With **Capture frame limit** at 120: 120.0/103.7/100.1, at 90: 90.0/80.3/77.3. The hook costs 31 to 40 microseconds per frame. MaiDXR with up to 16 layers in the same way, without a frame limit: off 263.8/141.8/106.9, on 255.6/140.6/107.1. The hook costs 65 to 230 microseconds per frame there, depending on the number of layers and the load of the PC.
+Measured in WACVR on the owner's PC, one game, 8 s slices, average / 5 % low / 1 % low frames per second: depth off 165.0/117.9/111.3, depth on 165.0/114.0/106.8. A second run with the final hook: off 165.0/108.5/102.3, on 165.0/101.7/95.2. With **Capture frame limit** at 120: 120.0/103.7/100.1, at 90: 90.0/80.3/77.3. The hook costs 31 to 40 microseconds per frame. MaiDXR with up to 16 layers in the same way, without a frame limit: off 263.8/141.8/106.9, on 255.6/140.6/107.1. The hook costs 65 to 230 microseconds per frame there, depending on the number of layers and the load of the PC. Request 2 copies, fills and composites one half at a time, so the total pixels copied and shaded per frame stay about the same as request 1; only the extra dispatches and half textures are added, and probes stay capped at two per frame.
 
 ## Tests
 
@@ -131,7 +143,7 @@ Measured in WACVR on the owner's PC, one game, 8 s slices, average / 5 % low / 1
 - `tests/Depth.Api/depth_test.gd` renders the depth overlay with a synthetic picture, in a window.
 - `tests/Depth.Api/layers_test.gd` renders `LayerScreen` from a made-up four-tile atlas: each layer moves as far as the formula says, tiles do not bleed, the 0.4 s rise settles, a half screen and an idle picture behave, and `GameDepth` clears the layers. In a window.
 - `tests/Depth.Api/switch_test.gd` puts `DepthScreen` and `LayerScreen` on one mesh: each mode shows only its own overlay, a hidden one leaves the other alone, and the ring cabinet's forced phases ask for modes 1, 3, 1 and 0. 20 switches leave no overlay, depth picture or atlas behind. In a window.
-- `native/depth_hook/tests/run-tests.ps1` builds the DLL, runs `layer_plan_test` without Direct3D (the 40 measured frames of draw facts, the cabinet rules, the first match, the start window, the stable plan, the 300-frame steady `plan_id`, a signature shared by several parts, coverage, forgetting) and an end-to-end test whose flat scene has layers, an overlap scene with one signature before and after a panel, and a rules scene.
+- `native/depth_hook/tests/run-tests.ps1` builds the DLL, runs `layer_plan_test` without Direct3D (the 40 measured frames of draw facts, the cabinet rules, the first match, the start window, the stable plan, the 300-frame steady `plan_id`, a signature shared by several parts, coverage, forgetting, and the two-half cases: the same signature drawn once per half, repeated occurrences within one half, a changed draw count and a busy screen keeping the effect, a draw over both halves, and a screen without a usable split staying flat) and an end-to-end test whose flat scene has layers, an overlap scene with one signature before and after a panel, a rules scene, and a two-player scene whose two halves draw the same parts one after the other.
 
 ## Limits
 
@@ -141,6 +153,7 @@ Measured in WACVR on the owner's PC, one game, 8 s slices, average / 5 % low / 1
 - With rules, a wrong rule puts a draw on a fixed layer; the layer does not adjust itself. Without rules, a few new effects join their neighbour's layer. A new split is made only when the background is gone for 0.5 s or fewer than half of its signatures were used in 2 s.
 - Right after the switch the hook may still sleep: for about a second the picture stays flat until the first atlas arrives.
 - Layer depth comes from the learned split's order without rules, so a wrong split shows as wrong depth. `LayerArea` keeps the upper screen's draws out.
+- Request 2 needs a background and at least one more part in each half, otherwise it stays flat. A signature drawn more than 32 times in one frame has its first 32 draws measured, the rest count like the last of them.
 - Other players in the room see the flat picture.
 - Not tried in a headset. In the real game the layers were checked in recorded frames of a song and on the cabinet in the desktop window, with one player and a 1080 x 960 window.
 

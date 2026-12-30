@@ -26,6 +26,7 @@ internal enum DepthRequest
 {
     Depth = 0,
     Layers = 1,
+    LayersTwoHalves = 2,
 }
 
 /// <summary>One depth buffer the game drew with.</summary>

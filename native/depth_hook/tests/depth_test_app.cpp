@@ -5,9 +5,10 @@
 //   engine on|off            draw the plane into three equal buffers in turn, beside a HUD buffer that is never cleared
 //   resize <w> <h>           resize the swap chain and the large depth buffer
 //   second on|off           present a second, smaller window with the same device
-//   scene layers|rules|overlap|late|depth draw the flat layer scene, the rule scene, the scene with one
+//   scene layers|rules|overlap|late|halves|depth
+//                            draw the flat layer scene, the rule scene, the scene with one
 //                            signature drawn before and after a panel, the scene with a draw measured
-//                            outside the area and then moved in, or the depth buffers
+//                            outside the area and then moved in, the two-player scene, or the depth buffers
 //   late on|off              move the measured-outside quad into the area or out of it
 //   color                    print the back buffer's centre pixel as R G B A
 //   pixel <x> <y>            print that pixel of the back buffer as R G B A
@@ -90,6 +91,7 @@ bool g_layer_scene = false;
 bool g_rule_scene = false;
 bool g_overlap_scene = false;
 bool g_late_scene = false;
+bool g_halves_scene = false;
 bool g_late_visible = false;
 bool g_late_background = false;
 ID3D11Texture2D *g_scene_target = nullptr;
@@ -409,6 +411,32 @@ void render_late_scene() {
 	draw_scene_quad(0.0f, 0.0f, 1.0f, 1.0f, background, g_scene_blit_ps, nullptr, g_scene_srv);
 }
 
+// Two players side by side: the left half draws its parts, then the right half draws the same parts in the
+// same order. A full-width draw after both counts for both halves.
+void render_halves_scene() {
+	if (!ensure_scene(g_width, g_height)) return;
+	ID3D11RenderTargetView *target = g_scene_rtv;
+	g_context->OMSetRenderTargets(1, &target, nullptr);
+	D3D11_VIEWPORT viewport = { 0.0f, 0.0f, (float)g_width, (float)g_height, 0.0f, 1.0f };
+	g_context->RSSetViewports(1, &viewport);
+	float clear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	g_context->ClearRenderTargetView(g_scene_rtv, clear);
+	float background[4] = { kBackground[0] / 255.0f, kBackground[1] / 255.0f, kBackground[2] / 255.0f, 1.0f };
+	float additive[4] = { 0.10f, 0.25f, 0.06f, 1.0f };
+	float edge[4] = { 0.08f, 0.78f, 0.24f, 1.0f };
+	draw_scene_quad(0.25f, 0.25f, 0.50f, 0.75f, background, g_scene_bg_ps, nullptr, nullptr);
+	draw_scene_quad(0.28f, 0.30f, 0.38f, 0.40f, background, g_scene_sprite_ps, nullptr, g_sprite_srv[0]);
+	draw_scene_quad(0.40f, 0.38f, 0.48f, 0.48f, background, g_scene_sprite_ps, nullptr, g_sprite_srv[1]);
+	draw_scene_quad(0.50f, 0.25f, 0.75f, 0.75f, background, g_scene_bg_ps, nullptr, nullptr);
+	draw_scene_quad(0.53f, 0.30f, 0.63f, 0.40f, background, g_scene_sprite_ps, nullptr, g_sprite_srv[0]);
+	draw_scene_quad(0.65f, 0.38f, 0.73f, 0.48f, background, g_scene_sprite_ps, nullptr, g_sprite_srv[1]);
+	draw_scene_quad(0.30f, 0.56f, 0.70f, 0.62f, additive, g_scene_add_ps, g_blend_add, nullptr);
+	target = g_back_rtv;
+	g_context->OMSetRenderTargets(1, &target, nullptr);
+	g_context->RSSetViewports(1, &viewport);
+	draw_scene_quad(0.0f, 0.0f, 1.0f, 1.0f, edge, g_scene_blit_ps, nullptr, g_scene_srv);
+}
+
 bool init_d3d(HWND window) {
 	DXGI_SWAP_CHAIN_DESC swap_desc = {};
 	swap_desc.BufferCount = 1;
@@ -542,6 +570,11 @@ void render(bool present = true) {
 		if (present) g_swap->Present(0, 0);
 		return;
 	}
+	if (g_halves_scene) {
+		render_halves_scene();
+		if (present) g_swap->Present(0, 0);
+		return;
+	}
 	if (g_layer_scene) {
 		render_layer_scene();
 		if (present) g_swap->Present(0, 0);
@@ -654,24 +687,35 @@ void handle(std::shared_ptr<Command> command) {
 		g_rule_scene = false;
 		g_overlap_scene = false;
 		g_late_scene = false;
+		g_halves_scene = false;
 		command->response = "ok";
 	} else if (line == "scene rules") {
 		g_layer_scene = false;
 		g_rule_scene = true;
 		g_overlap_scene = false;
 		g_late_scene = false;
+		g_halves_scene = false;
 		command->response = "ok";
 	} else if (line == "scene overlap") {
 		g_layer_scene = false;
 		g_rule_scene = false;
 		g_overlap_scene = true;
 		g_late_scene = false;
+		g_halves_scene = false;
 		command->response = "ok";
 	} else if (line == "scene late") {
 		g_layer_scene = false;
 		g_rule_scene = false;
 		g_overlap_scene = false;
 		g_late_scene = true;
+		g_halves_scene = false;
+		command->response = "ok";
+	} else if (line == "scene halves") {
+		g_layer_scene = false;
+		g_rule_scene = false;
+		g_overlap_scene = false;
+		g_late_scene = false;
+		g_halves_scene = true;
 		command->response = "ok";
 	} else if (line == "late on") {
 		g_late_visible = true;
@@ -687,6 +731,7 @@ void handle(std::shared_ptr<Command> command) {
 		g_rule_scene = false;
 		g_overlap_scene = false;
 		g_late_scene = false;
+		g_halves_scene = false;
 		command->response = "ok";
 	} else if (line == "pixels") {
 		render(false);

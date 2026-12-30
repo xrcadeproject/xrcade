@@ -21,8 +21,9 @@ constexpr int kDepthRules = 16;
 constexpr int kDepthAwakeMs = 2000; // the DLL sleeps when XRCade's heartbeat is older
 
 enum class DepthRequest : uint32_t {
-	Depth = 0,  // the depth buffer
-	Layers = 1, // a flat game's picture, taken apart in the order it is drawn
+	Depth = 0,            // the depth buffer
+	Layers = 1,           // a flat game's picture, taken apart in the order it is drawn
+	LayersTwoHalves = 2,  // the same, with each half of the area its own layer stack
 };
 
 enum class DepthStatus : uint32_t {

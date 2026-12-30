@@ -591,6 +591,99 @@ long framesSent = Read().frames - framesBefore;
 Check(!layersLost && framesSent > 45, $"layers: a second window does not disturb them ({framesSent} pictures in 1.5 s)");
 Check(Ask(game, "second off") == "ok", "the second window stops");
 
+Check(Ask(game, "scene halves") == "ok", "two-player halves scene");
+SetRules();
+SetLayerLimit(8);
+SetRequest(2);
+bool halvesSending = UntilBeat(() =>
+{
+    var state = Read();
+    return state.status == (uint)DepthStatus.Sending && state.sent_kind == 1 && state.rules_active == 0
+        && state.layer_count == 4 && state.tile_width == 400 && state.tile_height == 300;
+}, 12000);
+Check(halvesSending,
+    $"halves: four layers, each half its own stack ({Read().layer_count} layers, active {Read().rules_active})");
+
+if (halvesSending)
+{
+    Thread.Sleep(200);
+    Beat();
+    var state = Read();
+    int n = (int)state.layer_count, columns = (int)state.layer_columns;
+    int tileWidth = (int)state.tile_width, tileHeight = (int)state.tile_height;
+    var leftBg = (X: 10, Y: 10);
+    var rightBg = (X: 390, Y: 10);
+    var leftA = (X: 64, Y: 60);
+    var rightA = (X: 264, Y: 60);
+    var leftB = (X: 152, Y: 108);
+    var rightB = (X: 352, Y: 108);
+    var leftBar = (X: 100, Y: 204);
+    var rightBar = (X: 300, Y: 204);
+    var local = new[] { leftBg, rightBg, leftA, rightA, leftB, rightB, leftBar, rightBar };
+    var points = new List<(int X, int Y)>();
+    foreach (var point in local)
+        for (int k = 0; k < n; k++)
+            points.Add(((k % columns) * tileWidth + point.X, (k / columns) * tileHeight + point.Y));
+    if (WaitHeader(out var halvesHeader) && TryReadPixels(halvesHeader, points.ToArray(), out var halvesAtlas))
+    {
+        byte[] At(int point, int layer) => halvesAtlas[point * n + layer];
+
+        var depths = state.layer_depth.Take(n).ToArray();
+        Check(depths[0] > 0.99f && Math.Abs(depths[1] - 0.4f) < 0.001f
+            && Math.Abs(depths[2] - 0.2f) < 0.001f && depths[3] < 0.001f,
+            $"halves: depth runs from 1 at the back to 0 at the glass ({string.Join(",", depths.Select(d => d.ToString("0.00")))})");
+
+        Check(At(0, 0)[3] > 250 && Near(At(0, 0), 40, 92, 158, 2)
+            && At(1, 0)[3] > 250 && Near(At(1, 0), 40, 92, 158, 2),
+            "halves: both halves put the backdrop in layer 0");
+        Check(At(2, 1)[3] > 250 && Near(At(2, 1), 230, 40, 40, 3)
+            && At(3, 1)[3] > 250 && Near(At(3, 1), 230, 40, 40, 3),
+            "halves: both halves put the first sprite in layer 1");
+        Check(At(4, 2)[3] > 250 && Near(At(4, 2), 40, 80, 220, 3)
+            && At(5, 2)[3] > 250 && Near(At(5, 2), 40, 80, 220, 3),
+            "halves: both halves put the second sprite in layer 2");
+        Check(At(6, 3)[3] > 250 && Near(At(6, 3), 66, 156, 173, 4)
+            && At(7, 3)[3] > 250 && Near(At(7, 3), 66, 156, 173, 4),
+            "halves: a draw over both halves is layer 3 on both");
+        bool noStray = true;
+        for (int point = 2; point < local.Length; point++)
+        {
+            int expectedLayer = 1 + (point - 2) / 2;
+            for (int k = 1; k < n; k++)
+                if (k != expectedLayer && At(point, k)[3] > 1) noStray = false;
+        }
+        Check(noStray, "halves: each part appears on the same single layer on both sides");
+        Check(At(0, 1)[3] <= 1 && At(0, 2)[3] <= 1 && At(0, 3)[3] <= 1
+            && At(1, 1)[3] <= 1 && At(1, 2)[3] <= 1 && At(1, 3)[3] <= 1,
+            "halves: the sprites do not leak into the empty part of the tiles");
+
+        bool composite = true;
+        string detail = "";
+        for (int point = 0; point < local.Length; point++)
+        {
+            double r = 0, g = 0, b = 0;
+            for (int k = 0; k < n; k++)
+            {
+                var tile = At(point, k);
+                double alpha = tile[3] / 255.0;
+                r = tile[0] / 255.0 + r * (1 - alpha);
+                g = tile[1] / 255.0 + g * (1 - alpha);
+                b = tile[2] / 255.0 + b * (1 - alpha);
+            }
+            var expected = WindowPixel(Ask(game, $"pixel {local[point].X + 200} {local[point].Y + 150}"));
+            bool one = Math.Abs(r * 255 - expected[0]) <= 3 && Math.Abs(g * 255 - expected[1]) <= 3
+                && Math.Abs(b * 255 - expected[2]) <= 3;
+            composite &= one;
+            detail += $" {Math.Round(r * 255)}/{expected[0]},{Math.Round(g * 255)}/{expected[1]},{Math.Round(b * 255)}/{expected[2]}";
+        }
+        Check(composite, $"halves: layers composited back to front give the flat picture ({detail.Trim()})");
+    }
+    else
+    {
+        Check(false, "halves: atlas pixels open");
+    }
+}
+
 Check(Ask(game, "scene overlap") == "ok", "overlap scene");
 SetRules();
 SetLayerLimit(8);
