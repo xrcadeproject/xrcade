@@ -15,7 +15,7 @@ namespace Xrcade.Cabinets;
 /// <param name="Available">False: an imported cabinet that cannot be loaded. It is listed, but cannot be chosen.</param>
 /// <param name="FromPackage">Imported, or made in this project below mods/.</param>
 public sealed record CabinetInfo(string Id, string DisplayName, string ScenePath, float Width, Vector3 SpawnOffset, string Thumbnail = "",
-    bool Available = true, bool FromPackage = false);
+    bool Available = true, bool FromPackage = false, bool CanPause = true);
 
 /// <summary>The cabinets XRCade ships with, followed by the imported ones (see <see cref="Packages.PackageStore"/>).</summary>
 public static class CabinetRegistry

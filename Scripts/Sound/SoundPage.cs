@@ -49,7 +49,7 @@ public partial class SoundPage : Node, ISettingsPage
 
     private void OnConfigChanged(string path)
     {
-        if (path is "sound.mode" or "sound")
+        if (path is "sound.mode" or "sound" || path == SoundSettings.PauseGames.Path)
             SettingsPanel.RequestRebuild();
     }
 
@@ -67,7 +67,15 @@ public partial class SoundPage : Node, ISettingsPage
             SoundSettings.Mute,
             SoundSettings.Volume,
             SoundSettings.Reach,
+            new CustomSetting
+            {
+                Path = SoundSettings.PauseGames.Path,
+                Label = SoundSettings.PauseGames.Label,
+                Build = BuildPauseRow,
+            },
         };
+        if (SoundSettings.PauseGamesOn)
+            rows.Add(SoundSettings.PauseAfter);
         if (SoundSettings.ModeValue == GameSoundMode.Room)
         {
             rows.Add(SoundSettings.Delay);
@@ -160,6 +168,63 @@ public partial class SoundPage : Node, ISettingsPage
         margin.AddThemeConstantOverride("margin_top", 4);
         margin.AddThemeConstantOverride("margin_bottom", 8);
         margin.AddChild(box);
+        return margin;
+    }
+
+    private Control BuildPauseRow()
+    {
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        row.AddThemeConstantOverride("separation", 12);
+
+        var texts = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Pass,
+        };
+        texts.AddThemeConstantOverride("separation", 4);
+        texts.AddChild(new Label
+        {
+            Text = SoundSettings.PauseGames.Label,
+            AccessibilityName = SoundSettings.PauseGames.Label,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        });
+        texts.AddChild(new Label
+        {
+            Text = "Does not work properly during a song: the song can skip.",
+            AccessibilityName = "Does not work properly during a song: the song can skip.",
+            ThemeTypeVariation = VrTheme.Hint,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        });
+        row.AddChild(texts);
+
+        var controls = new HBoxContainer
+        {
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Pass,
+        };
+        controls.AddThemeConstantOverride("separation", 8);
+        var state = new Label { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        var toggle = new ToggleSwitch
+        {
+            AccessibilityName = SoundSettings.PauseGames.Label,
+            CustomMinimumSize = new Vector2(120, ControlHeight),
+        };
+        toggle.SetOn(SoundSettings.PauseGames.Value);
+        toggle.Toggled += on =>
+        {
+            SoundSettings.PauseGames.Value = on;
+            state.Text = on ? "On" : "Off";
+        };
+        state.Text = SoundSettings.PauseGames.Value ? "On" : "Off";
+        controls.AddChild(state);
+        controls.AddChild(toggle);
+        row.AddChild(controls);
+
+        var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        margin.AddThemeConstantOverride("margin_top", 9);
+        margin.AddThemeConstantOverride("margin_bottom", 9);
+        margin.AddChild(row);
         return margin;
     }
 }

@@ -43,6 +43,9 @@ public sealed partial class GameSoundShare : Node
 
     /// <summary>Pieces that did not arrive.</summary>
     public long Missing { get; private set; }
+    /// <summary>This sound is being sent to another PC for the recorded program.</summary>
+    public bool IsSharing => _processId > 0;
+    public int ProcessId => _processId;
     public double Waiting => _out?.Waiting ?? 0;
     /// <summary>How often the sound ran out.</summary>
     public int Gaps => _out?.Gaps ?? 0;
