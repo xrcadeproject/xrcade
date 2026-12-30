@@ -101,6 +101,7 @@ char g_sender_name[64] = {};
 
 uint32_t g_request = (uint32_t)xrcade::DepthRequest::Depth;
 bool g_layer_on = false;
+bool g_layer_two = false;
 int64_t g_layer_draw_ticks = 0;
 
 thread_local int t_inside = 0;
@@ -670,6 +671,7 @@ void release_if_asleep() {
 		release_gpu_objects();
 		layer_capture_release();
 		g_layer_on = false;
+		g_layer_two = false;
 		reset_statistics();
 		g_active = false;
 	}
@@ -691,20 +693,26 @@ HRESULT STDMETHODCALLTYPE hook_present(IDXGISwapChain *swap, UINT sync, UINT fla
 	}
 	if (flags & DXGI_PRESENT_TEST) return g_present(swap, sync, flags);
 	uint32_t request = g_block->request;
-	bool want_layers = request == (uint32_t)xrcade::DepthRequest::Layers;
-	if (want_layers != g_layer_on || request != g_request) {
+	bool want_layers = request == (uint32_t)xrcade::DepthRequest::Layers
+			|| request == (uint32_t)xrcade::DepthRequest::LayersTwoHalves;
+	bool want_two = request == (uint32_t)xrcade::DepthRequest::LayersTwoHalves;
+	if (want_layers != g_layer_on || (g_layer_on && want_two != g_layer_two) || request != g_request) {
 		if (want_layers) {
-			if (!g_layer_on) {
+			if (!g_layer_on || want_two != g_layer_two) {
 				release_copy();
 				release_output();
 				reset_statistics();
 				layer_capture_release();
+				layer_capture_set_two_halves(want_two);
 				g_layer_on = true;
+				g_layer_two = want_two;
 				set_status(xrcade::DepthStatus::Looking);
 			}
 		} else if (g_layer_on) {
 			layer_capture_release();
+			layer_capture_set_two_halves(false);
 			g_layer_on = false;
+			g_layer_two = false;
 			reset_statistics();
 			set_status(xrcade::DepthStatus::Looking);
 		}

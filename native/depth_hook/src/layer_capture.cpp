@@ -22,6 +22,7 @@ constexpr int kMaxRuns = 24;
 constexpr int kMaxProbes = 2;
 constexpr int kMaxProbeResults = 8;
 constexpr int kProbeReadbackFrames = 2;
+constexpr int kMaxOccurrences = xdh::LayerPlan::kMaxOccurrences;
 constexpr UINT kAtlasMaxSide = 8192;
 
 enum AreaSlot {
@@ -43,6 +44,7 @@ struct ProbeResult {
 	bool used = false;
 	Signature signature = 0;
 	int age = 0;
+	int occurrence_count = 0;
 	ID3D11Texture2D *gpu = nullptr;
 	ID3D11UnorderedAccessView *uav = nullptr;
 	ID3D11Texture2D *staging = nullptr;
@@ -65,6 +67,8 @@ uint32_t g_runs = 0;
 Signature g_probes[kMaxProbes] = {};
 int g_probe_count = 0;
 int g_probe_state[kMaxProbes] = {}; // 0 new, 1 running, 2 done this frame
+int g_probe_result[kMaxProbes] = { -1, -1 };
+int g_probe_occ[kMaxProbes] = {};
 
 ProbeResult g_results[kMaxProbeResults];
 
@@ -76,6 +80,21 @@ UINT g_area_width = 0;
 UINT g_area_height = 0;
 DXGI_FORMAT g_area_texture_format = DXGI_FORMAT_UNKNOWN;
 DXGI_FORMAT g_area_view_format = DXGI_FORMAT_UNKNOWN;
+
+bool g_two_halves = false;
+bool g_two_active = false;
+UINT g_half_x[2] = {};
+UINT g_half_width[2] = {};
+ID3D11Texture2D *g_half_area[2][2] = {};
+ID3D11ShaderResourceView *g_half_srv[2][2] = {};
+
+struct HalfRun {
+	bool open = false;
+	int layer = -1;
+	Signature first = 0;
+	uint32_t runs = 0;
+};
+HalfRun g_half_runs[2];
 
 ID3D11Texture2D *g_atlas = nullptr;
 ID3D11UnorderedAccessView *g_atlas_uav = nullptr;
@@ -374,6 +393,20 @@ void release_area() {
 			g_area[i] = nullptr;
 		}
 	}
+	for (int h = 0; h < 2; ++h) {
+		for (int i = 0; i < 2; ++i) {
+			if (g_half_srv[h][i]) {
+				g_half_srv[h][i]->Release();
+				g_half_srv[h][i] = nullptr;
+			}
+			if (g_half_area[h][i]) {
+				g_half_area[h][i]->Release();
+				g_half_area[h][i] = nullptr;
+			}
+		}
+		g_half_x[h] = 0;
+		g_half_width[h] = 0;
+	}
 	g_area_left = g_area_top = g_area_width = g_area_height = 0;
 	g_area_texture_format = DXGI_FORMAT_UNKNOWN;
 	g_area_view_format = DXGI_FORMAT_UNKNOWN;
@@ -401,15 +434,21 @@ void release_result(ProbeResult &result) {
 	result = {};
 }
 
+void release_result_at(int index) {
+	release_result(g_results[index]);
+	for (int i = 0; i < kMaxProbes; ++i)
+		if (g_probe_result[i] == index) g_probe_result[i] = -1;
+}
+
 void release_results() {
-	for (int i = 0; i < kMaxProbeResults; ++i) release_result(g_results[i]);
+	for (int i = 0; i < kMaxProbeResults; ++i) release_result_at(i);
 }
 
 bool create_result_textures(ID3D11Device *device, ProbeResult &result) {
 	if (result.gpu) return true;
 	D3D11_TEXTURE2D_DESC desc = {};
-	desc.Width = 1;
-	desc.Height = 1;
+	desc.Width = 2;
+	desc.Height = kMaxOccurrences;
 	desc.MipLevels = 1;
 	desc.ArraySize = 1;
 	desc.Format = DXGI_FORMAT_R32_UINT;
@@ -443,8 +482,10 @@ bool ensure_area(ID3D11Device *device, const D3D11_TEXTURE2D_DESC &source, UINT 
 				(unsigned)source.Format);
 		return false;
 	}
+	bool halves_ready = !g_two_halves || g_half_area[0][0] != nullptr;
 	if (g_area[kAreaBefore] && g_area_width == width && g_area_height == height
-			&& g_area_texture_format == texture_format && g_area_left == left && g_area_top == top)
+			&& g_area_texture_format == texture_format && g_area_left == left && g_area_top == top
+			&& halves_ready)
 		return true;
 	release_area();
 	D3D11_TEXTURE2D_DESC desc = {};
@@ -482,6 +523,36 @@ bool ensure_area(ID3D11Device *device, const D3D11_TEXTURE2D_DESC &source, UINT 
 	g_area_height = height;
 	g_area_texture_format = texture_format;
 	g_area_view_format = view_format;
+	if (g_two_halves && width >= 2) {
+		g_half_x[0] = 0;
+		g_half_width[0] = width / 2;
+		g_half_x[1] = width / 2;
+		g_half_width[1] = width - width / 2;
+		D3D11_TEXTURE2D_DESC half_desc = desc;
+		for (int h = 0; h < 2; ++h) {
+			half_desc.Width = g_half_width[h];
+			for (int i = 0; i < 2; ++i) {
+				HRESULT hr = device->CreateTexture2D(&half_desc, nullptr, &g_half_area[h][i]);
+				if (FAILED(hr)) {
+					report_failure(xrcade::DepthStatus::Failed,
+							"layer half texture create failed hr=0x%08lx", (unsigned long)hr);
+					release_area();
+					return false;
+				}
+				D3D11_SHADER_RESOURCE_VIEW_DESC half_view = {};
+				half_view.Format = view_format;
+				half_view.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+				half_view.Texture2D.MipLevels = 1;
+				hr = device->CreateShaderResourceView(g_half_area[h][i], &half_view, &g_half_srv[h][i]);
+				if (FAILED(hr)) {
+					report_failure(xrcade::DepthStatus::Failed,
+							"layer half view create failed hr=0x%08lx", (unsigned long)hr);
+					release_area();
+					return false;
+				}
+			}
+		}
+	}
 	return true;
 }
 
@@ -554,6 +625,47 @@ void copy_area(ID3D11DeviceContext *context, int slot) {
 	context->CopySubresourceRegion(g_area[slot], 0, 0, 0, 0, g_chosen_target, 0, &box);
 }
 
+void copy_half_area(ID3D11DeviceContext *context, int half, int slot) {
+	if (!g_chosen_target || !g_half_area[half][slot]) return;
+	UINT left = g_area_left + g_half_x[half];
+	UINT width = g_half_width[half];
+	D3D11_BOX box = { left, g_area_top, 0, left + width, g_area_top + g_area_height, 1 };
+	context->CopySubresourceRegion(g_half_area[half][slot], 0, 0, 0, 0, g_chosen_target, 0, &box);
+}
+
+void dispatch_composite_rect(ID3D11DeviceContext *context, ID3D11ShaderResourceView *before,
+		ID3D11ShaderResourceView *after, UINT width, UINT height, UINT tile_x, UINT tile_y, uint32_t layer,
+		uint32_t veil) {
+	if (!g_atlas_uav) return;
+	ComputeState state(context);
+	uint32_t values[8] = { width, height, tile_x, tile_y, layer, veil, 0, 0 };
+	context->UpdateSubresource(g_params, 0, nullptr, values, 0, 0);
+	const UINT keep = (UINT)-1;
+	ID3D11UnorderedAccessView *output = g_atlas_uav;
+	ID3D11ShaderResourceView *views[2] = { before, after };
+	context->CSSetShader(g_composite_cs, nullptr, 0);
+	context->CSSetConstantBuffers(0, 1, &g_params);
+	context->CSSetShaderResources(0, 2, views);
+	context->CSSetUnorderedAccessViews(0, 1, &output, &keep);
+	context->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+}
+
+void dispatch_fill_rect(ID3D11DeviceContext *context, ID3D11ShaderResourceView *before, UINT width, UINT height,
+		UINT tile_x, UINT tile_y) {
+	if (!g_atlas_uav) return;
+	ComputeState state(context);
+	uint32_t values[8] = { width, height, tile_x, tile_y, 0, 0, 0, 0 };
+	context->UpdateSubresource(g_params, 0, nullptr, values, 0, 0);
+	const UINT keep = (UINT)-1;
+	ID3D11UnorderedAccessView *output = g_atlas_uav;
+	ID3D11ShaderResourceView *views[2] = { before, nullptr };
+	context->CSSetShader(g_fill_cs, nullptr, 0);
+	context->CSSetConstantBuffers(0, 1, &g_params);
+	context->CSSetShaderResources(0, 2, views);
+	context->CSSetUnorderedAccessViews(0, 1, &output, &keep);
+	context->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+}
+
 void dispatch_composite(ID3D11DeviceContext *context, int before_slot, int after_slot, UINT tile_x, UINT tile_y,
 		uint32_t layer, uint32_t veil) {
 	if (!g_atlas_uav) return;
@@ -583,13 +695,16 @@ void dispatch_fill(ID3D11DeviceContext *context, int before_slot) {
 	context->Dispatch((g_area_width + 7) / 8, (g_area_height + 7) / 8, 1);
 }
 
-void dispatch_count(ID3D11DeviceContext *context, int before_slot, int after_slot, ProbeResult &result) {
+void dispatch_count(ID3D11DeviceContext *context, int before_slot, int after_slot, ProbeResult &result,
+		int occurrence, bool clear) {
 	ComputeState state(context);
-	update_params(context, 0, 0, 0, 0);
+	update_params(context, 0, 0, (uint32_t)occurrence, 0);
 	const UINT keep = (UINT)-1;
 	ID3D11ShaderResourceView *views[2] = { g_area_srv[before_slot], g_area_srv[after_slot] };
-	UINT zeros[4] = {};
-	context->ClearUnorderedAccessViewUint(result.uav, zeros);
+	if (clear) {
+		UINT zeros[4] = {};
+		context->ClearUnorderedAccessViewUint(result.uav, zeros);
+	}
 	context->CSSetShader(g_count_cs, nullptr, 0);
 	context->CSSetConstantBuffers(0, 1, &g_params);
 	context->CSSetShaderResources(0, 2, views);
@@ -604,8 +719,63 @@ int probe_index(Signature signature) {
 	return -1;
 }
 
+void finish_probe(ID3D11DeviceContext *context, int index) {
+	if (index < 0 || index >= g_probe_count || g_probe_state[index] != 1) return;
+	copy_area(context, kProbeAfter);
+	g_probe_state[index] = 2;
+	ProbeResult *target = g_probe_result[index] >= 0 ? &g_results[g_probe_result[index]] : nullptr;
+	bool clear = false;
+	if (!target) {
+		for (int r = 0; r < kMaxProbeResults; ++r) {
+			if (!g_results[r].used) {
+				target = &g_results[r];
+				break;
+			}
+		}
+		clear = true;
+	}
+	if (!target) {
+		g_plan.drop_probe(g_probes[index]);
+		g_probe_result[index] = -2;
+		return;
+	}
+	if (clear) {
+		ID3D11Device *device = nullptr;
+		context->GetDevice(&device);
+		bool ready = device && create_result_textures(device, *target);
+		if (device) device->Release();
+		if (!ready) {
+			report_failure(xrcade::DepthStatus::Failed, "layer coverage texture could not be created");
+			g_plan.drop_probe(g_probes[index]);
+			g_probe_result[index] = -2;
+			return;
+		}
+		target->used = true;
+		target->signature = g_probes[index];
+		target->age = 0;
+		target->occurrence_count = 0;
+		g_probe_result[index] = (int)(target - g_results);
+	}
+	if (g_probe_occ[index] + 1 > target->occurrence_count)
+		target->occurrence_count = g_probe_occ[index] + 1;
+	dispatch_count(context, kProbeBefore, kProbeAfter, *target, g_probe_occ[index], clear);
+}
+
 void start_probe(ID3D11DeviceContext *context, int index) {
-	if (index < 0 || index >= g_probe_count || g_probe_state[index] != 0) return;
+	if (index < 0 || index >= g_probe_count) return;
+	if (g_probe_state[index] == 0) {
+		copy_area(context, kProbeBefore);
+		g_probe_state[index] = 1;
+		g_probe_occ[index] = 0;
+		g_probe_result[index] = -1;
+		return;
+	}
+	// Each draw of one signature in a two-player frame is its own occurrence with its own half mask.
+	if (!g_two_active) return;
+	if (g_probe_state[index] == 1) finish_probe(context, index);
+	if (g_probe_state[index] != 2 || g_probe_result[index] < 0) return;
+	if (g_probe_occ[index] + 1 >= kMaxOccurrences) return;
+	++g_probe_occ[index];
 	copy_area(context, kProbeBefore);
 	g_probe_state[index] = 1;
 }
@@ -613,32 +783,7 @@ void start_probe(ID3D11DeviceContext *context, int index) {
 void end_probes(ID3D11DeviceContext *context, Signature next) {
 	for (int i = 0; i < g_probe_count; ++i) {
 		if (g_probe_state[i] != 1 || g_probes[i] == next) continue;
-		copy_area(context, kProbeAfter);
-		g_probe_state[i] = 2;
-		ProbeResult *free = nullptr;
-		for (int r = 0; r < kMaxProbeResults; ++r) {
-			if (!g_results[r].used) {
-				free = &g_results[r];
-				break;
-			}
-		}
-		if (!free) {
-			g_plan.drop_probe(g_probes[i]);
-			continue;
-		}
-		ID3D11Device *device = nullptr;
-		context->GetDevice(&device);
-		bool ready = device && create_result_textures(device, *free);
-		if (device) device->Release();
-		if (!ready) {
-			report_failure(xrcade::DepthStatus::Failed, "layer coverage texture could not be created");
-			g_plan.drop_probe(g_probes[i]);
-			continue;
-		}
-		free->used = true;
-		free->signature = g_probes[i];
-		free->age = 0;
-		dispatch_count(context, kProbeBefore, kProbeAfter, *free);
+		finish_probe(context, i);
 	}
 }
 
@@ -665,9 +810,41 @@ void begin_run(int layer, Signature signature) {
 	g_run_first = signature;
 }
 
+void begin_half_run(int half, int layer, Signature signature) {
+	HalfRun &run = g_half_runs[half];
+	run.open = true;
+	run.layer = layer;
+	run.first = signature;
+}
+
+void end_half_run(ID3D11DeviceContext *context, int half) {
+	HalfRun &run = g_half_runs[half];
+	if (!run.open) return;
+	uint32_t layer = run.layer >= 0 ? (uint32_t)run.layer : 0u;
+	if (g_atlas_uav && g_layer_count > 0) {
+		if (layer >= g_layer_count) layer = g_layer_count - 1;
+		copy_half_area(context, half, kAreaAfter);
+		uint32_t column = layer % g_layer_columns;
+		uint32_t row = layer / g_layer_columns;
+		uint32_t veil = g_plan.is_veil(run.first, half) ? 1u : 0u;
+		UINT tile_x = column * g_tile_width + g_half_x[half];
+		UINT tile_y = row * g_tile_height;
+		dispatch_composite_rect(context, g_half_srv[half][kAreaBefore], g_half_srv[half][kAreaAfter],
+				g_half_width[half], g_area_height, tile_x, tile_y, layer, veil);
+	}
+	run.open = false;
+	run.layer = -1;
+	run.first = 0;
+}
+
 void swap_area() {
 	std::swap(g_area[kAreaBefore], g_area[kAreaAfter]);
 	std::swap(g_area_srv[kAreaBefore], g_area_srv[kAreaAfter]);
+}
+
+void swap_half_area(int half) {
+	std::swap(g_half_area[half][kAreaBefore], g_half_area[half][kAreaAfter]);
+	std::swap(g_half_srv[half][kAreaBefore], g_half_srv[half][kAreaAfter]);
 }
 
 void begin_frame(ID3D11DeviceContext *context) {
@@ -675,6 +852,7 @@ void begin_frame(ID3D11DeviceContext *context) {
 	g_plan_open = true;
 	g_frame_open = true;
 	g_runs = 0;
+	for (int h = 0; h < 2; ++h) g_half_runs[h] = HalfRun();
 	g_probe_count = 0;
 	int limit = g_block ? (int)g_block->layer_limit : 0;
 	if (limit < 2) limit = xrcade::kDepthLayers;
@@ -682,10 +860,13 @@ void begin_frame(ID3D11DeviceContext *context) {
 	uint64_t now = now_ms();
 	apply_rules();
 	g_plan.begin_frame(now, limit);
+	g_two_active = false;
 	g_layer_count = (uint32_t)std::max(0, (int)g_plan.count());
 	for (int i = 0; i < kMaxProbes; ++i) {
 		g_probe_state[i] = 0;
 		g_probes[i] = 0;
+		g_probe_result[i] = -1;
+		g_probe_occ[i] = 0;
 	}
 	for (int i = 0; i < kMaxProbes; ++i) {
 		Signature signature = (Signature)g_plan.next_probe();
@@ -716,11 +897,22 @@ void begin_frame(ID3D11DeviceContext *context) {
 			&& (g_layer_count == 0 || ensure_atlas(device, std::max(1u, g_layer_count)));
 	device->Release();
 	if (!ready) return;
-	copy_area(context, kAreaBefore);
+	g_two_active = g_two_halves && !g_plan.rules_active()
+			&& g_half_area[0][kAreaBefore] != nullptr && g_half_area[1][kAreaBefore] != nullptr;
 	if (g_atlas_uav) {
 		UINT zeros[4] = {};
 		context->ClearUnorderedAccessViewUint(g_atlas_uav, zeros);
-		dispatch_fill(context, kAreaBefore);
+	}
+	if (g_two_active && g_half_area[0][kAreaBefore] && g_half_area[1][kAreaBefore]) {
+		for (int h = 0; h < 2; ++h) {
+			copy_half_area(context, h, kAreaBefore);
+			if (g_atlas_uav)
+				dispatch_fill_rect(context, g_half_srv[h][kAreaBefore], g_half_width[h], g_area_height,
+						g_half_x[h], 0);
+		}
+	} else {
+		copy_area(context, kAreaBefore);
+		if (g_atlas_uav) dispatch_fill(context, kAreaBefore);
 	}
 }
 
@@ -755,6 +947,9 @@ void choose_target(UINT back_width, UINT back_height) {
 void read_probe_results(ID3D11DeviceContext *context) {
 	uint64_t now = now_ms();
 	double pixels = (double)g_area_width * (double)g_area_height;
+	bool halves = g_two_halves && g_half_width[0] > 0 && g_half_width[0] + g_half_width[1] == g_area_width;
+	double left_pixels = halves ? (double)g_half_width[0] * (double)g_area_height : 0.0;
+	double right_pixels = halves ? (double)g_half_width[1] * (double)g_area_height : 0.0;
 	for (int i = 0; i < kMaxProbeResults; ++i) {
 		ProbeResult &result = g_results[i];
 		if (!result.used) continue;
@@ -765,7 +960,7 @@ void read_probe_results(ID3D11DeviceContext *context) {
 		if (hr == DXGI_ERROR_WAS_STILL_DRAWING) {
 			if (result.age > 120) {
 				g_plan.drop_probe(result.signature);
-				release_result(result);
+				release_result_at(i);
 			}
 			continue;
 		}
@@ -775,14 +970,31 @@ void read_probe_results(ID3D11DeviceContext *context) {
 				logged = true;
 				log_line("layer coverage readback failed hr=0x%08lx", (unsigned long)hr);
 			}
-			release_result(result);
+			release_result_at(i);
 			continue;
 		}
-		uint32_t count = *(const uint32_t *)mapped.pData;
+		if (halves) {
+			int occurrences = result.occurrence_count;
+			if (occurrences < 1) occurrences = 1;
+			if (occurrences > kMaxOccurrences) occurrences = kMaxOccurrences;
+			const uint8_t *base = (const uint8_t *)mapped.pData;
+			for (int occurrence = 0; occurrence < occurrences; ++occurrence) {
+				const uint32_t *row = (const uint32_t *)(base + (size_t)occurrence * (size_t)mapped.RowPitch);
+				uint32_t left_count = row[0];
+				uint32_t right_count = row[1];
+				float left_share = left_pixels > 0.0 ? (float)((double)left_count / left_pixels) : 0.0f;
+				float right_share = right_pixels > 0.0 ? (float)((double)right_count / right_pixels) : 0.0f;
+				g_plan.set_coverage_occurrence(result.signature, occurrence, occurrences, left_share,
+						right_share, now);
+			}
+		} else {
+			const uint32_t *counters = (const uint32_t *)mapped.pData;
+			uint32_t count = counters[0] + counters[1];
+			float share = pixels > 0.0 ? (float)((double)count / pixels) : 0.0f;
+			g_plan.set_coverage(result.signature, share, now);
+		}
 		context->Unmap(result.staging, 0);
-		float share = pixels > 0.0 ? (float)((double)count / pixels) : 0.0f;
-		g_plan.set_coverage(result.signature, share, now);
-		release_result(result);
+		release_result_at(i);
 	}
 }
 
@@ -813,17 +1025,38 @@ void layer_capture_before_draw(ID3D11DeviceContext *context, UINT count) {
 	if (!g_frame_open) begin_frame(context);
 	DrawFacts facts;
 	Signature signature = signature_of(context, count, &facts);
-	int layer = g_plan.use(signature, facts);
-	if (layer < 0) layer = 0;
-	if (g_layer_count > 0 && (uint32_t)layer >= g_layer_count) layer = (int)g_layer_count - 1;
-	if (draw_in_area(context)) {
-		if (!g_run_open) {
-			begin_run(layer, signature);
-		} else if (layer != g_run_layer && g_runs + 1 < kMaxRuns) {
-			end_run(context);
-			swap_area();
-			++g_runs;
-			begin_run(layer, signature);
+	bool in_area = draw_in_area(context);
+	if (g_two_active) {
+		int layers[2] = { -1, -1 };
+		g_plan.use_two(signature, facts, layers);
+		if (in_area) {
+			for (int h = 0; h < 2; ++h) {
+				HalfRun &run = g_half_runs[h];
+				int wanted = layers[h];
+				if (wanted < 0) continue;
+				if (!run.open) {
+					begin_half_run(h, wanted, signature);
+				} else if (wanted != run.layer && run.runs + 1 < kMaxRuns) {
+					end_half_run(context, h);
+					swap_half_area(h);
+					++run.runs;
+					begin_half_run(h, wanted, signature);
+				}
+			}
+		}
+	} else {
+		int layer = g_plan.use(signature, facts);
+		if (layer < 0) layer = 0;
+		if (g_layer_count > 0 && (uint32_t)layer >= g_layer_count) layer = (int)g_layer_count - 1;
+		if (in_area) {
+			if (!g_run_open) {
+				begin_run(layer, signature);
+			} else if (layer != g_run_layer && g_runs + 1 < kMaxRuns) {
+				end_run(context);
+				swap_area();
+				++g_runs;
+				begin_run(layer, signature);
+			}
 		}
 	}
 	end_probes(context, signature);
@@ -841,13 +1074,26 @@ void layer_capture_frame(ID3D11DeviceContext *context, UINT back_width, UINT bac
 		if (limit > xrcade::kDepthLayers) limit = xrcade::kDepthLayers;
 		apply_rules();
 		g_plan.begin_frame(now_ms(), limit);
+		g_two_active = g_two_halves && !g_plan.rules_active()
+				&& g_half_area[0][kAreaBefore] != nullptr && g_half_area[1][kAreaBefore] != nullptr;
 		g_plan_open = true;
 	}
 	end_probes(context, 0);
-	end_run(context);
-	swap_area();
+	if (g_two_active) {
+		for (int h = 0; h < 2; ++h) {
+			end_half_run(context, h);
+			swap_half_area(h);
+		}
+	} else {
+		end_run(context);
+		swap_area();
+	}
 	for (int i = 0; i < g_probe_count; ++i)
 		if (g_probe_state[i] == 0 && g_probes[i] != 0) g_plan.drop_probe(g_probes[i]);
+	float frame_depth[xrcade::kDepthLayers] = {};
+	for (uint32_t k = 0; k < g_layer_count && k < xrcade::kDepthLayers; ++k)
+		frame_depth[k] = g_plan.depth(k);
+	bool usable = !g_two_halves || g_plan.rules_active() || g_plan.two_halves_usable();
 	g_plan.end_frame();
 	if (g_block) {
 		g_block->plan_id = g_plan.plan_id();
@@ -856,12 +1102,13 @@ void layer_capture_frame(ID3D11DeviceContext *context, UINT back_width, UINT bac
 	g_plan_open = false;
 	g_frame_open = false;
 	g_runs = 0;
+	for (int h = 0; h < 2; ++h) g_half_runs[h].runs = 0;
 	read_probe_results(context);
 	choose_target(back_width, back_height);
 	forget_targets();
 	// A game may bind its target once and draw into it for many frames.
 	if (g_current_target) add_target(g_current_target);
-	if (out && g_atlas && g_layer_count > 0) {
+	if (out && g_atlas && g_layer_count > 0 && usable) {
 		out->valid = true;
 		out->texture = g_atlas;
 		out->width = g_atlas_width;
@@ -871,7 +1118,7 @@ void layer_capture_frame(ID3D11DeviceContext *context, UINT back_width, UINT bac
 		out->layers = g_layer_count;
 		out->columns = g_layer_columns;
 		for (uint32_t k = 0; k < g_layer_count && k < xrcade::kDepthLayers; ++k)
-			out->depth[k] = g_plan.depth(k);
+			out->depth[k] = frame_depth[k];
 		if (g_block) g_block->sent_kind = 1;
 	}
 }
@@ -895,16 +1142,32 @@ void layer_capture_release() {
 	g_run_layer = -1;
 	g_run_first = 0;
 	g_runs = 0;
+	g_two_active = false;
+	for (int h = 0; h < 2; ++h) g_half_runs[h] = HalfRun();
 	g_probe_count = 0;
 	for (int i = 0; i < kMaxProbes; ++i) {
 		g_probe_state[i] = 0;
 		g_probes[i] = 0;
+		g_probe_result[i] = -1;
+		g_probe_occ[i] = 0;
 	}
 	if (g_block) {
 		g_block->sent_kind = 0;
 		g_block->plan_id = 0;
 		g_block->rules_active = 0;
 	}
+}
+
+void layer_capture_set_two_halves(bool on) {
+	g_two_halves = on;
+	g_two_active = false;
+	for (int h = 0; h < 2; ++h) g_half_runs[h] = HalfRun();
+	for (int i = 0; i < kMaxProbes; ++i) {
+		g_probe_state[i] = 0;
+		g_probe_result[i] = -1;
+		g_probe_occ[i] = 0;
+	}
+	g_plan.set_two_halves(on);
 }
 
 } // namespace xdh

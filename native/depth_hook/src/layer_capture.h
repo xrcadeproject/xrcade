@@ -31,4 +31,7 @@ void layer_capture_frame(ID3D11DeviceContext *context, UINT back_width, UINT bac
 // Frees every texture and forgets the plan. On sleep, on a request change and on a resize.
 void layer_capture_release();
 
+// Two players side by side: each half of the area gets its own stack. Off by default.
+void layer_capture_set_two_halves(bool on);
+
 } // namespace xdh

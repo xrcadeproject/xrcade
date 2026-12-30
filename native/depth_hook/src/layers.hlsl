@@ -66,7 +66,7 @@ void cs_fill(uint3 id : SV_DispatchThreadID)
     atlas[uint2(tile_x + id.x, tile_y + id.y)] = float4(before.rgb, 1.0);
 }
 
-// Share of the area that a probe's first run changed.
+// Changed pixels per half and per occurrence of the probed signature in the frame.
 [numthreads(8, 8, 1)]
 void cs_count(uint3 id : SV_DispatchThreadID)
 {
@@ -76,5 +76,5 @@ void cs_count(uint3 id : SV_DispatchThreadID)
     float4 after = after_texture.Load(int3(int2(id.xy), 0));
     float3 difference = abs(after.rgb - before.rgb);
     if (max(difference.r, max(difference.g, difference.b)) >= kUnchanged)
-        InterlockedAdd(changed[uint2(0, 0)], 1);
+        InterlockedAdd(changed[uint2(id.x < area_width / 2 ? 0 : 1, layer)], 1);
 }
