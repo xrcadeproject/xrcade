@@ -69,6 +69,8 @@ public partial class GameStateSource : Node
 
     // Watches that nodes bring along, merged with the profile's.
     private readonly List<(ulong Owner, WatchSpec Watch)> _ownWatches = new();
+    // LED descriptions that nodes bring along; the first one counts.
+    private readonly List<(ulong Owner, LedLayout Layout)> _ownLeds = new();
     private readonly List<GameStateWatcher.Call> _calls = new();
 
     /// <summary>
@@ -124,6 +126,21 @@ public partial class GameStateSource : Node
     }
 
     private void SendWatches() => _watcher?.SetExtraWatches(_ownWatches.Select(w => w.Watch).ToArray());
+
+    internal void AddLeds(Node owner, LedLayout layout)
+    {
+        _ownLeds.Add((owner.GetInstanceId(), layout));
+        SendLeds();
+    }
+
+    internal void RemoveLeds(Node owner)
+    {
+        ulong id = owner.GetInstanceId();
+        if (_ownLeds.RemoveAll(l => l.Owner == id) > 0)
+            SendLeds();
+    }
+
+    private void SendLeds() => _watcher?.SetExtraLeds(_ownLeds.Count > 0 ? _ownLeds[0].Layout : null);
 
     /// <summary>True while the function of the watch is hooked in the running game.</summary>
     public bool IsWatchActive(string name) => _watcher?.IsWatching(name) ?? false;
@@ -210,6 +227,7 @@ public partial class GameStateSource : Node
         _watcher = new GameStateWatcher(program, new GameStateWatcher.Setup(
             ProjectSettings.GlobalizePath(ProfileFolder), FindDll(), OS.GetCmdlineUserArgs().Contains(RecordArg), Log));
         SendWatches();
+        SendLeds();
     }
 
     // Like the serial hook: beside the executable in an exported build, else in the project.

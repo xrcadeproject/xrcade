@@ -66,6 +66,7 @@ Repositories: this one, [maidxr-cabinet](https://github.com/xrcadeproject/maidxr
 | Hooks go to sleep and stay in the game | Taking one out crashed a game while another DLL still called it | Unloading |
 | Phase from the files a game opens | Exact and early, works without reading the game's memory. Tested through whole songs | Looking at LEDs or the picture |
 | Profiles of games stay on the PC | They contain the game's file names | Shipping them |
+| A cabinet may bring the LED part of a profile (`GameLeds.LedDefinition`), a player's profile wins | It names only the LED driver and its function, no file of the game. Without it the ring stayed dark for every player without a profile. Decided by the owner on 2026-12-30 | A profile of each player's own |
 | Compatibility renderer | Cheapest for a headset. All shaders are tuned for it | Forward+, Mobile |
 | Reflections of WACVR from a picture of the room, taken when the room or place changes | A live reflection costs a second rendering of the room | Screen-space reflections, which this renderer does not have |
 | Resolution in the headset through `Scaling3DScale` | The headset's own pictures keep their size while it runs, see [Traps](#traps) | Changing `RenderTargetSizeMultiplier` live |

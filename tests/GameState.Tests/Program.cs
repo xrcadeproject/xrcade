@@ -101,6 +101,24 @@ RejectsLeds(""" "module": "b.dll", "function": "F", "count": 0 """, "count", "no
 RejectsLeds(""" "module": "b.dll", "function": "F", "count": 1025, "format": "rgbx" """, "count", "too many LEDs");
 foreach (string format in new[] { "rg", "rgxx", "rrgb", "rgba", "" })
     RejectsLeds($$""" "module": "b.dll", "function": "F", "count": 1, "format": "{{format}}" """, "format", $"format \"{format}\"");
+var cabinetLeds = GameProfile.ParseLeds("""{ "module": "led_driver.dll", "function": "SetLeds", "argument": 2, "offset": 4, "count": 480, "format": "rgbx" }""");
+Check(cabinetLeds == example.Leds, "a cabinet's LED description reads like the profile's");
+Check(GameProfile.ParseLeds("""{ "module": "b.dll", "function": "F", "count": 1 }""") == new LedLayout("b.dll", "F", 1, 0, 1, "rgb"),
+    "LED description defaults");
+var describedLeds = GameProfile.ParseLeds("""{ "module": "b.dll", "function": "F", "count": 1, "layout": "planar", "when": { "argument": 2, "value": 7, "bits": 8 } }""");
+Check(describedLeds.Planar && describedLeds.When == new LedCondition(2, 7, 8), "LED description reads layout and condition");
+void RejectsLedDefinition(string json, string expected, string what)
+{
+    try { GameProfile.ParseLeds(json); Check(false, what + " (accepted)"); }
+    catch (FormatException e) { Check(e.Message.Contains("leds") && e.Message.Contains(expected), $"{what}: {e.Message}"); }
+}
+RejectsLedDefinition("", "", "LED description empty");
+RejectsLedDefinition("{ nonsense", "", "LED description broken JSON");
+RejectsLedDefinition("[]", "", "LED description list");
+RejectsLedDefinition("null", "object", "LED description null");
+RejectsLedDefinition("""{ "module": "C:/a/b.dll", "function": "F", "count": 1 }""", "module", "LED description module with folder");
+RejectsLedDefinition("""{ "module": "b.dll", "function": "F", "count": 1, "mood": 2 }""", "mood", "LED description misspelt key");
+RejectsLedDefinition("""{ "module": "b.dll", "function": "F", "count": 0 }""", "count", "LED description no LEDs");
 var rgba = new byte[8];
 new LedLayout("m", "f", 1, 0, 2, "bgr").ToRgba(new byte[] { 1, 2, 3, 4, 5, 6 }, rgba);
 Check(rgba.SequenceEqual(new byte[] { 3, 2, 1, 255, 6, 5, 4, 255 }), "bgr to RGBA");

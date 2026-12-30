@@ -49,6 +49,7 @@ GameStateWatcher Watch(string dllPath = null, bool record = false)
 int Count(List<string> list) { lock (logs) return list.Count; }
 bool Logged(string text) { lock (logs) return logs.Any(l => l.Contains(text)); }
 int LoggedCount(string text) { lock (logs) return logs.Count(l => l.Contains(text)); }
+bool Warned(string text) { lock (logs) return warnings.Any(l => l.Contains(text)); }
 bool Until(Func<bool> done, int ms = 5000)
 {
     for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < ms; Thread.Sleep(5))
@@ -599,6 +600,45 @@ using (var hook = WatchHook.Open(game.Id))
 }
 Quit(game);
 watcher.Dispose();
+
+// --- LEDs that a cabinet brings ---
+var cabinetLeds = GameProfile.ParseLeds("""{ "module": "led_test_driver.dll", "function": "SetLeds", "argument": 2, "offset": 4, "count": 480, "format": "rgbx" }""");
+watcher = Watch();
+watcher.SetExtraLeds(cabinetLeds);
+game = Start();
+Command(game, "load");
+last = default;
+Check(FeedReady(watcher) && Reaches(watcher, GamePhase.Unknown), "no profile file, layout from the cabinet, colours read: hooked, phase Unknown");
+Check(Command(game, "led 3") == "7 -5 arrived 0" && FrameIs(watcher, 3), "no profile file, layout from the cabinet, colours read: frame");
+Check(Count(warnings) == 0, "no profile file, layout from the cabinet: no warnings");
+File.WriteAllText(profile, Profile);
+Check(Reaches(watcher, GamePhase.Starting) && FeedReady(watcher), "cabinet layout: a profile without leds keeps it");
+Check(Command(game, "led 11").Contains("arrived") && FrameIs(watcher, 11), "cabinet layout: frames arrive with a profile without leds");
+var zeroOffset = GameProfile.ParseLeds("""{ "module": "led_test_driver.dll", "function": "SetLeds", "argument": 2, "offset": 0, "count": 480, "format": "rgbx" }""");
+watcher.SetExtraLeds(zeroOffset);
+Check(Until(() => watcher.Leds is { Layout.Offset: 0 }) && Command(game, "led 5").Contains("arrived")
+    && ledMemory.TryRead(watcher.Leds.Layout, rgba) && rgba[0] == 0xE0 && rgba[1] == 1 && rgba[4] == 5,
+    "cabinet layout: a changed definition is taken over");
+watcher.SetExtraLeds(null);
+Check(Until(() => watcher.Leds == null), "cabinet layout: a removed definition stops the colours");
+watcher.SetExtraLeds(zeroOffset);
+Check(FeedReady(watcher), "cabinet layout: a definition added again is used");
+File.WriteAllText(profile, Profile.Replace("\"rules\":", Leds.Trim()));
+Check(Until(() => watcher.Leds is { Layout.Offset: 4 }) && Reaches(watcher, GamePhase.Starting),
+    "profile leds win: the profile's layout replaces the cabinet's");
+Check(Command(game, "led 17").Contains("arrived") && FrameIs(watcher, 17), "profile leds win: frames with the profile's layout");
+File.WriteAllText(profile, Profile);
+Check(Until(() => watcher.Leds is { Layout.Offset: 0 }) && Reaches(watcher, GamePhase.Starting),
+    "cabinet layout: a profile that loses leds falls back to the cabinet's");
+File.WriteAllText(profile, "{ nonsense");
+Check(Reaches(watcher, GamePhase.Unknown) && Count(warnings) == 1 && Warned("cannot be used") && Until(() => watcher.Leds is { Layout.Offset: 0 }),
+    "cabinet layout: an unusable profile keeps the cabinet's");
+Check(Command(game, "led 21").Contains("arrived") && ledMemory.TryRead(watcher.Leds.Layout, rgba) && rgba[4] == 21,
+    "cabinet layout: colours still arrive with an unusable profile");
+Quit(game);
+watcher.Dispose();
+ledMemory.Dispose();
+File.WriteAllText(profile, Profile);
 
 // --- LEDs and a watch on the same function ---
 File.WriteAllText(profile, Profile.Replace("\"rules\":", Leds.Trim().Replace("\"rules\":", "") + """

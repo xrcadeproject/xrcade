@@ -22,6 +22,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - A page **Sound**. **Simple** makes a game quieter the further you walk away, by the volume of its program in Windows; the volume of Windows and other programs stays as it is, and the game gets its own volume back. **Hearing distance**, **Volume** and **Mute games** set how.
 - Touch and lights work without changing the settings of the game or its loader: next to a loader that emulates the touch panel, with the stand-in touch panel and lights of MaiDXR switched on, and for WACVR without an LED board. Start XRCade before the game.
 - For makers of cabinets: `GameSerialPort.RequiredGameSettings`, and `open` in the `leds` of a game profile.
+- A cabinet can bring the description of its LED board (`GameLeds.LedDefinition`), so its lights show the game's colours without a game profile.
 - Put a player card down on a cabinet's card reader: it stays there and logs you in, also when the game asks for a card a little later.
 - Read notes from a separate `.notes.json` file and pass them to cabinets.
 - Sticky hands, a configurable touch area and haptics for notes.

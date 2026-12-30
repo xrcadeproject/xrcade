@@ -62,6 +62,18 @@ public sealed class GameProfile
         };
     }
 
+    /// <summary>One "leds" object in the format of a profile's; e.g. the description a cabinet brings along.</summary>
+    /// <exception cref="FormatException">The text is not a valid LED description; the message says what is wrong.</exception>
+    public static LedLayout ParseLeds(string json)
+    {
+        LedsJson leds;
+        try { leds = JsonSerializer.Deserialize<LedsJson>(json ?? "", Options); }
+        catch (JsonException e) { throw new FormatException($"leds: {e.Message}", e); }
+        if (leds == null)
+            throw new FormatException("leds: it is not an object");
+        return ToLeds(leds);
+    }
+
     /// <summary>File a program's profile is read from, e.g. "game.json" for "game.exe".</summary>
     public static string FileName(string program) => Path.GetFileNameWithoutExtension(program) + ".json";
 
