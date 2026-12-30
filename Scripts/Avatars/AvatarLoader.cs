@@ -29,20 +29,16 @@ public static class AvatarLoader
 
     private static readonly SemaphoreSlim OneAtATime = new(1);
     private static bool _ready;
+    private static bool _formatsRequested;
+    private static int _formatsRegistered;
 
     /// <summary>Loads a file. Call it on the main thread, it continues there. Null when it cannot be used.</summary>
     public static async Task<AvatarModel> Load(string path, AvatarView view)
     {
-        if (!_ready)
-        {
-            _ready = true;
-            foreach (string format in Formats)
-                GltfDocument.RegisterGltfDocumentExtension((GltfDocumentExtension)GD.Load<GDScript>($"res://addons/vrm/{format}.gd").New().AsGodotObject(), true);
-        }
-        await OneAtATime.WaitAsync();
+        EnsureFormats();
         try
         {
-            var root = await Task.Run(() => Read(path, view));
+            var root = await ReadSerialized(path, view);
             if (AvatarModel.From(root, view) is { } model)
                 return model;
             root?.Free();
@@ -52,14 +48,88 @@ public static class AvatarLoader
         {
             AvatarStore.Log($"{Path.GetFileName(path)} cannot be loaded: {e.Message}", true);
         }
+        return null;
+    }
+
+    /// <summary>Registers the VRM formats once. Call on the main thread before reading a file.</summary>
+    internal static void EnsureFormats()
+    {
+        while (!_ready)
+            RegisterNextFormat();
+    }
+
+    internal static bool FormatsReady => _ready;
+
+    internal static void RequestFormats()
+    {
+        if (_ready || _formatsRequested)
+            return;
+        _formatsRequested = true;
+        foreach (string format in Formats)
+        {
+            ResourceLoader.LoadThreadedRequest($"res://addons/vrm/{format}.gd", "", false, ResourceLoader.CacheMode.Reuse);
+        }
+    }
+
+    internal static bool ThreadedFormatsReady(out bool failed)
+    {
+        failed = false;
+        if (_ready)
+            return true;
+        for (int i = _formatsRegistered; i < Formats.Length; i++)
+        {
+            string format = Formats[i];
+            ResourceLoader.ThreadLoadStatus status = ResourceLoader.LoadThreadedGetStatus($"res://addons/vrm/{format}.gd");
+            if (status == ResourceLoader.ThreadLoadStatus.InProgress)
+                return false;
+            if (status != ResourceLoader.ThreadLoadStatus.Loaded)
+            {
+                failed = true;
+                return true;
+            }
+        }
+        return true;
+    }
+
+    internal static bool RegisterNextFormat()
+    {
+        if (_ready)
+            return true;
+        if (_formatsRegistered >= Formats.Length)
+        {
+            _ready = true;
+            return true;
+        }
+        string format = Formats[_formatsRegistered];
+        string path = $"res://addons/vrm/{format}.gd";
+        GDScript script = (ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.Loaded
+            ? ResourceLoader.LoadThreadedGet(path) as GDScript : null) ?? GD.Load<GDScript>(path);
+        if (script != null)
+        {
+            GodotObject instance = script.New().AsGodotObject();
+            GltfDocument.RegisterGltfDocumentExtension((GltfDocumentExtension)instance, true);
+        }
+        _formatsRegistered++;
+        if (_formatsRegistered >= Formats.Length)
+            _ready = true;
+        return _ready;
+    }
+
+    /// <summary>Reads and builds the scene on a worker thread, one at a time.</summary>
+    internal static Task<Node> ReadSerialized(string path, AvatarView view) => Task.Run(async () =>
+    {
+        await OneAtATime.WaitAsync();
+        try
+        {
+            return Read(path, view);
+        }
         finally
         {
             OneAtATime.Release();
         }
-        return null;
-    }
+    });
 
-    private static Node Read(string path, AvatarView view)
+    internal static Node Read(string path, AvatarView view)
     {
         // Checked again: the file may have changed on the disk.
         var file = AvatarFile.Read(File.ReadAllBytes(path));

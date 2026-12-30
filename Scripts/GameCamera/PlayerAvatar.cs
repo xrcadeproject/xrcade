@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Xrcade.Avatars;
+using Xrcade.Loading;
 using Xrcade.Settings;
 
 /// <summary>
@@ -13,11 +15,14 @@ public partial class PlayerAvatar : Node3D
 {
 
     private const float JumpDistance = 1f;
+    private const string AvatarGroup = "own-avatar";
 
     private AvatarBody _plain;
     private AvatarModel _model;
     private string _wanted = "";
     private bool _loading;
+    private LoadingSign _sign;
+    private readonly List<NodeDisposal> _disposals = new();
     private XRPlayerBody _player;
     private XROrigin3D _origin;
     private readonly (XRController3D Controller, Node3D Ball)[] _hands = new (XRController3D, Node3D)[2];
@@ -32,6 +37,8 @@ public partial class PlayerAvatar : Node3D
     public bool IsLoading => _loading;
     /// <summary><see cref="IsLoading"/> or <see cref="Model"/> is different now.</summary>
     public event Action Changed;
+    /// <summary>Why the last avatar could not be loaded, "" when it could.</summary>
+    public string LastError { get; private set; } = "";
 
     public override void _EnterTree()
     {
@@ -53,6 +60,7 @@ public partial class PlayerAvatar : Node3D
         // The player would see the shadow of a body that is not there.
         AddChild(_plain = new AvatarBody(AvatarLook.Mine, GameCamera.CameraOnlyLayer, shadow: false) { Visible = false });
         AddChild(new AvatarPage(this) { Name = "AvatarPage" });
+        AddChild(_sign = new LoadingSign { Name = "AvatarSign", TopLevel = true, Width = 0.2f });
         var origin = _origin = NodeFinder.FindFirst<XROrigin3D>(GetParent());
         _player = NodeFinder.FindFirst<XRPlayerBody>(origin);
         foreach (var hand in origin?.GetChildren().OfType<XRController3D>() ?? Enumerable.Empty<XRController3D>())
@@ -71,7 +79,7 @@ public partial class PlayerAvatar : Node3D
     }
 
     /// <summary>Puts on the chosen avatar. When the choice changes meanwhile, only the last one is shown.</summary>
-    private async void Wear()
+    private void Wear()
     {
         string hash = AvatarSettings.Selected;
         string path = hash.Length > 0 ? AvatarStore.PathOf(hash) : null;
@@ -80,33 +88,68 @@ public partial class PlayerAvatar : Node3D
         if (hash == _wanted)
             return;
         _wanted = hash;
-        AvatarModel model = null;
-        if (path != null)
+        LoadingQueue.CancelGroup(AvatarGroup);
+        LastError = "";
+        if (path == null)
         {
-            _loading = true;
+            _sign?.HideNow();
+            _loading = false;
+            AvatarModel old = _model;
+            _model = null;
+            if (old != null && IsInstanceValid(old))
+            {
+                _disposals.Add(new NodeDisposal(old));
+            }
             Changed?.Invoke();
-            model = await AvatarLoader.Load(path, AvatarView.Own);
-        }
-        if (!IsInstanceValid(this) || !IsInsideTree() || hash != _wanted)
-        {
-            model?.Free();
             return;
         }
-        _model?.QueueFree();
+        _loading = true;
+        Changed?.Invoke();
+        AvatarLoadJob.Start(AvatarGroup, path, AvatarView.Own, this, _sign,
+            model => OnAvatarReady(hash, model),
+            message => OnAvatarFailed(hash, message));
+    }
+
+    private void OnAvatarReady(string hash, AvatarModel model)
+    {
+        if (!IsInstanceValid(this) || !IsInsideTree() || hash != _wanted)
+        {
+            if (model != null && IsInstanceValid(model))
+            {
+                Node parent = model.GetParent();
+                if (parent != null)
+                    parent.RemoveChild(model);
+                model.QueueFree();
+            }
+            return;
+        }
+        AvatarModel old = _model;
         _model = model;
         if (model != null)
         {
-            model.Visible = false;
             model.ShowsOwnBody = AvatarSettings.OwnBody.Value;
-            AddChild(model);
             AvatarStore.Log($"wearing {AvatarStore.Find(hash)?.Name}");
         }
+        if (old != null && IsInstanceValid(old))
+        {
+            _disposals.Add(new NodeDisposal(old));
+        }
+        _loading = false;
+        Changed?.Invoke();
+    }
+
+    private void OnAvatarFailed(string hash, string message)
+    {
+        if (hash != _wanted)
+            return;
+        LastError = message;
         _loading = false;
         Changed?.Invoke();
     }
 
     public override void _Process(double delta)
     {
+        StepDisposals();
         var eyes = GetViewport().GetCamera3D();
         // The spectator's camera on the desktop is not the player.
         if (_player?.Camera is { } head)
@@ -117,7 +160,10 @@ public partial class PlayerAvatar : Node3D
         _plain.Visible = plain;
         Body = default;
         if (_model == null || eyes == null)
+        {
+            UpdateSign(eyes);
             return;
+        }
         // Whoever looks through the player's eyes sees the body without its head.
         eyes.CullMask |= AvatarModel.OwnEyesLayer;
         var at = eyes.GlobalTransform;
@@ -128,6 +174,36 @@ public partial class PlayerAvatar : Node3D
         }, delta, !_model.Visible || at.Origin.DistanceTo(_eyesAt) > JumpDistance);
         _eyesAt = at.Origin;
         _model.Visible = true;
+        UpdateSign(eyes);
+    }
+
+    private void UpdateSign(Camera3D eyes)
+    {
+        if (_sign == null || !IsInstanceValid(_sign) || (!_sign.Running && !_sign.Showing))
+            return;
+        Vector3 at;
+        if (_model != null && IsInstanceValid(_model))
+            at = _model.HeadPosition + Vector3.Up * (_model.AboveEyes + 0.35f);
+        else if (eyes != null)
+            at = eyes.GlobalPosition + Vector3.Up * 0.35f;
+        else
+            return;
+        _sign.GlobalPosition = at;
+    }
+
+    private void StepDisposals()
+    {
+        if (_disposals.Count == 0)
+            return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = _disposals.Count - 1; i >= 0; i--)
+        {
+            double budget = Math.Max(0.5, LoadingQueue.BudgetMilliseconds - clock.Elapsed.TotalMilliseconds);
+            if (_disposals[i].Step(budget))
+                _disposals.RemoveAt(i);
+            if (i > 0 && clock.Elapsed.TotalMilliseconds >= LoadingQueue.BudgetMilliseconds)
+                break;
+        }
     }
 
     private Transform3D Origin => _origin?.GlobalTransform ?? Transform3D.Identity;

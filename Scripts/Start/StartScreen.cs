@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
 using Godot;
+using Xrcade.Cabinets;
 using Xrcade.UI;
+using Xrcade.Worlds;
 
 /// <summary>
 /// First picture of a run: a neutral grey floor grid with the XRCade title and version, while
@@ -22,6 +24,8 @@ public partial class StartScreen : Node3D
     [Export] public float FadeOutSeconds = 0.5f;
     [Export] public float MinimumSeconds = 2.0f;
     [Export] public float FailureSeconds = 6.0f;
+    /// <summary>At most this long after the screen appears, even when a chosen part never arrives.</summary>
+    [Export] public float ReadyTimeoutSeconds = 15.0f;
     /// <summary>Lets a headless test exercise the screen instead of taking the direct-load path.</summary>
     [Export] public bool AllowHeadless = false;
     /// <summary>Lets a test exercise the skip path without restarting the process.</summary>
@@ -33,6 +37,7 @@ public partial class StartScreen : Node3D
     public Node MainScene => _mainScene;
     public int MainFramesDrawn => _framesDrawn;
     public bool ProgressVisible => _showProgress;
+    public bool IsContentReady => MainContentReady();
     public float CurrentProgress => _progress;
     public bool IsFadingOut => _phase == Phase.FadingOut;
     public bool IsFinished => _phase == Phase.Finished;
@@ -265,7 +270,9 @@ public partial class StartScreen : Node3D
 
         bool minimumMet = _minimumCancelled || _elapsed >= Math.Max(FadeInSeconds, MinimumSeconds - FadeOutSeconds);
         _showProgress = !_minimumCancelled && _elapsed >= MinimumSeconds && _framesDrawn < 3;
-        if (_framesDrawn >= 3 && minimumMet)
+        bool timedOut = _elapsed >= Math.Max(0f, ReadyTimeoutSeconds - Math.Max(0f, FadeOutSeconds));
+        bool ready = _minimumCancelled || MainContentReady() || timedOut;
+        if (_framesDrawn >= 3 && minimumMet && ready)
         {
             _phase = Phase.FadingOut;
             _fadeOutStart = _elapsed;
@@ -273,6 +280,19 @@ public partial class StartScreen : Node3D
             _showProgress = false;
         }
         UpdateVisuals();
+    }
+
+    private bool MainContentReady()
+    {
+        if (_mainScene == null || !GodotObject.IsInstanceValid(_mainScene))
+            return false;
+        var world = FindFirst<WorldLoader>(_mainScene);
+        if (world != null && (world.Current == null || world.IsLoading))
+            return false;
+        var cabinets = FindFirst<CabinetLoader>(_mainScene);
+        if (cabinets != null && cabinets.IsBusy)
+            return false;
+        return true;
     }
 
     /// <summary>Whether a run with these arguments and display server skips the start screen.</summary>

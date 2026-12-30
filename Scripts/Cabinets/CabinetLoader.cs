@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Xrcade.Api;
 using Xrcade.GameState;
+using Xrcade.Loading;
 using Xrcade.Packages;
 using Xrcade.Play;
 using Xrcade.Settings;
@@ -49,16 +50,22 @@ public partial class CabinetLoader : Node3D, ISettingsPage
 
     /// <param name="Spot">Null in a room without spots.</param>
     /// <param name="Place">Where the player finds the cabinet, without its own spawn offset. In the world.</param>
-    private sealed record Placement(CabinetInfo Info, CabinetSpot Spot, Transform3D Place);
+    internal sealed record Placement(CabinetInfo Info, CabinetSpot Spot, Transform3D Place);
 
-    private readonly List<(CabinetInfo Info, Node3D Node, Transform3D Place)> _loaded = new();
-    private List<CabinetSpot> _spots = new();
+    internal readonly List<(CabinetInfo Info, Node3D Node, Transform3D Place)> _loaded = new();
+    internal List<CabinetSpot> _spots = new();
     private WorldLoader _world;
-    private CabinetAnchors _anchors;
-    private Action<string> _afterChange;
+    internal CabinetAnchors _anchors;
     private Basis _panelTurn = Basis.Identity;
-    private bool _busy;
-    private bool _roomChanged;
+    internal bool _busy;
+    /// <summary>The room changed and the player has not been carried along yet.</summary>
+    internal bool _roomChanged;
+    /// <summary>The first cabinets of this run stand in the room.</summary>
+    internal bool _arranged;
+    private bool _waitForRoom;
+    private readonly List<Action<string>> _afterChange = new();
+    private readonly List<LoadingSign> _signs = new();
+    private readonly List<NodeDisposal> _disposals = new();
     private Dictionary<string, string> _planSpots;
     private string _sharedProblem = "";
     /// <summary>Cabinets chosen as a guest. Not saved, but their games run, so they stay after the sharing ends.</summary>
@@ -76,6 +83,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     public bool IsBusy => _busy;
     internal IReadOnlyList<(CabinetInfo Info, Transform3D Place)> LoadedPlaces =>
         _loaded.Select(c => (c.Info, c.Place)).ToList();
+    internal int PendingDisposals => _disposals.Count;
 
     private string RoomId => _world?.Current?.Id ?? "";
     /// <summary>Which cabinet stands in which spot of the room, by spot id.</summary>
@@ -90,6 +98,17 @@ public partial class CabinetLoader : Node3D, ISettingsPage
 
     public override void _ExitTree()
     {
+        _afterChange.Clear();
+        LoadingQueue.CancelGroup("cabinets");
+        foreach (NodeDisposal disposal in _disposals)
+            disposal.Finish();
+        _disposals.Clear();
+        foreach (LoadingSign sign in _signs)
+        {
+            if (sign != null && IsInstanceValid(sign))
+                sign.QueueFree();
+        }
+        _signs.Clear();
         CabinetRegistry.Changed -= OnRegistryChanged;
         if (IsInstanceValid(_world))
             _world.WorldLoaded -= OnWorldLoaded;
@@ -108,13 +127,13 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             var next = left.Length > 0 ? left : CabinetSelection.Default;
             // The last one is gone: the room is empty until another one is installed.
             if (next.Count == 0 && !_busy)
-                Change(() => Array.Empty<string>(), false);
+                Change(() => Array.Empty<string>(), false, null);
             else
                 Load(next);
         }
         else if (_loaded.Count == 0 && !_busy && CabinetRegistry.All.Any(c => c.Available))
         {
-            Change(StartIds, false);
+            Change(StartIds, false, null);
         }
     }
 
@@ -136,12 +155,19 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             AddChild(shared);
             shared.Bind(play, _anchors, this);
         }
+        // The room is still loading: its places decide where the first cabinets go.
+        _busy = _waitForRoom = _world is { Current: null };
+        if (!_waitForRoom)
+            PlaceFirst();
+    }
+
+    private void PlaceFirst()
+    {
+        _waitForRoom = false;
         _anchors.RoomChanged(RoomId);
         _anchors.ApplyBeforeSpots();
         _spots = CabinetSpot.In(GetTree());
-        Arrange(Plan(StartIds()));
-        PlaceSidePanel();
-        EmitSignal(SignalName.CabinetsLoaded);
+        Change(StartIds, false, null);
     }
 
     private void SaveChoice(string[] ids)
@@ -150,7 +176,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         CabinetSelection.Save(ids);
     }
 
-    private IEnumerable<string> StartIds() => _unsavedIds != null ? _unsavedIds
+    internal IEnumerable<string> StartIds() => _unsavedIds != null ? _unsavedIds
         : string.IsNullOrWhiteSpace(OverrideIds)
         ? CabinetSelection.Load()
         : OverrideIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -158,13 +184,16 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     /// <summary>The cabinets stay with their games; only their places change with the room.</summary>
     private void OnWorldLoaded(string id)
     {
+        if (_waitForRoom)
+        {
+            PlaceFirst();
+            return;
+        }
         _pending = null;
         _pendingSpots = null;
+        _edited = _applyAgain = false;
         _anchors?.RoomChanged(id);
-        if (_busy)
-            _roomChanged = true;
-        else
-            Change(StartIds, true);
+        Change(StartIds, _arranged, null);
     }
 
     /// <summary>
@@ -174,21 +203,21 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     public void Load(IEnumerable<string> ids)
     {
         var wanted = Known(ids).Select(c => c.Id).ToArray();
-        if (_busy || wanted.Length == 0)
+        if (wanted.Length == 0)
             return;
         SaveChoice(wanted);
-        Change(() => wanted, false);
+        Change(() => wanted, false, null);
     }
 
     /// <summary>Changes which cabinet stands in which spot of the room (cabinet id by spot id), and saves it.</summary>
     public void LoadSpots(IReadOnlyDictionary<string, string> cabinetBySpot)
     {
         var wanted = Known(cabinetBySpot.Values).Select(c => c.Id).ToArray();
-        if (_busy || _spots.Count == 0 || wanted.Length == 0)
+        if (_spots.Count == 0 || wanted.Length == 0)
             return;
         CabinetSelection.SaveSpots(RoomId, cabinetBySpot);
         SaveChoice(wanted);
-        Change(() => wanted, false);
+        Change(() => wanted, false, null);
     }
 
     /// <summary>Re-applies the places of the room to the cabinets already here, without loading them again.</summary>
@@ -205,8 +234,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         _anchors?.ApplyBeforeSpots();
         _spots = CabinetSpot.In(GetTree());
         FillChooser();
-        _afterChange = done;
-        Change(() => LoadedIds, false);
+        Change(() => LoadedIds, false, done);
     }
 
     /// <summary>A free place moved: the list of places changed, the cabinets stay where they are.</summary>
@@ -246,8 +274,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         CabinetSelection.SaveSpots(RoomId, wantedMap);
         if (wanted.Length > 0)
             SaveChoice(wanted);
-        _afterChange = done;
-        Change(() => wanted, false);
+        Change(() => wanted, false, done);
     }
 
     /// <summary>Applies a plain selection to a room without places, with a callback when the change is done.</summary>
@@ -269,8 +296,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             else
                 _unsavedIds = wanted;
         }
-        _afterChange = done;
-        Change(() => wanted, false);
+        Change(() => wanted, false, done);
     }
 
     internal static string[] KnownIds(IEnumerable<string> ids) => Known(ids).Select(c => c.Id).ToArray();
@@ -295,12 +321,11 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         var chosen = before.Except(removed, StringComparer.OrdinalIgnoreCase).Union(wanted, StringComparer.OrdinalIgnoreCase).ToArray();
         if (!chosen.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(before))
             _unsavedIds = chosen;
-        _afterChange = e =>
+        Change(() => wanted, false, e =>
         {
             _planSpots = null;
             done?.Invoke(e);
-        };
-        Change(() => wanted, false);
+        });
     }
 
     /// <summary>The opener left: put the guest's own saved places and cabinets back, carrying the player.</summary>
@@ -310,14 +335,9 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         _pending = null;
         _pendingSpots = null;
         _anchors?.RoomChanged(RoomId);
-        if (_busy)
-        {
-            _roomChanged = true;
-            return;
-        }
         _spots = CabinetSpot.In(GetTree());
         FillChooser();
-        Change(StartIds, true);
+        Change(StartIds, true, null);
     }
 
     private static List<CabinetInfo> Known(IEnumerable<string> ids)
@@ -326,86 +346,86 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         return CabinetRegistry.All.Where(c => c.Available && wanted.Contains(c.Id)).ToList();
     }
 
-    // New scenes load in the background, so the headset view does not freeze meanwhile. With nothing
-    // to load or remove, everything happens in the frame of the call.
-    private async void Change(Func<IEnumerable<string>> ids, bool roomChanged)
+    // New scenes load in the background, one change at a time; a newer choice replaces it.
+    private void Change(Func<IEnumerable<string>> ids, bool roomChanged, Action<string> after)
     {
         _busy = true;
+        _roomChanged |= roomChanged;
+        if (after != null)
+            _afterChange.Add(after);
         UpdateChooser();
-        string failure = "";
-        try
-        {
-            _anchors?.ApplyBeforeSpots();
-            _spots = CabinetSpot.In(GetTree());
-            var plan = Plan(ids());
-            var scenes = await LoadScenes(plan.Select(p => p.Info).Where(c => !_loaded.Any(l => l.Info == c)));
-            if (!IsInsideTree())
-                return;
-            if (_roomChanged)
-            {
-                // The room was changed while a cabinet loaded.
-                _roomChanged = false;
-                roomChanged = true;
-                _anchors?.ApplyBeforeSpots();
-                _spots = CabinetSpot.In(GetTree());
-                plan = Plan(ids());
-            }
+        CabinetChangeJob.Start(this, ids);
+    }
 
-            var before = _loaded.ToList();
-            var gone = _loaded.Where(c => !plan.Any(p => p.Info == c.Info)).ToArray();
-            foreach (var old in gone)
-            {
-                _loaded.Remove(old);
-                old.Node.QueueFree();
-                XRCadeApi.Instance?.CabinetLeft(old.Info.Id);
-                GD.Print($"[{DateTime.Now:HH:mm:ss}] Cabinet '{old.Info.DisplayName}' removed");
-            }
-            if (gone.Length > 0)
-            {
-                // Let the removed cabinets close their ports before new ones open theirs.
-                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                if (!IsInsideTree())
-                    return;
-            }
-
-            if (!_roomChanged)
-            {
-                Arrange(plan);
-                CarryPlayer(before, roomChanged);
-                PlaceSidePanel();
-                EmitSignal(SignalName.CabinetsLoaded);
-            }
-            GC.KeepAlive(scenes);
-        }
-        catch (Exception e)
+    internal void EndChange(string failure)
+    {
+        _busy = false;
+        _roomChanged = false;
+        bool again = _applyAgain;
+        if (!_edited)
         {
-            failure = $"Cabinets could not be changed: {e.Message}";
-            GD.PushWarning(failure);
-        }
-        finally
-        {
-            _busy = false;
             _pending = null;
             _pendingSpots = null;
-            if (IsInsideTree() && _roomChanged)
-            {
-                _roomChanged = false;
-                Change(StartIds, true);
-            }
-            else
-            {
-                if (IsInsideTree())
-                    FillChooser();
-                var after = _afterChange;
-                _afterChange = null;
-                after?.Invoke(failure);
-            }
+        }
+        _edited = _applyAgain = false;
+        _pressedCabinet = "";
+        if (!IsInsideTree())
+            return;
+        FillChooser();
+        if (failure.Length > 0 && _problem != null && IsInstanceValid(_problem))
+            _problem.Text = failure;
+        // Also those of the changes that this one replaced.
+        var after = _afterChange.ToArray();
+        _afterChange.Clear();
+        foreach (var done in after)
+            done(failure);
+        if (again && !_busy)
+            ApplyChoice();
+    }
+
+    internal LoadingSign AcquireSign(Vector3 at)
+    {
+        foreach (LoadingSign sign in _signs)
+        {
+            if (IsInstanceValid(sign) && sign.GlobalPosition.DistanceSquaredTo(at) < 0.04f)
+                return sign;
+        }
+        foreach (LoadingSign sign in _signs)
+        {
+            if (IsInstanceValid(sign) && !sign.Running && !sign.Showing)
+                return sign;
+        }
+        var created = new LoadingSign { Name = $"LoadingSign{_signs.Count}" };
+        LoadingFx.Host(this).AddChild(created);
+        _signs.Add(created);
+        return created;
+    }
+
+    internal void DisposeLater(Node node, LoadingSign sign = null)
+    {
+        _disposals.Add(new NodeDisposal(node, sign));
+    }
+
+    public override void _Process(double delta)
+    {
+        // No room could be loaded at all: the cabinets stand on their own.
+        if (_waitForRoom && _world is { Current: null, IsLoading: false } && !LoadingQueue.HasJob("room"))
+            PlaceFirst();
+        if (_disposals.Count == 0)
+            return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = _disposals.Count - 1; i >= 0; i--)
+        {
+            double budget = Math.Max(0.5, LoadingQueue.BudgetMilliseconds - clock.Elapsed.TotalMilliseconds);
+            if (_disposals[i].Step(budget))
+                _disposals.RemoveAt(i);
+            if (i > 0 && clock.Elapsed.TotalMilliseconds >= LoadingQueue.BudgetMilliseconds)
+                break;
         }
     }
 
     /// <summary>Where each cabinet goes, in registry order. One without a free spot is left out.</summary>
-    private List<Placement> Plan(IEnumerable<string> ids)
+    internal List<Placement> Plan(IEnumerable<string> ids)
     {
         var cabinets = Known(ids);
         if (_spots.Count > 0)
@@ -445,78 +465,14 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         return row;
     }
 
-    private static SpotPlan.Spot Describe(CabinetSpot spot) => new(spot.GetId(), spot.MaxWidth);
-    private static SpotPlan.Cabinet Describe(CabinetInfo cabinet) => new(cabinet.Id, cabinet.Width);
-
-    // Loads into the resource cache; the returned scenes keep them there until they are instanced.
-    private async Task<List<Resource>> LoadScenes(IEnumerable<CabinetInfo> cabinets)
-    {
-        var paths = cabinets.Select(c => c.ScenePath).Where(p => ResourceLoader.Exists(p)).ToList();
-        foreach (string path in paths)
-            ResourceLoader.LoadThreadedRequest(path);
-        var scenes = new List<Resource>();
-        foreach (string path in paths)
-        {
-            while (IsInsideTree() && ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.InProgress)
-                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            if (ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.Loaded)
-                scenes.Add(ResourceLoader.LoadThreadedGet(path));
-        }
-        return scenes;
-    }
-
-    /// <summary>Moves the cabinets to their places; instances the ones that are not there yet.</summary>
-    private void Arrange(IReadOnlyList<Placement> plan)
-    {
-        var placed = new List<(CabinetInfo Info, Node3D Node, Transform3D Place)>();
-        var added = new List<string>();
-        foreach (var (cabinet, spot, place) in plan)
-        {
-            var transform = place * new Transform3D(Basis.Identity, cabinet.SpawnOffset);
-            var node = _loaded.Find(c => c.Info == cabinet).Node;
-            if (node != null)
-            {
-                if (!node.GlobalTransform.IsEqualApprox(transform))
-                    node.GlobalTransform = transform;
-                placed.Add((cabinet, node, place));
-                continue;
-            }
-            var scene = ResourceLoader.Exists(cabinet.ScenePath) ? GD.Load<PackedScene>(cabinet.ScenePath) : null;
-            if (scene?.Instantiate() is not Node3D instance)
-            {
-                GD.PushWarning($"Cabinet '{cabinet.DisplayName}' could not be loaded from {cabinet.ScenePath}");
-                if (cabinet.FromPackage)
-                    PackageStore.ReportFailure(cabinet.Id, "The scene cannot be loaded");
-                continue;
-            }
-            CabinetContext.Mark(instance, cabinet.Id);
-            if (cabinet.FromPackage)
-                AddMissingParts(instance, cabinet.Id);
-            instance.Transform = GlobalTransform.AffineInverse() * transform;
-            AddChild(instance);
-            placed.Add((cabinet, instance, place));
-            added.Add(cabinet.Id);
-            string where = spot == null ? $"at {place.Origin}" : $"in spot '{spot.GetId()}'";
-            GD.Print($"[{DateTime.Now:HH:mm:ss}] Cabinet '{cabinet.DisplayName}' placed {where}");
-        }
-        _loaded.Clear();
-        _loaded.AddRange(placed);
-        foreach (string id in added)
-            XRCadeApi.Instance?.CabinetEntered(id, _loaded.Find(c => c.Info.Id == id).Node);
-        foreach (var spot in _spots)
-        {
-            var info = plan.FirstOrDefault(p => p.Spot == spot)?.Info;
-            var node = info == null ? null : _loaded.Find(c => c.Info == info).Node;
-            spot.SetCabinet(node == null ? "" : info.Id, node);
-        }
-        _anchors?.AfterArrange(_spots);
-    }
+    internal static SpotPlan.Spot Describe(CabinetSpot spot) => new(spot.GetId(), spot.MaxWidth);
+    internal static SpotPlan.Cabinet Describe(CabinetInfo cabinet) => new(cabinet.Id, cabinet.Width);
 
     /// <summary>
     /// What every cabinet needs and a creator can leave out: the page where the player chooses the
     /// game, and the state of that game for rooms and effects.
     /// </summary>
-    private static void AddMissingParts(Node3D cabinet, string id)
+    internal static void AddMissingParts(Node3D cabinet, string id)
     {
         if (NodeFinder.FindFirst<ISettingsPage>(cabinet) == null)
             cabinet.AddChild(new CabinetSettings { Name = "CabinetSettings" });
@@ -530,7 +486,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     /// Keeps a player at a cabinet in front of it when the row slides or the room changes. When only
     /// the spots of a room change the player stays where they are, unless a cabinet now stands there.
     /// </summary>
-    private void CarryPlayer(List<(CabinetInfo Info, Node3D Node, Transform3D Place)> before, bool roomChanged)
+    internal void CarryPlayer(List<(CabinetInfo Info, Node3D Node, Transform3D Place)> before, bool roomChanged)
     {
         var origin = NodeFinder.FindFirst<XROrigin3D>(GetTree().CurrentScene ?? GetTree().Root);
         var head = NodeFinder.FindFirst<XRCamera3D>(origin);
@@ -616,7 +572,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     }
 
     /// <summary>Puts the panel to the left of a cabinet, or to the right when another one stands there.</summary>
-    private void PlaceSidePanel()
+    internal void PlaceSidePanel()
     {
         if (SidePanel == null || !IsInstanceValid(SidePanel) || _loaded.Count == 0)
             return;
@@ -769,6 +725,10 @@ public partial class CabinetLoader : Node3D, ISettingsPage
 
     // Ticked in the chooser but not loaded yet; null: same as the room.
     private HashSet<string> _pending;
+    // The card the player pressed last, so the loading ring stays on it while the change runs.
+    private string _pressedCabinet = "";
+    // The choice was changed while the cabinets were changing, and the player already confirmed it.
+    private bool _edited, _applyAgain;
     // The same for a room with spots.
     private Dictionary<string, string> _pendingSpots;
     private string _spot = "";
@@ -832,6 +792,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             string id = cabinet.Id;
             card.Toggled += on =>
             {
+                _pressedCabinet = id;
                 if (_spots.Count > 0)
                     PutInSpot(id);
                 else
@@ -851,8 +812,10 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             _empty = new Button { Text = "Empty spot", CustomMinimumSize = new Vector2(160, 64), FocusMode = Control.FocusModeEnum.None }.Smooth();
             _empty.Pressed += () =>
             {
+                _pressedCabinet = "";
                 _pendingSpots ??= SpotsNow;
                 _pendingSpots.Remove(_spot);
+                _edited = _busy;
                 UpdateChooser();
             };
             actions.AddChild(_empty);
@@ -867,18 +830,15 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         }.Smooth();
         _apply.Pressed += () =>
         {
-            if (_anchors == null)
+            if (_busy)
             {
-                if (_spots.Count > 0)
-                    LoadSpots(_pendingSpots ?? SpotsNow);
-                else
-                    Load((_pending ?? new HashSet<string>(LoadedIds)).ToArray());
-                return;
+                _applyAgain = true;
+                UpdateChooser();
             }
-            if (_spots.Count > 0)
-                _anchors.ApplyChooser(_pendingSpots ?? SpotsNow, ShowProblem);
             else
-                _anchors.ApplySelection((_pending ?? new HashSet<string>(LoadedIds)).ToArray(), ShowProblem);
+            {
+                ApplyChoice();
+            }
         };
         actions.AddChild(_apply);
         var more = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
@@ -891,6 +851,25 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         inset.AddChild(more);
         _chooser.AddChild(inset);
         UpdateChooser();
+    }
+
+    private void ApplyChoice()
+    {
+        if (_anchors == null)
+        {
+            if (_spots.Count > 0)
+                LoadSpots(_pendingSpots ?? SpotsNow);
+            else
+                Load((_pending ?? new HashSet<string>(LoadedIds)).ToArray());
+        }
+        else if (_spots.Count > 0)
+        {
+            _anchors.ApplyChooser(_pendingSpots ?? SpotsNow, ShowProblem);
+        }
+        else
+        {
+            _anchors.ApplySelection((_pending ?? new HashSet<string>(LoadedIds)).ToArray(), ShowProblem);
+        }
     }
 
     /// <summary>One button per spot with the cabinet that stands there.</summary>
@@ -909,7 +888,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
                 ToggleMode = true, ThemeTypeVariation = VrTheme.OptionButton, FocusMode = Control.FocusModeEnum.None,
                 CustomMinimumSize = new Vector2(0, 88), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true,
             }.Smooth();
-            button.Pressed += () => { _spot = id; UpdateChooser(); };
+            button.Pressed += () => { _spot = id; _pressedCabinet = ""; UpdateChooser(); };
             _spotButtons[id] = button;
             grid.AddChild(button);
         }
@@ -922,6 +901,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             _pending.Add(id);
         else
             _pending.Remove(id);
+        _edited = _busy;
         UpdateChooser();
     }
 
@@ -934,6 +914,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         {
             _pendingSpots = SpotPlan.Put(_pendingSpots ?? SpotsNow, Describe(spot), Describe(cabinet),
                 _spots.Select(Describe).ToList(), CabinetRegistry.All.Select(Describe).ToList());
+            _edited = _busy;
         }
         UpdateChooser();
     }
@@ -972,8 +953,8 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         }
         _problem.Text = _sharedProblem.Length > 0 ? _sharedProblem
             : !_busy && none ? CabinetRegistry.All.Count == 0 ? "No cabinets installed" : "Choose at least one cabinet" : "";
-        _apply.Text = _busy ? "Updating\u2026" : "Update room";
-        _apply.Disabled = _busy || !changed || none;
+        _apply.Text = _busy && (!_edited || _applyAgain) ? "Updating\u2026" : "Update room";
+        _apply.Disabled = !changed || none || _busy && (!_edited || _applyAgain);
     }
 
     internal void ShowSharedProblem(string error)
@@ -996,7 +977,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
                 cabinet = PlayerNameOf(taken.Owner);
             button.Text = $"{spot.GetLabel()}\n{cabinet}";
             button.SetPressedNoSignal(id == _spot);
-            button.Disabled = _busy || foreign != null;
+            button.Disabled = foreign != null;
         }
         var chosen = _spots.Find(s => s.GetId() == _spot);
         foreach (var (id, card) in _cards)
@@ -1008,13 +989,14 @@ public partial class CabinetLoader : Node3D, ISettingsPage
                 : at == _spot ? "In this spot" : _spots.Find(s => s.GetId() == at)?.GetLabel() ?? at, fits);
         }
         if (_empty != null && IsInstanceValid(_empty))
-            _empty.Disabled = _busy || !wanted.ContainsKey(_spot);
+            _empty.Disabled = !wanted.ContainsKey(_spot);
     }
 
     private void ShowState(ChoiceCard card, string id, string note, bool usable = true)
     {
         bool available = CabinetRegistry.Find(id) is { Available: true };
-        card.SetBusy(_busy || !available || !usable);
+        card.SetBusy(!available || !usable);
+        card.SetLoading(_busy && id == _pressedCabinet);
         card.Note = PackageDialogs.NoteOf(id) is { Length: > 0 } news ? news : !available ? "Cannot be loaded" : note;
     }
 

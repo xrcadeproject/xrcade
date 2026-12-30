@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Godot;
 using Xrcade.Cabinets;
+using Xrcade.Loading;
 using Xrcade.Packages;
 using Xrcade.UI;
+using Xrcade.Worlds;
 
 namespace Xrcade.Settings;
 
@@ -43,16 +46,59 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     /// <summary>For pages whose rows changed.</summary>
     public static void RequestRebuild() => RebuildRequested?.Invoke();
 
-    private sealed record Page(string Title, string Section, string[] MoreSections, Button Nav, Label NavIcon, Control Root, Segmented Tabs, List<Tab> Content, bool ResetByTab);
+    private sealed class Page
+    {
+        public ISettingsPage Source;
+        public string Signature;
+        public List<SettingDef> Defs;
+        /// <summary>Its rows changed. It stays until the new page is built, so that the player never sees an empty one.</summary>
+        public bool Old;
+        public int Order;
+        public bool Cabinet;
+        public string Title;
+        public string Section;
+        public string[] MoreSections;
+        public Button Nav;
+        public Label NavIcon;
+        public Control Root;
+        public Segmented Tabs;
+        public readonly List<Tab> Content = new();
+        public bool ResetByTab;
+        public readonly List<(string Path, Action Refresh)> Refreshers = new();
+        public readonly List<Action> Availability = new();
+        public readonly List<HoldKeyButton> HoldButtons = new();
+    }
+
+    private sealed class PagePlan
+    {
+        public ISettingsPage Source;
+        public string Signature;
+        public List<SettingDef> Defs;
+        public int Order;
+        public bool Cabinet;
+        public string Title;
+        public string Section;
+        public string[] MoreSections;
+        public bool ResetByTab;
+        public readonly List<(string Title, List<SettingDef> Rows)> Groups = new();
+    }
+
+    private sealed class RowTarget
+    {
+        public VBoxContainer List;
+        public bool Divide;
+    }
+
     private sealed record Tab(string Id, string Title, ScrollContainer Scroll, string[] Paths);
 
     private readonly List<Page> _pages = new();
-    private readonly List<(string path, Action refresh)> _refreshers = new();
-    // Rows that are greyed out depending on other settings.
-    private readonly List<Action> _availability = new();
-    private readonly List<HoldKeyButton> _holdButtons = new();
+    private readonly Queue<PagePlan> _pageWork = new();
+    private readonly Queue<Action> _work = new();
+    private readonly Dictionary<string, int> _restoreScroll = new();
+    private readonly List<NodeDisposal> _pageDisposals = new();
     private readonly Dictionary<string, string> _lastTab = new();
     private readonly HashSet<string> _openFolds = new();
+    private Page _building;
     private string _currentId;
     // The player opened a page. Until then the panel shows the first one, also when that appears later.
     private bool _picked;
@@ -68,6 +114,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     private ulong _messageNumber;
     private Control _overlay;
     private ColorRect _scrim;
+    private Control _cabinetSeparator;
     private Control _dialogHolder;
     private Control _popoverHolder;
     private ScrollContainer _dialogScroll;
@@ -80,6 +127,12 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         var columns = HBox(0);
         AddChild(columns);
         columns.AddChild(BuildNavigation());
+        _cabinetSeparator = Inset(new ColorRect
+        {
+            Color = VrTheme.Border, CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Pass,
+        }, NavInset, 8, NavInset, 8);
+        _cabinetSeparator.Visible = false;
+        _nav.AddChild(_cabinetSeparator);
 
         // ---- page column: title and actions above the page ----
         var main = VBox(0);
@@ -277,47 +330,485 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         Callable.From(Rebuild).CallDeferred();
     }
 
-    /// <summary>Re-reads all page nodes and rebuilds every page. The open tab stays open.</summary>
+    /// <summary>Re-reads all page nodes and rebuilds changed pages a few rows at a time. The open tab stays open.</summary>
     public void Rebuild()
     {
         _rebuildScheduled = false;
         if (!IsInsideTree())
             return;
+        // Something changed again: what is half built is out of date.
+        _work.Clear();
+        _pageWork.Clear();
+        if (_building != null)
+            Discard(_building);
+        _building = null;
         CloseDialog(); // it may belong to a page that is gone
-        var scrolled = _pages.SelectMany(p => p.Content).ToDictionary(t => t.Id, t => t.Scroll.ScrollVertical);
-        foreach (var parent in new Node[] { _nav, _pageHolder })
-            Clear(parent);
-        _pages.Clear();
-        _refreshers.Clear();
-        _availability.Clear();
-        _holdButtons.Clear();
+        _restoreScroll.Clear();
+        foreach (Page page in _pages)
+        {
+            foreach (Tab tab in page.Content)
+                _restoreScroll[tab.Id] = tab.Scroll.ScrollVertical;
+        }
 
         var nodes = GetTree().GetNodesInGroup(ISettingsPage.Group)
             .Where(n => n.IsInsideTree() && !n.IsQueuedForDeletion() && n is ISettingsPage)
             .OrderBy(n => ((ISettingsPage)n).SettingsOrder).ThenBy(n => ((ISettingsPage)n).SettingsTitle).ToList();
         // The cabinets come first: their games are what players open the menu for.
         var cabinets = nodes.Where(BelongsToCabinet).ToList();
-        foreach (var node in cabinets)
-            BuildPage((ISettingsPage)node);
-        if (cabinets.Count > 0)
-            _nav.AddChild(Inset(new ColorRect { Color = VrTheme.Border, CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Pass }, NavInset, 8, NavInset, 8));
-        foreach (var node in nodes.Except(cabinets))
-            BuildPage((ISettingsPage)node);
-        UpdateAvailability();
+        var ordered = cabinets.Concat(nodes.Except(cabinets)).ToList();
+        var plans = new List<PagePlan>();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var source = (ISettingsPage)ordered[i];
+            var defs = source.GetSettings().ToList();
+            if (defs.Count == 0)
+                continue;
+            var plan = new PagePlan
+            {
+                Source = source, Signature = SignatureOf(source, defs), Defs = defs, Order = i, Cabinet = BelongsToCabinet(ordered[i]),
+                Title = source.SettingsTitle, Section = source.SettingsSection ?? "", MoreSections = source.SettingsMoreSections,
+                ResetByTab = source.SettingsResetByTab,
+            };
+            foreach (SettingDef def in defs)
+            {
+                if (def is TabBreak tab)
+                    plan.Groups.Add((tab.Label, new List<SettingDef>()));
+                else
+                {
+                    if (plan.Groups.Count == 0)
+                        plan.Groups.Add(("General", new List<SettingDef>()));
+                    plan.Groups[^1].Rows.Add(def);
+                }
+            }
+            if (plan.Groups.Count > 0)
+                plans.Add(plan);
+        }
 
-        var tabs = _pages.SelectMany(p => p.Content).ToList();
-        if (tabs.Count > 0)
-            Select((tabs.Find(t => _picked && t.Id == _currentId) ?? tabs[0]).Id, false);
-        // Rows can change while the player reads them, for example with the room: stay where they were.
-        // The new rows have their height only in the next frame.
+        var kept = new HashSet<Page>();
+        foreach (Page page in _pages)
+        {
+            PagePlan plan = plans.Find(p => p.Source == page.Source);
+            if (plan == null)
+            {
+                Discard(page);
+                continue;
+            }
+            page.Order = plan.Order;
+            page.Cabinet = plan.Cabinet;
+            page.Title = plan.Title;
+            page.Section = plan.Section;
+            page.MoreSections = plan.MoreSections;
+            page.ResetByTab = plan.ResetByTab;
+            page.Old = plan.Signature != page.Signature || !SameRows(plan.Defs, page.Defs);
+            kept.Add(page);
+        }
+        _pages.RemoveAll(p => !kept.Contains(p));
+        // The page that the player looks at comes first.
+        foreach (PagePlan plan in plans.OrderBy(p => p.Groups.Any(g => p.Title + "/" + g.Title == _currentId) ? 0 : 1))
+        {
+            if (!_pages.Any(p => p.Source == plan.Source && !p.Old))
+                _pageWork.Enqueue(plan);
+        }
+        SortPages();
+        ArrangeChildren();
+        SelectReady();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_building == null && _pageWork.Count == 0 && _work.Count == 0 && _pageDisposals.Count == 0)
+            return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = _pageDisposals.Count - 1; i >= 0; i--)
+        {
+            double budget = Math.Max(0.5, LoadingQueue.BudgetMilliseconds - clock.Elapsed.TotalMilliseconds);
+            if (_pageDisposals[i].Step(budget))
+                _pageDisposals.RemoveAt(i);
+            if (i > 0 && clock.Elapsed.TotalMilliseconds >= LoadingQueue.BudgetMilliseconds)
+                break;
+        }
+        while (clock.Elapsed.TotalMilliseconds < LoadingQueue.BudgetMilliseconds)
+        {
+            if (_building != null && !IsHere(_building.Source))
+            {
+                _work.Clear();
+                Discard(_building);
+                _building = null;
+                ScheduleRebuild();
+            }
+            else if (_work.Count > 0)
+            {
+                _work.Dequeue()();
+            }
+            else if (_building != null)
+            {
+                Page done = _building;
+                _building = null;
+                FinishPage(done);
+            }
+            else if (_pageWork.TryDequeue(out PagePlan next))
+            {
+                if (IsHere(next.Source))
+                    StartPage(next);
+                else
+                    ScheduleRebuild();
+            }
+            else
+            {
+                break;
+            }
+        }
+    }
+
+    private static bool IsHere(ISettingsPage page) => page is Node node && IsInstanceValid(node) && node.IsInsideTree();
+
+    /// <summary>Whether rows with the same signature also show the same: what a row builds or does itself is not in the signature.</summary>
+    private static bool SameRows(List<SettingDef> now, List<SettingDef> before) => now.Count == before.Count
+        && !now.Where((def, i) => def is CustomSetting or ListSetting or ActionSetting or HoldKeySetting && !ReferenceEquals(def, before[i])).Any();
+
+    private static string SignatureOf(ISettingsPage page, IReadOnlyList<SettingDef> defs)
+    {
+        var text = new StringBuilder();
+        void Add(string value) => text.Append(value ?? "").Append('\u001f');
+        Add(page.GetType().FullName);
+        Add(page.SettingsTitle);
+        Add(page.SettingsShortTitle);
+        Add(page.SettingsIcon);
+        Add(page.SettingsOrder.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(page.SettingsSection);
+        Add(page.SettingsResetByTab ? "1" : "0");
+        foreach (string more in page.SettingsMoreSections ?? Array.Empty<string>())
+            Add(more);
+        text.Append('\u001e');
+        foreach (SettingDef def in defs)
+        {
+            Add(def.GetType().FullName);
+            Add(def.Label);
+            Add(def.Path);
+            Add(def.Hint);
+            Add(def.Enabled != null ? "1" : "0");
+            switch (def)
+            {
+                case FloatSetting f:
+                    Add($"{f.Min}|{f.Max}|{f.Step}|{f.Default}|{f.Unit}|{f.Percent}|{f.Format}|{f.MinText}|{f.Detail != null}");
+                    break;
+                case BoolSetting b:
+                    Add(b.OffText);
+                    Add(b.OnText);
+                    break;
+                case ChoiceSetting c:
+                    Add(string.Join("|", c.Options));
+                    Add(c.Values != null ? string.Join("|", c.Values) : "");
+                    Add(c.Swatches != null ? string.Join("|", c.Swatches) : "");
+                    Add(c.Images != null ? string.Join("|", c.Images) : "");
+                    break;
+                case TextSetting t:
+                    Add(t.Default);
+                    Add(t.Placeholder);
+                    Add(t.DigitsOnly ? "1" : "0");
+                    Add(t.MaxLength.ToString());
+                    Add(t.GenerateText);
+                    break;
+                case ActionSetting a:
+                    Add(a.ButtonText);
+                    Add(a.DoneText);
+                    break;
+                case ListSetting l:
+                    Add(l.EmptyText);
+                    break;
+            }
+            text.Append('\u001e');
+        }
+        return text.ToString();
+    }
+
+    private void StartPage(PagePlan plan)
+    {
+        var page = new Page
+        {
+            Source = plan.Source, Signature = plan.Signature, Defs = plan.Defs, Order = plan.Order, Cabinet = plan.Cabinet,
+            Title = plan.Title, Section = plan.Section, MoreSections = plan.MoreSections, ResetByTab = plan.ResetByTab,
+        };
+        var root = VBox(0);
+        root.SetAnchorsPreset(LayoutPreset.FullRect);
+        root.Visible = false;
+        _pageHolder.AddChild(root);
+        page.Root = root;
+
+        Segmented strip = null;
+        if (plan.Groups.Count > 1)
+        {
+            strip = new Segmented { Underlined = true };
+            root.AddChild(Inset(strip, PageInset - VrTheme.SegmentPadding, 0, PageInset, 0));
+        }
+        page.Tabs = strip;
+
+        string first = null;
+        foreach (var (title, rows) in plan.Groups)
+        {
+            string id = plan.Title + "/" + title;
+            first ??= id;
+            strip?.Add(title, ControlHeight);
+            var list = VBox(0);
+            var scroll = Scroll(list);
+            scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
+            root.AddChild(scroll);
+            page.Content.Add(new Tab(id, title, scroll, rows.Select(r => r.Path).Where(path => path.Length > 0).ToArray()));
+            list.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12) });
+            EnqueueRows(page, list, rows, id);
+        }
+        if (strip != null)
+            strip.Selected += index => { _picked = true; Select(page.Content[index].Id, true); };
+
+        var nav = MakeButton(plan.Source.SettingsShortTitle, null, VrTheme.NavButton);
+        nav.ToggleMode = true;
+        nav.Alignment = HorizontalAlignment.Left;
+        nav.CustomMinimumSize = new Vector2(0, ControlHeight);
+        nav.AddThemeConstantOverride("align_to_largest_stylebox", 0);
+        nav.Text = "";
+        nav.Disabled = true;
+        nav.Visible = !_pages.Any(p => p.Source == plan.Source);
+        var icon = VrTheme.Icon(plan.Source.SettingsIcon, 30);
+        var name = new Label
+        {
+            Text = plan.Source.SettingsShortTitle, VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+        };
+        var line = HBox(14);
+        line.MouseFilter = MouseFilterEnum.Ignore;
+        line.SetAnchorsPreset(LayoutPreset.FullRect);
+        line.OffsetLeft = NavInset;
+        line.AddChild(icon);
+        name.SizeFlagsVertical = icon.SizeFlagsVertical = SizeFlags.Fill;
+        line.AddChild(name);
+        nav.AddChild(line);
+        nav.AccessibilityName = nav.TooltipText = plan.Title;
+        nav.Pressed += () =>
+        {
+            _picked = true;
+            Select(_lastTab.TryGetValue(plan.Title, out string last) && page.Content.Exists(t => t.Id == last) ? last : first, true);
+        };
+        _nav.AddChild(nav);
+        page.Nav = nav;
+        page.NavIcon = icon;
+        _building = page;
+        ArrangeChildren();
+    }
+
+    private void EnqueueRows(Page page, VBoxContainer baseList, List<SettingDef> rows, string id)
+    {
+        var target = new RowTarget { List = baseList };
+        int i = 0;
+        while (i < rows.Count)
+        {
+            SettingDef def = rows[i];
+            if (def is FoldSetting fold)
+            {
+                bool hasRows = i + 1 < rows.Count && rows[i + 1] is not (FoldSetting or HeaderSetting);
+                if (hasRows)
+                {
+                    string foldId = id + "/" + fold.Label;
+                    _work.Enqueue(() =>
+                    {
+                        target.Divide = false;
+                        target.List = AddFold(baseList, fold.Label, foldId);
+                    });
+                }
+                else
+                {
+                    _work.Enqueue(() => target.Divide = false);
+                }
+                i++;
+                continue;
+            }
+            if (def is HeaderSetting header)
+            {
+                int index = i;
+                _work.Enqueue(() =>
+                {
+                    target.List = baseList;
+                    var label = new Label { Text = header.Label, ThemeTypeVariation = VrTheme.Heading };
+                    target.List.AddChild(Inset(label, 0, index == 0 ? 8 : 28, 0, 4));
+                    target.Divide = false;
+                });
+                i++;
+                continue;
+            }
+            if (def is KeySetting)
+            {
+                int count = 1;
+                while (i + count < rows.Count && rows[i + count] is KeySetting)
+                    count++;
+                var keys = rows.Skip(i).Take(count).Cast<KeySetting>().ToList();
+                var gridRef = new Container[1];
+                _work.Enqueue(() =>
+                {
+                    var grid = Grid(Math.Min(keys.Count, 2), 40, 0);
+                    gridRef[0] = grid;
+                    target.List.AddChild(grid);
+                    target.Divide = true;
+                });
+                foreach (KeySetting key in keys)
+                {
+                    var current = key;
+                    _work.Enqueue(() => gridRef[0]?.AddChild(KeyRow(current)));
+                }
+                i += count;
+                continue;
+            }
+            if (def is HoldKeySetting)
+            {
+                int count = 1;
+                while (i + count < rows.Count && rows[i + count] is HoldKeySetting)
+                    count++;
+                var holds = rows.Skip(i).Take(count).Cast<HoldKeySetting>().ToList();
+                var gridRef = new Container[1];
+                _work.Enqueue(() =>
+                {
+                    var grid = Grid(holds.Count is 2 or 4 ? 2 : 3, 16, 16);
+                    gridRef[0] = grid;
+                    target.List.AddChild(Inset(grid, 0, 4, 0, 4));
+                    target.Divide = true;
+                });
+                foreach (HoldKeySetting hold in holds)
+                {
+                    var current = hold;
+                    _work.Enqueue(() => gridRef[0]?.AddChild(HoldButton(current)));
+                }
+                i += count;
+                continue;
+            }
+            var item = def;
+            _work.Enqueue(() =>
+            {
+                Control row = item switch
+                {
+                    FloatSetting f => FloatRow(f),
+                    BoolSetting b => BoolRow(b),
+                    ChoiceSetting { Images: not null } c => CardRow(c),
+                    ChoiceSetting { Swatches: not null } c => SwatchRow(c),
+                    ChoiceSetting c => ChoiceRow(c),
+                    TextSetting t => TextRow(t),
+                    ListSetting l => ListRow(l),
+                    ActionSetting a => ActionRow(a),
+                    CustomSetting x => x.Build?.Invoke(),
+                    _ => null,
+                };
+                if (row == null)
+                    return;
+                if (target.Divide)
+                    target.List.AddChild(new ColorRect { Color = VrTheme.Hairline, CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Pass });
+                target.List.AddChild(row);
+                target.Divide = true;
+            });
+            i++;
+        }
+        _work.Enqueue(() => baseList.AddChild(new Control { CustomMinimumSize = new Vector2(0, 24) }));
+    }
+
+    private void FinishPage(Page page)
+    {
+        foreach (Page old in _pages.Where(p => p.Source == page.Source).ToList())
+        {
+            foreach (Tab tab in old.Content)
+                _restoreScroll[tab.Id] = tab.Scroll.ScrollVertical;
+            _pages.Remove(old);
+            Discard(old);
+        }
+        _pages.Add(page);
+        SortPages();
+        ArrangeChildren();
+        page.Nav.Disabled = false;
+        page.Nav.Visible = true;
+        UpdateAvailability();
+        var tabs = page.Content.ToList();
         GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
         {
-            foreach (var tab in tabs)
+            foreach (Tab tab in tabs)
             {
-                if (IsInstanceValid(tab.Scroll) && scrolled.TryGetValue(tab.Id, out int at))
+                if (IsInstanceValid(tab.Scroll) && _restoreScroll.TryGetValue(tab.Id, out int at))
                     tab.Scroll.ScrollVertical = at;
             }
+            if (_building == null && _pageWork.Count == 0 && _work.Count == 0)
+                _restoreScroll.Clear();
         }), (uint)ConnectFlags.OneShot);
+        SelectReady();
+    }
+
+    private void SortPages() => _pages.Sort((a, b) => a.Order.CompareTo(b.Order));
+
+    private void ArrangeChildren()
+    {
+        if (_pageHolder == null || _nav == null)
+            return;
+        var all = _pages.ToList();
+        if (_building != null && !all.Contains(_building))
+            all.Add(_building);
+        all.Sort((a, b) => a.Order.CompareTo(b.Order));
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (IsInstanceValid(all[i].Root) && all[i].Root.GetParent() == _pageHolder)
+                _pageHolder.MoveChild(all[i].Root, i);
+        }
+        int at = 0;
+        foreach (Page page in all.Where(p => p.Cabinet))
+        {
+            if (IsInstanceValid(page.Nav) && page.Nav.GetParent() == _nav)
+                _nav.MoveChild(page.Nav, at++);
+        }
+        bool anyCabinet = all.Any(p => p.Cabinet);
+        if (_cabinetSeparator != null && IsInstanceValid(_cabinetSeparator) && _cabinetSeparator.GetParent() == _nav)
+        {
+            _cabinetSeparator.Visible = anyCabinet;
+            if (anyCabinet)
+                _nav.MoveChild(_cabinetSeparator, at++);
+        }
+        foreach (Page page in all.Where(p => !p.Cabinet))
+        {
+            if (IsInstanceValid(page.Nav) && page.Nav.GetParent() == _nav)
+                _nav.MoveChild(page.Nav, at++);
+        }
+    }
+
+    private void SelectReady()
+    {
+        var tabs = _pages.SelectMany(p => p.Content).ToList();
+        if (tabs.Count == 0)
+            return;
+        Tab chosen = _picked ? tabs.Find(t => t.Id == _currentId) : null;
+        // While the open page is rebuilt, keep its choice and do not jump to another page.
+        if (chosen == null && !(_picked && Rebuilding(_currentId)))
+            chosen = tabs[0];
+        if (chosen == null)
+            return;
+        Select(chosen.Id, false);
+    }
+
+    private bool Rebuilding(string id)
+    {
+        if (id.Length == 0)
+            return false;
+        if (_building != null && _building.Content.Any(t => t.Id == id))
+            return true;
+        foreach (PagePlan plan in _pageWork)
+        {
+            foreach (var (title, _) in plan.Groups)
+            {
+                if (plan.Title + "/" + title == id)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private void Discard(Page page)
+    {
+        foreach (Node node in new Node[] { page.Nav, page.Root })
+        {
+            if (node == null || !IsInstanceValid(node))
+                continue;
+            _pageDisposals.Add(new NodeDisposal(node));
+        }
     }
 
     /// <summary>Pages of the cabinets in the room are a group of their own in the navigation.</summary>
@@ -383,7 +874,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
     {
         ShowLock();
         // A whole section may have been reset: refresh everything below it.
-        foreach (var (key, refresh) in _refreshers.ToArray())
+        foreach (var (key, refresh) in _pages.SelectMany(p => p.Refreshers).ToArray())
         {
             if (key == path || key.StartsWith(path + ".", StringComparison.Ordinal))
                 refresh();
@@ -393,7 +884,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
 
     private void UpdateAvailability()
     {
-        foreach (var update in _availability)
+        foreach (var update in _pages.SelectMany(p => p.Availability).ToArray())
             update();
     }
 
@@ -449,7 +940,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         _hidden = true;
         if (_overlay == null)
             return;
-        foreach (var button in _holdButtons)
+        foreach (var button in _pages.SelectMany(p => p.HoldButtons).ToArray())
             button.Cancel();
         GetViewport().GuiReleaseFocus();
         CloseDialog();
@@ -479,155 +970,6 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         if (_navScroll.GetGlobalRect().HasPoint(pixel))
             return _navScroll;
         return _pageHolder.GetGlobalRect().HasPoint(pixel) ? CurrentTab?.Scroll : null;
-    }
-
-    // ---- page building ----------------------------------------------------
-
-    private void BuildPage(ISettingsPage page)
-    {
-        // Split the settings into tabs first.
-        var groups = new List<(string Title, List<SettingDef> Rows)>();
-        foreach (var def in page.GetSettings())
-        {
-            if (def is TabBreak tab)
-                groups.Add((tab.Label, new List<SettingDef>()));
-            else
-            {
-                if (groups.Count == 0)
-                    groups.Add(("General", new List<SettingDef>()));
-                groups[^1].Rows.Add(def);
-            }
-        }
-        if (groups.Count == 0)
-            return;
-
-        var root = VBox(0);
-        root.SetAnchorsPreset(LayoutPreset.FullRect);
-        _pageHolder.AddChild(root);
-        Segmented strip = null;
-        if (groups.Count > 1)
-        {
-            strip = new Segmented { Underlined = true };
-            root.AddChild(Inset(strip, PageInset - VrTheme.SegmentPadding, 0, PageInset, 0));
-        }
-
-        string first = null;
-        var content = new List<Tab>();
-        foreach (var (title, rows) in groups)
-        {
-            string id = page.SettingsTitle + "/" + title;
-            first ??= id;
-            strip?.Add(title, ControlHeight);
-            var list = VBox(0);
-            var scroll = Scroll(list);
-            scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
-            root.AddChild(scroll);
-            content.Add(new Tab(id, title, scroll, rows.Select(r => r.Path).Where(path => path.Length > 0).ToArray()));
-            FillList(list, rows, id);
-        }
-        if (strip != null)
-            strip.Selected += index => { _picked = true; Select(content[index].Id, true); };
-
-        var nav = MakeButton(page.SettingsShortTitle, null, VrTheme.NavButton);
-        nav.ToggleMode = true;
-        nav.Alignment = HorizontalAlignment.Left;
-        nav.CustomMinimumSize = new Vector2(0, ControlHeight);
-        nav.AddThemeConstantOverride("align_to_largest_stylebox", 0);
-        nav.Text = "";
-        var icon = VrTheme.Icon(page.SettingsIcon, 30);
-        var name = new Label
-        {
-            Text = page.SettingsShortTitle, VerticalAlignment = VerticalAlignment.Center,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-        };
-        var line = HBox(14);
-        line.MouseFilter = MouseFilterEnum.Ignore;
-        line.SetAnchorsPreset(LayoutPreset.FullRect);
-        line.OffsetLeft = NavInset;
-        line.AddChild(icon);
-        name.SizeFlagsVertical = icon.SizeFlagsVertical = SizeFlags.Fill;
-        line.AddChild(name);
-        nav.AddChild(line);
-        nav.AccessibilityName = nav.TooltipText = page.SettingsTitle;
-        nav.Pressed += () =>
-        {
-            _picked = true;
-            Select(_lastTab.TryGetValue(page.SettingsTitle, out string last) && content.Exists(t => t.Id == last) ? last : first, true);
-        };
-        _nav.AddChild(nav);
-
-        _pages.Add(new Page(page.SettingsTitle, page.SettingsSection ?? "", page.SettingsMoreSections, nav, icon, root, strip, content, page.SettingsResetByTab));
-    }
-
-    private void FillList(VBoxContainer page, List<SettingDef> rows, string id)
-    {
-        var list = page;
-        list.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12) });
-        bool divide = false;
-        for (int i = 0; i < rows.Count; i++)
-        {
-            var def = rows[i];
-            if (def is FoldSetting fold)
-            {
-                divide = false;
-                // Its rows may not be there, for example those of an I/O board that the cabinet does not have.
-                if (i + 1 < rows.Count && rows[i + 1] is not (FoldSetting or HeaderSetting))
-                    list = AddFold(page, fold.Label, id + "/" + fold.Label);
-                continue;
-            }
-            if (def is HeaderSetting header)
-            {
-                list = page;
-                var label = new Label { Text = header.Label, ThemeTypeVariation = VrTheme.Heading };
-                list.AddChild(Inset(label, 0, i == 0 ? 8 : 28, 0, 4));
-                divide = false;
-                continue;
-            }
-            if (def is KeySetting)
-            {
-                // Keys are short: two columns if there are several.
-                var keys = rows.Skip(i).TakeWhile(r => r is KeySetting).Cast<KeySetting>().ToList();
-                i += keys.Count - 1;
-                var grid = Grid(Math.Min(keys.Count, 2), 40, 0);
-                foreach (var key in keys)
-                    grid.AddChild(KeyRow(key));
-                list.AddChild(grid);
-                divide = true;
-                continue;
-            }
-            if (def is HoldKeySetting)
-            {
-                var holds = rows.Skip(i).TakeWhile(r => r is HoldKeySetting).Cast<HoldKeySetting>().ToList();
-                i += holds.Count - 1;
-                // Four or two in two columns, anything else in three.
-                var grid = Grid(holds.Count is 2 or 4 ? 2 : 3, 16, 16);
-                foreach (var hold in holds)
-                    grid.AddChild(HoldButton(hold));
-                list.AddChild(Inset(grid, 0, 4, 0, 4));
-                divide = true;
-                continue;
-            }
-            Control row = def switch
-            {
-                FloatSetting f => FloatRow(f),
-                BoolSetting b => BoolRow(b),
-                ChoiceSetting { Images: not null } c => CardRow(c),
-                ChoiceSetting { Swatches: not null } c => SwatchRow(c),
-                ChoiceSetting c => ChoiceRow(c),
-                TextSetting t => TextRow(t),
-                ListSetting l => ListRow(l),
-                ActionSetting a => ActionRow(a),
-                CustomSetting x => x.Build?.Invoke(),
-                _ => null,
-            };
-            if (row == null)
-                continue;
-            if (divide)
-                list.AddChild(new ColorRect { Color = VrTheme.Hairline, CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Pass });
-            list.AddChild(row);
-            divide = true;
-        }
-        page.AddChild(new Control { CustomMinimumSize = new Vector2(0, 24) });
     }
 
     /// <summary>A bar that shows and hides what is added to the returned list. It stays as the player left it while XRCade runs.</summary>
@@ -779,7 +1121,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         controls.Alignment = BoxContainer.AlignmentMode.End;
         row.AddChild(controls);
         if (def.Enabled != null)
-            _availability.Add(() => SetAvailable(name, controls, def.Enabled()));
+            _building?.Availability.Add(() => SetAvailable(name, controls, def.Enabled()));
         return (Inset(row, 0, RowPadding, 0, RowPadding), controls);
     }
 
@@ -809,7 +1151,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
 
     private void OnRefresh(string path, Action refresh)
     {
-        _refreshers.Add((path, refresh));
+        _building?.Refreshers.Add((path, refresh));
         refresh();
     }
 
@@ -830,7 +1172,7 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             line.AddChild(texts);
             line.MoveChild(texts, 0);
             if (f.Enabled != null)
-                _availability.Add(() => detail.AddThemeColorOverride("font_color", f.Enabled() ? VrTheme.TextDim : VrTheme.TextDisabled));
+                _building?.Availability.Add(() => detail.AddThemeColorOverride("font_color", f.Enabled() ? VrTheme.TextDim : VrTheme.TextDisabled));
         }
         var value = new Label
         {
@@ -968,8 +1310,23 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
         {
             for (int i = 0; i < cards.Count; i++)
                 cards[i].SetChosen(i == s.Value);
+            ApplyLoading();
+        }
+        void ApplyLoading()
+        {
+            if (s.Path != WorldSelection.SettingPath)
+                return;
+            bool loading = WorldLoader.IsAnyLoading;
+            for (int i = 0; i < cards.Count; i++)
+                cards[i].SetLoading(loading && i == s.Value);
         }
         OnRefresh(s.Path, Mark);
+        Mark();
+        if (s.Path == WorldSelection.SettingPath)
+        {
+            WorldLoader.LoadingChanged += ApplyLoading;
+            grid.TreeExited += () => WorldLoader.LoadingChanged -= ApplyLoading;
+        }
         return Inset(grid, 0, 4, 0, 16);
     }
 
@@ -983,9 +1340,9 @@ public partial class SettingsPanel : PanelContainer, IQuestionHost
             FocusMode = FocusModeEnum.None,
             ThemeTypeVariation = VrTheme.OptionButton,
         }.Smooth();
-        _holdButtons.Add(button);
+        _building?.HoldButtons.Add(button);
         if (hold.Enabled != null)
-            _availability.Add(() => button.SetAvailable(hold.Enabled()));
+            _building?.Availability.Add(() => button.SetAvailable(hold.Enabled()));
         return button;
     }
 

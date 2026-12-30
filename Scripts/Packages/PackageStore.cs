@@ -304,7 +304,7 @@ public static class PackageStore
             if (ResourceLoader.Load("res://" + script) is not Script loaded || !loaded.CanInstantiate() && !loaded.IsAbstract())
                 return $"{script} has an error";
         }
-        return ResourceLoader.Load(report.Manifest.ScenePath) is PackedScene scene && scene.CanInstantiate() ? "" : "The scene cannot be loaded";
+        return Loading.KeptScenes.Keep(ResourceLoader.Load(report.Manifest.ScenePath)) is PackedScene scene && scene.CanInstantiate() ? "" : "The scene cannot be loaded";
     }
 
     private static void EndTrial(string id)

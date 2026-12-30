@@ -27,7 +27,7 @@ public sealed class CabinetModel
         if (Known.TryGetValue(cabinet.ScenePath, out var known))
             return known;
         CabinetModel model = null;
-        if (ResourceLoader.Exists(cabinet.ScenePath) && GD.Load<PackedScene>(cabinet.ScenePath)?.Instantiate() is { } scene)
+        if (ResourceLoader.Exists(cabinet.ScenePath) && Loading.KeptScenes.Keep(GD.Load<PackedScene>(cabinet.ScenePath))?.Instantiate() is { } scene)
         {
             // It never enters the tree, so none of its scripts start.
             model = new CabinetModel { _display = FindCapture(scene)?.Get("apply_to_material").As<Material>() };

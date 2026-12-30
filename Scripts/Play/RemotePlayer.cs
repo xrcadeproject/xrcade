@@ -4,6 +4,7 @@ using System.IO;
 using Godot;
 using Xrcade.Api;
 using Xrcade.Avatars;
+using Xrcade.Loading;
 
 namespace Xrcade.Play;
 
@@ -37,6 +38,8 @@ public partial class RemotePlayer : Node3D
     private StandardMaterial3D _handMaterial;
     private AvatarModel _model;
     private string _modelHash = "";
+    private LoadingSign _sign;
+    private readonly List<NodeDisposal> _disposals = new();
     private Label3D _name, _state;
     private AudioStreamPlayer3D _speaker;
     private double _time, _voiceUntil;
@@ -106,6 +109,7 @@ public partial class RemotePlayer : Node3D
             VerticalAlignment = VerticalAlignment.Bottom,
         });
         AddChild(_speaker = new AudioStreamPlayer3D { TopLevel = true, UnitSize = 2.5f, MaxDistance = VoiceChat.Range.Value, AttenuationFilterCutoffHz = 20500 });
+        AddChild(_sign = new LoadingSign { Name = "AvatarSign", TopLevel = true, Width = 0.2f });
         Voice = new VoiceDecoder(new SoundOut(_speaker, VoiceReserveSeconds));
         if (AvatarShare.Instance is { } share)
         {
@@ -116,32 +120,59 @@ public partial class RemotePlayer : Node3D
 
     public override void _ExitTree()
     {
+        if (_player != null)
+            LoadingQueue.CancelGroup(AvatarGroup);
         if (AvatarShare.Instance is { } share)
             share.Changed -= OnAvatar;
     }
 
     /// <summary>The player wears another avatar, or its file has arrived. The old body stays until the new one is ready.</summary>
-    private async void OnAvatar(int id)
+    private void OnAvatar(int id)
     {
         if (id != _player.Id)
             return;
-        string hash = AvatarShare.Instance.ReadyFor(id);
+        string hash = AvatarShare.Instance?.ReadyFor(id) ?? "";
         if (hash == _modelHash)
             return;
         _modelHash = hash;
-        var model = hash.Length > 0 && AvatarStore.PathOf(hash) is { } path ? await AvatarLoader.Load(path, AvatarView.Other) : null;
-        if (!IsInstanceValid(this) || !IsInsideTree() || hash != _modelHash)
+        string group = AvatarGroup;
+        LoadingQueue.CancelGroup(group);
+        string path = hash.Length > 0 ? AvatarStore.PathOf(hash) : null;
+        if (path == null)
         {
-            model?.Free();
+            _sign?.HideNow();
+            ReplaceModel(null);
             return;
         }
-        _model?.QueueFree();
-        _model = model;
-        if (model != null)
+        AvatarLoadJob.Start(group, path, AvatarView.Other, this, _sign,
+            model => OnRemoteAvatarReady(hash, model));
+    }
+
+    private string AvatarGroup => $"remote-avatar-{_player?.Id ?? -1}";
+
+    private void OnRemoteAvatarReady(string hash, AvatarModel model)
+    {
+        if (!IsInstanceValid(this) || !IsInsideTree() || hash != _modelHash)
         {
-            // It has no place before the next picture.
-            model.Visible = false;
-            AddChild(model);
+            if (model != null && IsInstanceValid(model))
+            {
+                Node parent = model.GetParent();
+                if (parent != null)
+                    parent.RemoveChild(model);
+                model.QueueFree();
+            }
+            return;
+        }
+        ReplaceModel(model);
+    }
+
+    private void ReplaceModel(AvatarModel model)
+    {
+        AvatarModel old = _model;
+        _model = model;
+        if (old != null && IsInstanceValid(old))
+        {
+            _disposals.Add(new NodeDisposal(old));
         }
         _body.Visible = model == null;
     }
@@ -187,6 +218,7 @@ public partial class RemotePlayer : Node3D
 
     public override void _Process(double delta)
     {
+        StepDisposals();
         _time += delta;
         _speaker.VolumeDb = Mathf.LinearToDb(VoiceChat.Volume.Value * _player.Volume);
         _speaker.MaxDistance = VoiceChat.Range.Value;
@@ -197,7 +229,10 @@ public partial class RemotePlayer : Node3D
             _handMaterial.AlbedoColor = look.Hands;
         }
         if (_moments.Count == 0)
+        {
+            UpdateSign();
             return;
+        }
         double shown = _time - DelaySeconds;
         while (_moments.Count > 1 && _moments[1].At <= shown)
             _moments.RemoveAt(0);
@@ -242,6 +277,7 @@ public partial class RemotePlayer : Node3D
         _state.GlobalPosition = _name.GlobalPosition + Vector3.Up * IconAboveName;
         _speaker.GlobalPosition = eyes.Origin;
         Visible = true;
+        UpdateSign();
 
         BodyMotion Body()
         {
@@ -255,5 +291,34 @@ public partial class RemotePlayer : Node3D
         }
         HandMotion Hand(int side) => new() { Tracked = b.Sizes[side] > 0.001f, Palm = palms[side], Trigger = b.Pressed[side].X, Grip = b.Pressed[side].Y };
         Transform3D Between(Transform3D from, Transform3D to) => (placeA * from).InterpolateWith(placeB * to, t);
+    }
+
+    private void UpdateSign()
+    {
+        if (_sign == null || !IsInstanceValid(_sign) || (!_sign.Running && !_sign.Showing))
+            return;
+        Vector3 at;
+        if (_model != null && IsInstanceValid(_model))
+            at = _model.HeadPosition + Vector3.Up * (_model.AboveEyes + 0.35f);
+        else if (_name != null && _name.Visible && _name.GlobalPosition != Vector3.Zero)
+            at = _name.GlobalPosition + Vector3.Up * 0.25f;
+        else
+            at = _eyesAt + Vector3.Up * 0.35f;
+        _sign.GlobalPosition = at;
+    }
+
+    private void StepDisposals()
+    {
+        if (_disposals.Count == 0)
+            return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = _disposals.Count - 1; i >= 0; i--)
+        {
+            double budget = Math.Max(0.5, LoadingQueue.BudgetMilliseconds - clock.Elapsed.TotalMilliseconds);
+            if (_disposals[i].Step(budget))
+                _disposals.RemoveAt(i);
+            if (i > 0 && clock.Elapsed.TotalMilliseconds >= LoadingQueue.BudgetMilliseconds)
+                break;
+        }
     }
 }
