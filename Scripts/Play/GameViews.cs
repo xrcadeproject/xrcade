@@ -92,6 +92,7 @@ public sealed partial class GameViews : Node3D
     private readonly List<View> _views = new();
     private PlayRoom _room;
     private CabinetLoader _loader;
+    private CabinetAnchors _anchors;
     private double _sinceCheck = CheckSeconds;
 
     public override void _EnterTree() => Instance = this;
@@ -106,6 +107,9 @@ public sealed partial class GameViews : Node3D
             return;
         }
         _loader.CabinetsLoaded += Arrange;
+        _anchors = _loader.Anchors;
+        if (_anchors != null)
+            _anchors.PlacesChanged += Arrange;
         _room.Received += OnReceived;
         _room.PlayerJoined += OnJoined;
         _room.PlayerLeft += OnLeft;
@@ -118,6 +122,8 @@ public sealed partial class GameViews : Node3D
         if (_room == null || _loader == null)
             return;
         _loader.CabinetsLoaded -= Arrange;
+        if (_anchors != null)
+            _anchors.PlacesChanged -= Arrange;
         _room.Received -= OnReceived;
         _room.PlayerJoined -= OnJoined;
         _room.PlayerLeft -= OnLeft;
@@ -382,6 +388,12 @@ public sealed partial class GameViews : Node3D
     /// <summary>Gives every cabinet of another player a place, as long as the room has one.</summary>
     private void Arrange()
     {
+        if (_anchors == null && _loader != null)
+        {
+            _anchors = _loader.Anchors;
+            if (_anchors != null)
+                _anchors.PlacesChanged += Arrange;
+        }
         foreach (var view in _views.Where(v => v.Spot != null))
         {
             if (IsInstanceValid(view.Spot))
@@ -389,10 +401,26 @@ public sealed partial class GameViews : Node3D
             view.Spot = null;
         }
         var taken = new List<(Transform3D Place, float Width)>();
+        AnchorBoard board = _anchors?.Board;
         // The same order after every change, so that a cabinet does not wander about.
         foreach (var view in _views.Where(v => v.Copy != null).OrderBy(v => v.Cabinet, StringComparer.Ordinal).ThenBy(v => v.Player.Id))
         {
             var info = view.Copy.Info;
+            if (board != null && board.ClaimOf(view.Player.Id, view.Cabinet) is { } claim
+                && board.ClaimAt(claim.Anchor) != null
+                && _anchors.FindAnchor(claim.Anchor) is { } anchor)
+            {
+                CabinetSpot claimSpot = _anchors.FindSpot(claim.Anchor);
+                Transform3D claimPlace = claimSpot != null
+                    ? claimSpot.Place
+                    : new Transform3D(new Basis(Vector3.Up, anchor.Pose.Yaw), new Vector3(anchor.Pose.X, 0f, anchor.Pose.Z));
+                view.Copy.Visible = true;
+                view.Copy.GlobalTransform = claimPlace * new Transform3D(Basis.Identity, info.SpawnOffset);
+                taken.Add((claimPlace, info.Width));
+                view.Spot = claimSpot;
+                claimSpot?.SetVisited(true);
+                continue;
+            }
             var free = _loader.PlaceForVisitor(info, taken, _views.Select(v => v.Spot));
             view.Copy.Visible = free != null;
             if (free is not var (place, spot))

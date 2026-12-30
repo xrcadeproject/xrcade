@@ -211,7 +211,8 @@ public partial class AnchorHandle : Node3D, IPointerTarget
         _label.Show(Icons.Move, anchor.Label);
 
         bool move = _anchors.MoveMode;
-        bool active = move && !PlayerSettings.Locked.Value;
+        bool foreign = claimed is { } owner && owner.Owner != _anchors.OwnerNumber;
+        bool active = move && !PlayerSettings.Locked.Value && !foreign;
         bool taken = claimed != null;
         bool freeAdded = anchor.Added && !taken;
         if (!move)
@@ -331,7 +332,7 @@ public partial class AnchorHandle : Node3D, IPointerTarget
     private void BeginDrag(Vector3 floor, float handYaw)
     {
         Anchor anchor = _anchors?.FindAnchor(_id);
-        if (anchor == null)
+        if (anchor == null || _anchors.IsForeignClaim(_id))
             return;
         _dragging = true;
         _dragPose = anchor.Pose;
@@ -388,8 +389,22 @@ public partial class AnchorHandle : Node3D, IPointerTarget
         _mouseHeld = false;
         _mouseCamera = null;
         if (commit && allowed && _anchors != null)
-            _anchors.Move(_id, pose, _ => { });
-        RefreshLook();
+        {
+            _anchors.Move(_id, pose, error =>
+            {
+                if (!IsInstanceValid(this))
+                    return;
+                RefreshLook();
+                if (!string.IsNullOrEmpty(error) && _previewError.Length == 0)
+                {
+                    _previewError = error;
+                    _refusal.Text = error;
+                    _refusal.Visible = true;
+                }
+            });
+        }
+        else
+            RefreshLook();
     }
 
     /// <summary>Stops a hold without moving the place, e.g. when the room changes.</summary>
@@ -561,7 +576,7 @@ public partial class AnchorHandle : Node3D, IPointerTarget
                 break;
             }
         }
-        if (move && grabber != null)
+        if (move && grabber != null && !_anchors.IsForeignClaim(_id))
         {
             _hand = grabber;
             _heldStick = grabber.GetInstanceId();
@@ -585,7 +600,7 @@ public partial class AnchorHandle : Node3D, IPointerTarget
 
     public void PointerPress(UiPointer pointer, Vector3 point)
     {
-        if (!_anchors.MoveMode || _dragging || PlayerSettings.Locked.Value)
+        if (!_anchors.MoveMode || _dragging || PlayerSettings.Locked.Value || _anchors.IsForeignClaim(_id))
             return;
         _laser = pointer;
         Vector3 origin = pointer != null ? pointer.GlobalPosition : point;
@@ -617,7 +632,7 @@ public partial class AnchorHandle : Node3D, IPointerTarget
 
     public bool WantsStick(UiPointer pointer)
     {
-        if (_laser != pointer || _anchors == null || !_anchors.MoveMode || PlayerSettings.Locked.Value)
+        if (_laser != pointer || _anchors == null || !_anchors.MoveMode || PlayerSettings.Locked.Value || _anchors.IsForeignClaim(_id))
             return false;
         if (pointer?.Controller != null && IsInstanceValid(pointer.Controller)
             && pointer.Controller.GetVector2(pointer.StickAction).Length() < 0.25f)
@@ -651,7 +666,7 @@ public partial class AnchorHandle : Node3D, IPointerTarget
 
     private void OnBodyMouse(Node camera, InputEvent ev, Vector3 position, Vector3 normal, long shapeIdx)
     {
-        if (!_anchors.MoveMode || PlayerSettings.Locked.Value)
+        if (!_anchors.MoveMode || PlayerSettings.Locked.Value || _anchors.IsForeignClaim(_id))
             return;
         if (!_hover)
         {

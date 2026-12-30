@@ -61,6 +61,11 @@ bool SameBoard(AnchorBoard first, AnchorBoard second) =>
     first.Room == second.Room && first.Floor == second.Floor && first.Revision == second.Revision &&
     first.Anchors.SequenceEqual(second.Anchors) && first.Claims.SequenceEqual(second.Claims);
 
+void CheckSameBoard(AnchorBoard got, AnchorBoard expected, string what)
+{
+    Check(got != null && expected != null && SameBoard(got, expected), what);
+}
+
 bool SameState(Anchor[] anchors, Claim[] claims, AnchorBoard board) =>
     anchors.SequenceEqual(board.Anchors) && claims.SequenceEqual(board.Claims);
 
@@ -1044,6 +1049,425 @@ CheckInvariants(randomBoard, "random final");
 Check(SameBoard(randomBoard, RoundTrip(randomBoard)), "random final: write and read give the same board");
 Check(changes > 200, "random calls changed the board often enough");
 Check(roundtrips > 50, "random calls included roundtrips");
+
+// ---- shared places: anchor host and guest without Godot --------------------
+
+byte[] RequestBytes(AnchorShare.Request request)
+{
+    using var stream = new MemoryStream();
+    using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        request.Write(writer);
+    return stream.ToArray();
+}
+
+AnchorShare.Request RequestFromWire(AnchorShare.Request request)
+{
+    using var reader = new BinaryReader(new MemoryStream(RequestBytes(request)), Encoding.UTF8);
+    return AnchorShare.Request.TryRead(reader, out AnchorShare.Request read) ? read : null;
+}
+
+byte[] AnswerBytes(AnchorShare.Answer answer)
+{
+    using var stream = new MemoryStream();
+    using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        answer.Write(writer);
+    return stream.ToArray();
+}
+
+AnchorShare.Answer AnswerFromWire(AnchorShare.Answer answer)
+{
+    using var reader = new BinaryReader(new MemoryStream(AnswerBytes(answer)), Encoding.UTF8);
+    return AnchorShare.Answer.TryRead(reader, out AnchorShare.Answer read) ? read : null;
+}
+
+AnchorBoard SharedBoard()
+{
+    var board = Board(
+        PlaceAnchor("left", -2, 0),
+        PlaceAnchor("middle", 0, 0),
+        PlaceAnchor("right", 2, 0));
+    board.Take(1, "ring", 1.2f, "left");
+    return board;
+}
+
+// Wire format: every request kind and answers with a board survive and keep their fields.
+{
+    AnchorShare.Request[] requests =
+    {
+        new() { Number = 7, Room = "arcade", Kind = AnchorShare.Kind.Join, Cabinets = new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "left") } },
+        new() { Number = 8, Room = "arcade", Kind = AnchorShare.Kind.Claim, Anchor = "middle", Cabinet = "washer", Width = 1.05f },
+        new() { Number = 9, Room = "arcade", Kind = AnchorShare.Kind.Leave, Cabinet = "washer" },
+        new() { Number = 10, Room = "arcade", Kind = AnchorShare.Kind.Move, Anchor = "middle", Pose = new AnchorPose(1.5f, -2f, 0.5f) },
+        new() { Number = 11, Room = "arcade", Kind = AnchorShare.Kind.Add, Pose = new AnchorPose(3f, 4f, -1f) },
+        new() { Number = 12, Room = "arcade", Kind = AnchorShare.Kind.Remove, Anchor = "anchor_1" },
+    };
+    foreach (AnchorShare.Request request in requests)
+    {
+        AnchorShare.Request read = RequestFromWire(request);
+        Check(read != null, "request roundtrip " + request.Kind);
+        if (read == null)
+            continue;
+        Check(read.Number == request.Number && read.Room == request.Room && read.Kind == request.Kind, "request header " + request.Kind);
+        Check(read.Anchor == request.Anchor && read.Cabinet == request.Cabinet && read.Width == request.Width && read.Pose == request.Pose, "request values " + request.Kind);
+        Check(read.Cabinets.SequenceEqual(request.Cabinets), "request cabinets " + request.Kind);
+    }
+    AnchorBoard board = SharedBoard();
+    board.Take(2, "washer", 1.05f, "middle");
+    var answer = new AnchorShare.Answer { Number = 7, To = 2, Reason = "This place is taken", Board = board };
+    AnchorShare.Answer readAnswer = AnswerFromWire(answer);
+    Check(readAnswer != null, "answer roundtrip");
+    Check(readAnswer != null && readAnswer.Number == 7 && readAnswer.To == 2 && readAnswer.Reason == answer.Reason && SameBoard(readAnswer.Board, board), "answer keeps board and fields");
+}
+
+// Broken bytes and truncated messages are refused without an exception.
+{
+    var shareRandom = new Random(20261230);
+    for (int i = 0; i < 500; i++)
+    {
+        byte[] data = new byte[shareRandom.Next(0, 120)];
+        shareRandom.NextBytes(data);
+        try
+        {
+            using var reader = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
+            AnchorShare.Request.TryRead(reader, out _);
+        }
+        catch (Exception e)
+        {
+            Fail($"request bytes {i}: threw {e.GetType().Name}");
+        }
+        try
+        {
+            using var reader = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
+            AnchorShare.Answer.TryRead(reader, out _);
+        }
+        catch (Exception e)
+        {
+            Fail($"answer bytes {i}: threw {e.GetType().Name}");
+        }
+    }
+    byte[] goodRequest = RequestBytes(new AnchorShare.Request { Number = 3, Room = "arcade", Kind = AnchorShare.Kind.Claim, Anchor = "left", Cabinet = "washer", Width = 1f });
+    for (int cut = 0; cut < goodRequest.Length; cut++)
+    {
+        using var reader = new BinaryReader(new MemoryStream(goodRequest[..cut]), Encoding.UTF8);
+        Check(!AnchorShare.Request.TryRead(reader, out _), "cut request at " + cut);
+    }
+    byte[] goodAnswer = AnswerBytes(new AnchorShare.Answer { Number = 3, To = 2, Reason = "", Board = SharedBoard() });
+    for (int cut = 0; cut < goodAnswer.Length; cut++)
+    {
+        using var reader = new BinaryReader(new MemoryStream(goodAnswer[..cut]), Encoding.UTF8);
+        Check(!AnchorShare.Answer.TryRead(reader, out _), "cut answer at " + cut);
+    }
+    byte[] trailingRequest = goodRequest.Concat(new byte[] { 0 }).ToArray();
+    using (var reader = new BinaryReader(new MemoryStream(trailingRequest), Encoding.UTF8))
+        Check(!AnchorShare.Request.TryRead(reader, out _), "request with trailing bytes is refused");
+    byte[] trailingAnswer = goodAnswer.Concat(new byte[] { 0 }).ToArray();
+    using (var reader = new BinaryReader(new MemoryStream(trailingAnswer), Encoding.UTF8))
+        Check(!AnchorShare.Answer.TryRead(reader, out _), "answer with trailing bytes is refused");
+    byte[] badKind = { 1, 0, 0, 0, 6, (byte)'a', (byte)'r', (byte)'c', (byte)'a', (byte)'d', (byte)'e', 99, 0, 0, 0, 0 };
+    using (var reader = new BinaryReader(new MemoryStream(badKind), Encoding.UTF8))
+        Check(!AnchorShare.Request.TryRead(reader, out _), "unknown request kind is refused");
+    byte[] hugeText = { 1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F };
+    using (var reader = new BinaryReader(new MemoryStream(hugeText), Encoding.UTF8))
+        Check(!AnchorShare.Request.TryRead(reader, out _), "huge text length is refused");
+}
+
+// Two players: wish taken, next free place, duplicate requests, revision check.
+{
+    AnchorBoard board = SharedBoard();
+    var host = new AnchorShare.Host(board);
+    var guest = new AnchorShare.Guest(2);
+    double now = 0;
+
+    AnchorShare.Request join = guest.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "left") }, "join", now);
+    AnchorShare.Host.Reply reply = host.Receive(2, RequestFromWire(join), now);
+    Check(reply != null && !reply.Dropped && reply.BoardChanged, "guest join is handled");
+    CheckText(reply.Answer.Reason, "", "guest join succeeds");
+    Check(reply.Answer.Number == join.Number && reply.Answer.To == 2, "answer names request and player");
+    Check(reply.Board.ClaimOf(2, "washer") is Claim guestClaim && guestClaim.Anchor == "middle" && guestClaim.Width == 1.05f && guestClaim.Owner == 2,
+        "taken wish gets the next free place for the guest");
+    Check(reply.Board.ClaimOf(1, "ring") is Claim hostClaim && hostClaim.Anchor == "left", "opener keeps its claim");
+    Check(host.JoinedCount == 1 && host.IsJoined(2), "host remembers the joined guest");
+    Check(SameBoard(reply.Board, RoundTrip(reply.Board)), "shared board survives the wire");
+
+    AnchorShare.Guest.Outcome joined = guest.Receive(AnswerFromWire(reply.Answer), now);
+    Check(joined != null && joined.JoinSucceeded && joined.Applied != null && guest.Joined, "guest joins with the whole board");
+    CheckSameBoard(guest.Board, reply.Board, "guest takes the joined board");
+    Check(guest.Revision == reply.Board.Revision, "guest revision follows the board");
+
+    // Repeated request number: the same answer, no second change.
+    byte[] beforeRepeat = Bytes(host.Board);
+    int revision = host.Board.Revision;
+    AnchorShare.Host.Reply repeat = host.Receive(2, RequestFromWire(join), now + 0.1);
+    Check(repeat != null && !repeat.Dropped && !repeat.BoardChanged, "repeated join is not applied twice");
+    CheckText(repeat.Answer.Reason, "", "repeated join keeps its answer");
+    Check(host.Board.Revision == revision && Bytes(host.Board).SequenceEqual(beforeRepeat), "repeated join leaves the board as it was");
+
+    // A guest ignores boards that are not newer.
+    AnchorBoard current = guest.Board;
+    AnchorShare.Guest.Outcome same = guest.Receive(AnswerFromWire(new AnchorShare.Answer { Number = 0, To = 0, Reason = "", Board = current }), now + 0.2);
+    Check(same == null, "same revision is ignored");
+    AnchorShare.Request moveRequest = guest.BeginMove("arcade", "middle", new AnchorPose(1.5f, -1f, 0.25f), "move", now + 0.3);
+    AnchorShare.Host.Reply movedReply = host.Receive(2, RequestFromWire(moveRequest), now + 0.3);
+    Check(movedReply != null && !movedReply.Dropped && movedReply.BoardChanged, "guest moves its place");
+    CheckText(movedReply.Answer.Reason, "", "guest move is accepted");
+    AnchorShare.Guest.Outcome moveOutcome = guest.Receive(AnswerFromWire(movedReply.Answer), now + 0.3);
+    Check(moveOutcome != null && moveOutcome.Completed != null && moveOutcome.Applied != null && !moveOutcome.JoinSucceeded, "guest applies the moved board");
+    Check(guest.Board.Anchors.Any(a => a.Id == "middle" && a.Pose == new AnchorPose(1.5f, -1f, 0.25f)), "guest board has the new pose");
+    Check(guest.Board.Revision > current.Revision, "guest revision went up");
+    AnchorShare.Guest.Outcome old = guest.Receive(AnswerFromWire(new AnchorShare.Answer { Number = 0, To = 0, Reason = "", Board = current }), now + 0.4);
+    Check(old == null && ReferenceEquals(guest.Board, guest.Board), "older revision is ignored");
+    Check(guest.Board.Revision == movedReply.Board.Revision, "older board did not replace the newer one");
+
+    // Lost answer: the request times out after 3 seconds.
+    AnchorShare.Request lost = guest.BeginMove("arcade", "middle", new AnchorPose(0.5f, -1f, 0f), "lost", now + 1);
+    Check(guest.Tick(now + 3.9).Count == 0, "no timeout before 3 s");
+    List<AnchorShare.Guest.TimedOut> expired = guest.Tick(now + 4.0);
+    Check(expired.Count == 1 && ReferenceEquals(expired[0].Pending.State, "lost") && expired[0].Reason == AnchorShare.NoAnswer, "lost request times out with the message");
+    Check(guest.PendingCount == 0, "timed out request is gone");
+    // A late answer still carries a newer board but completes no request.
+    AnchorShare.Host.Reply late = host.Receive(2, RequestFromWire(lost), now + 4.1);
+    AnchorShare.Guest.Outcome lateOutcome = guest.Receive(AnswerFromWire(late.Answer), now + 4.1);
+    Check(lateOutcome != null && lateOutcome.Completed == null && lateOutcome.Applied != null, "late answer updates the board but completes nothing");
+    Check(guest.PendingCount == 0, "late answer does not complete a timed out request");
+}
+
+// Three players: first takes the place, second is refused with "This place is taken".
+{
+    AnchorBoard board = SharedBoard();
+    var host = new AnchorShare.Host(board);
+    var guest2 = new AnchorShare.Guest(2);
+    var guest3 = new AnchorShare.Guest(3);
+    double now = 0;
+    AnchorShare.Request j2 = guest2.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "middle") }, "j2", now);
+    AnchorShare.Request j3 = guest3.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "middle") }, "j3", now + 0.01);
+    AnchorShare.Host.Reply r2 = host.Receive(2, RequestFromWire(j2), now);
+    AnchorShare.Host.Reply r3 = host.Receive(3, RequestFromWire(j3), now + 0.01);
+    CheckText(r2.Answer.Reason, "", "first guest joins");
+    CheckText(r3.Answer.Reason, "", "second guest joins on another place");
+    Claim? c2 = r2.Board.ClaimOf(2, "washer"), c3 = r3.Board.ClaimOf(3, "washer");
+    Check(c2 is { } firstClaim && c3 is { } secondClaim && firstClaim.Anchor != secondClaim.Anchor && firstClaim.Anchor == "middle" && secondClaim.Anchor == "right",
+        $"first guest keeps the wished place, second gets another ({c2?.Anchor}, {c3?.Anchor})");
+    guest2.Receive(AnswerFromWire(r2.Answer), now);
+    guest2.Receive(AnswerFromWire(r3.Answer), now + 0.01);
+    guest3.Receive(AnswerFromWire(r3.Answer), now + 0.01);
+    Check(guest2.Joined && guest3.Joined && guest2.Revision == r3.Board.Revision, "both guests follow the same latest board revision");
+    CheckSameBoard(guest2.Board, host.Board, "guest 2 has the shared board");
+    CheckSameBoard(guest3.Board, host.Board, "guest 3 has the shared board");
+
+    // Same place claimed by two requests: first wins, second gets the exact refusal.
+    AnchorBoard raceBoard = Board(PlaceAnchor("left", -2, 0), PlaceAnchor("middle", 0, 0), PlaceAnchor("right", 2, 0), PlaceAnchor("far", 5, 0));
+    raceBoard.Take(1, "ring", 1.2f, "left");
+    var raceHost = new AnchorShare.Host(raceBoard);
+    var g2 = new AnchorShare.Guest(2);
+    var g3 = new AnchorShare.Guest(3);
+    AnchorShare.Host.Reply jr2 = raceHost.Receive(2, RequestFromWire(g2.BeginJoin("arcade", Array.Empty<AnchorShare.SharedCabinet>(), "j2", 0)), 0);
+    AnchorShare.Host.Reply jr3 = raceHost.Receive(3, RequestFromWire(g3.BeginJoin("arcade", Array.Empty<AnchorShare.SharedCabinet>(), "j3", 0)), 0);
+    g2.Receive(AnswerFromWire(jr2.Answer), 0);
+    g3.Receive(AnswerFromWire(jr3.Answer), 0);
+    AnchorShare.Request claim2 = g2.BeginClaim("arcade", "middle", "washer", 1.05f, "claim2", 1);
+    AnchorShare.Request claim3 = g3.BeginClaim("arcade", "middle", "washer", 1.05f, "claim3", 1);
+    AnchorShare.Host.Reply cr2 = raceHost.Receive(2, RequestFromWire(claim2), 1);
+    AnchorShare.Host.Reply cr3 = raceHost.Receive(3, RequestFromWire(claim3), 1);
+    CheckText(cr2.Answer.Reason, "", "first claim of one place wins");
+    CheckText(cr3.Answer.Reason, AnchorShare.Taken, "second claim gets 'This place is taken'");
+    Check(raceHost.Board.ClaimAt("middle") is Claim winner && winner.Owner == 2 && !cr3.BoardChanged, "second claim leaves the winner on the place");
+    g2.Receive(AnswerFromWire(cr2.Answer), 1);
+    g3.Receive(AnswerFromWire(cr3.Answer), 1);
+    Check(g3.Board.ClaimAt("middle") is Claim seen && seen.Owner == 2, "third player sees the winner's claim");
+
+    // Moving another player's place is refused with the same network text.
+    AnchorShare.Request foreignMove = g3.BeginMove("arcade", "middle", new AnchorPose(0.5f, 0, 0), "m3", 2);
+    AnchorShare.Host.Reply fm = raceHost.Receive(3, RequestFromWire(foreignMove), 2);
+    CheckText(fm.Answer.Reason, AnchorShare.Taken, "moving another player's place says 'This place is taken'");
+    Check(!fm.BoardChanged, "refused move changes nothing");
+
+    // A guest-added place goes away when its player leaves; the other guest stays.
+    AnchorBoard fullBoard = new("arcade", bigFloor, new[] { PlaceAnchor("solo", 0, 0) });
+    var fullHost = new AnchorShare.Host(fullBoard);
+    var f2 = new AnchorShare.Guest(2);
+    var f3 = new AnchorShare.Guest(3);
+    fullHost.Receive(2, RequestFromWire(f2.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "solo") }, "j2", 0)), 0);
+    Check(fullHost.JoinedCount == 1, "guest 2 got the only room place");
+    AnchorShare.Request jf3 = f3.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("ring", 1.2f, "") }, "j3", 0.1);
+    AnchorShare.Host.Reply rf3 = fullHost.Receive(3, RequestFromWire(jf3), 0.1);
+    CheckText(rf3.Answer.Reason, "", "guest 3 gets an added place");
+    Check(rf3.Board.ClaimOf(3, "ring") is Claim addedClaim, "guest 3 has a claim");
+    string guestAddedId = rf3.Board.ClaimOf(3, "ring")?.Anchor;
+    Check(guestAddedId != null && guestAddedId != "solo" && rf3.Board.Anchors.Any(a => a.Id == guestAddedId && a.Added), "the added place is on the board");
+    Check(fullHost.IsGuestAnchor(guestAddedId), "the added place is remembered as made for a guest");
+    f2.Receive(AnswerFromWire(fullHost.Receive(2, RequestFromWire(f2.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "solo") }, "j2b", 0.2)), 0.2).Answer), 0.2);
+    AnchorShare.Host.Reply left2 = fullHost.PlayerLeft(2);
+    Check(left2 != null && left2.BoardChanged && left2.Answer != null, "leaving releases claims");
+    Check(left2.Board.ClaimOf(2, "washer") == null, "left player's claim is gone");
+    Check(left2.Board.ClaimAt("solo") == null, "left player's place is free again");
+    Check(left2.Board.ClaimOf(3, "ring") is Claim still && still.Anchor == guestAddedId, "other guest keeps its claim");
+    Check(fullHost.JoinedCount == 1, "only the other guest is still joined");
+    // Guest 3 left too.
+    AnchorShare.Host.Reply left3 = fullHost.PlayerLeft(3);
+    Check(fullHost.JoinedCount == 0 && !fullHost.IsGuestAnchor(guestAddedId), "last guest leaving removes its added place");
+    Check(fullHost.Board.Anchors.Count == 1 && fullHost.Board.Anchors[0].Id == "solo", "no guest places remain");
+}
+
+// Join rollback: no cabinet gets a place when not all fit.
+{
+    var tiny = new AnchorBoard("arcade", new Floor(0, 0, 0.5f, 0.5f), Array.Empty<Anchor>());
+    var host = new AnchorShare.Host(tiny);
+    var guest = new AnchorShare.Guest(2);
+    AnchorShare.Request join = guest.BeginJoin("arcade", new[]
+    {
+        new AnchorShare.SharedCabinet("ring", 0.5f, ""),
+        new AnchorShare.SharedCabinet("washer", 0.5f, ""),
+    }, "join", 0);
+    AnchorShare.Host.Reply reply = host.Receive(2, RequestFromWire(join), 0);
+    CheckText(reply.Answer.Reason, AnchorShare.NoRoom, "join with no room says why");
+    Check(!reply.BoardChanged && host.Board.Anchors.Count == 0 && host.Board.Claims.Count == 0 && host.Board.Revision == 0,
+        "a failed join gives none a place");
+    Check(host.JoinedCount == 0, "a failed join does not join");
+    AnchorShare.Guest.Outcome outcome = guest.Receive(AnswerFromWire(reply.Answer), 0);
+    Check(outcome != null && outcome.Completed != null && outcome.Reason == AnchorShare.NoRoom && !outcome.JoinSucceeded && !guest.Joined, "guest stays local after a failed join");
+}
+
+// Other world: not joined, no claims, and old claims are released.
+{
+    AnchorBoard board = SharedBoard();
+    var host = new AnchorShare.Host(board);
+    var guest = new AnchorShare.Guest(2);
+    AnchorShare.Request join = guest.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "middle") }, "join", 0);
+    AnchorShare.Host.Reply reply = host.Receive(2, RequestFromWire(join), 0);
+    guest.Receive(AnswerFromWire(reply.Answer), 0);
+    Check(guest.Joined && host.Board.ClaimOf(2, "washer") != null, "guest is in the arcade");
+    AnchorShare.Request away = guest.BeginJoin("midnight", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "middle") }, "away", 1);
+    AnchorShare.Host.Reply gone = host.Receive(2, RequestFromWire(away), 1);
+    CheckText(gone.Answer.Reason, AnchorShare.OtherRoom, "another world is refused");
+    Check(gone.BoardChanged && host.Board.ClaimOf(2, "washer") == null && host.JoinedCount == 0, "changing the world releases the old claims");
+    AnchorShare.Guest.Outcome outAway = guest.Receive(AnswerFromWire(gone.Answer), 1);
+    Check(outAway != null && outAway.Reason == AnchorShare.OtherRoom && !guest.Joined, "guest leaves the shared board on another world");
+    AnchorShare.Request claim = guest.BeginClaim("midnight", "middle", "washer", 1.05f, "claim", 2);
+    AnchorShare.Host.Reply wrong = host.Receive(2, RequestFromWire(claim), 2);
+    CheckText(wrong.Answer.Reason, AnchorShare.OtherRoom, "requests from another world are not applied");
+    Check(!wrong.BoardChanged, "another world's claim changes nothing");
+}
+
+// A guest that starts over goes on with its numbers. A used number would be answered without being applied.
+{
+    var host = new AnchorShare.Host(SharedBoard());
+    var earlier = new AnchorShare.Guest(2);
+    host.Receive(2, RequestFromWire(earlier.BeginJoin("arcade", new[] { new AnchorShare.SharedCabinet("washer", 1.05f, "middle") }, "j", 0)), 0);
+    earlier.Cancel("");
+    var again = new AnchorShare.Guest(2, earlier.NextRequest);
+    AnchorShare.Host.Reply away = host.Receive(2, RequestFromWire(again.BeginJoin("midnight", Array.Empty<AnchorShare.SharedCabinet>(), "j", 1)), 1);
+    CheckText(away.Answer.Reason, AnchorShare.OtherRoom, "a guest that starts over is asked afresh");
+    Check(host.Board.ClaimOf(2, "washer") == null, "its old claim is released");
+}
+
+// Rate limit: 20 requests a second per player, more are dropped.
+{
+    var host = new AnchorShare.Host(SharedBoard());
+    var guest = new AnchorShare.Guest(2);
+    host.Receive(2, RequestFromWire(guest.BeginJoin("arcade", Array.Empty<AnchorShare.SharedCabinet>(), "j", 0)), 0);
+    int accepted = 0, dropped = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        AnchorShare.Request moveRequest = guest.BeginMove("arcade", "middle", new AnchorPose(i % 2 == 0 ? 1f : 2f, 1, 0), "a" + i, 1.0);
+        AnchorShare.Host.Reply r = host.Receive(2, RequestFromWire(moveRequest), 1.0);
+        if (r != null && !r.Dropped && r.Answer.Reason.Length == 0)
+            accepted++;
+    }
+    for (int i = 0; i < 5; i++)
+    {
+        AnchorShare.Request moveRequest = guest.BeginMove("arcade", "middle", new AnchorPose(2f, 2, 0), "b" + i, 1.1);
+        AnchorShare.Host.Reply r = host.Receive(2, RequestFromWire(moveRequest), 1.1);
+        if (r != null && r.Dropped)
+            dropped++;
+    }
+    Check(accepted == 20 && dropped == 5, $"20 requests per second pass, the rest drop ({accepted}, {dropped})");
+    AnchorShare.Request later = guest.BeginMove("arcade", "middle", new AnchorPose(2f, 2, 0), "later", 2.2);
+    AnchorShare.Host.Reply okLater = host.Receive(2, RequestFromWire(later), 2.2);
+    Check(okLater != null && !okLater.Dropped && okLater.Answer.Reason.Length == 0, "after a second requests pass again");
+}
+
+// Untrusted values reach the board checks and never throw out of the host.
+{
+    var host = new AnchorShare.Host(SharedBoard());
+    var guest = new AnchorShare.Guest(2);
+    host.Receive(2, RequestFromWire(guest.BeginJoin("arcade", Array.Empty<AnchorShare.SharedCabinet>(), "j", 0)), 0);
+    int revision = host.Board.Revision;
+    AnchorShare.Request[] bad =
+    {
+        new() { Number = 50, Room = "arcade", Kind = AnchorShare.Kind.Move, Anchor = "missing", Pose = new AnchorPose(0, 0, 0) },
+        new() { Number = 51, Room = "arcade", Kind = AnchorShare.Kind.Move, Anchor = "middle", Pose = new AnchorPose(float.NaN, 0, 0) },
+        new() { Number = 52, Room = "arcade", Kind = AnchorShare.Kind.Claim, Anchor = "middle", Cabinet = "washer", Width = float.NaN },
+        new() { Number = 53, Room = "arcade", Kind = AnchorShare.Kind.Claim, Anchor = "missing", Cabinet = "washer", Width = 1f },
+        new() { Number = 54, Room = "arcade", Kind = AnchorShare.Kind.Add, Pose = new AnchorPose(float.PositiveInfinity, 0, 0) },
+        new() { Number = 55, Room = "arcade", Kind = AnchorShare.Kind.Remove, Anchor = "left" },
+        new() { Number = 57, Room = "arcade", Kind = AnchorShare.Kind.Claim, Anchor = null, Cabinet = null, Width = -1 },
+        new() { Number = 59, Room = "arcade", Kind = AnchorShare.Kind.Claim, Anchor = "middle", Cabinet = "", Width = 1f },
+    };
+    foreach (AnchorShare.Request request in bad)
+    {
+        try
+        {
+            AnchorShare.Host.Reply r = host.Receive(2, request, 2 + request.Number);
+            Check(r != null && (r.Dropped || r.Answer.Reason.Length > 0), "bad request refused " + request.Number);
+        }
+        catch (Exception e)
+        {
+            Fail($"bad request {request.Number} threw {e.GetType().Name}");
+        }
+    }
+    Check(host.Board.Revision == revision, "bad requests leave the board unchanged");
+    Check(host.Board.ClaimAt("left")?.Owner == 1, "the room's place stays with the opener");
+    AnchorShare.Host.Reply nullRequest = host.Receive(2, null, 10);
+    Check(nullRequest != null && nullRequest.Dropped, "a null request is dropped");
+    AnchorShare.Host.Reply nullLeave = host.Receive(2, new AnchorShare.Request { Number = 58, Room = "arcade", Kind = AnchorShare.Kind.Leave, Cabinet = null }, 10.1);
+    Check(nullLeave != null && !nullLeave.Dropped && nullLeave.Answer.Reason.Length == 0 && !nullLeave.BoardChanged, "leaving a missing cabinet is harmless");
+}
+
+// Guest-added free places are tracked and go away when their guest leaves.
+{
+    AnchorBoard board = SharedBoard();
+    var host = new AnchorShare.Host(board);
+    var guest = new AnchorShare.Guest(2);
+    host.Receive(2, RequestFromWire(guest.BeginJoin("arcade", Array.Empty<AnchorShare.SharedCabinet>(), "j", 0)), 0);
+    AnchorShare.Request guestAddRequest = guest.BeginAdd("arcade", new AnchorPose(0, 3, 0), "add", 1);
+    AnchorShare.Host.Reply guestAddedReply = host.Receive(2, RequestFromWire(guestAddRequest), 1);
+    string guestAddedId = guestAddedReply?.Board?.Anchors.LastOrDefault(a => a.Added)?.Id;
+    CheckText(guestAddedReply?.Answer?.Reason ?? "", "", "guest adds a free place");
+    Check(guestAddedId != null && guestAddedReply.Board.ClaimAt(guestAddedId) == null && host.IsGuestAnchor(guestAddedId),
+        "guest-added free place is remembered");
+    AnchorShare.Host.Reply left = host.PlayerLeft(2);
+    Check(left != null && left.BoardChanged && guestAddedId != null && left.Board.Anchors.All(a => a.Id != guestAddedId)
+        && !host.IsGuestAnchor(guestAddedId), "unclaimed guest-added place goes away when the guest leaves");
+}
+
+// A guest cannot add a place outside the floor.
+{
+    AnchorBoard board = SharedBoard();
+    var host = new AnchorShare.Host(board);
+    var guest = new AnchorShare.Guest(2);
+    host.Receive(2, RequestFromWire(guest.BeginJoin("arcade", Array.Empty<AnchorShare.SharedCabinet>(), "j", 0)), 0);
+    int revision = host.Board.Revision;
+    AnchorShare.Request away = guest.BeginAdd("arcade", new AnchorPose(100, 100, 0), "away", 1);
+    AnchorShare.Host.Reply reply = host.Receive(2, RequestFromWire(away), 1);
+    CheckText(reply.Answer.Reason, "Outside of the room", "guest add outside the floor is refused");
+    Check(!reply.BoardChanged && host.Board.Revision == revision, "refused guest add changes nothing");
+}
+
+// A failed rejoin gives the guest no place and releases its old claims.
+{
+    var room = new AnchorBoard("arcade", new Floor(0, 0, 2, 2), new[] { PlaceAnchor("a", 1, 1) });
+    var host = new AnchorShare.Host(room);
+    var guest = new AnchorShare.Guest(2);
+    AnchorShare.Host.Reply firstJoin = host.Receive(2, RequestFromWire(guest.BeginJoin("arcade",
+        new[] { new AnchorShare.SharedCabinet("washer", 0.5f, "a") }, "j1", 0)), 0);
+    CheckText(firstJoin.Answer.Reason, "", "guest joins before the failed rejoin");
+    AnchorShare.Host.Reply again = host.Receive(2, RequestFromWire(guest.BeginJoin("arcade",
+        new[] { new AnchorShare.SharedCabinet("ring", 0.5f, ""), new AnchorShare.SharedCabinet("huge", 5f, "") }, "j2", 0.1)), 0.1);
+    CheckText(again.Answer.Reason, AnchorShare.NoRoom, "failed rejoin says there is no room");
+    Check(again.BoardChanged && !host.IsJoined(2) && host.Board.ClaimOf(2, "washer") == null
+        && host.Board.ClaimOf(2, "ring") == null && host.Board.Anchors.Count == 1,
+        "failed rejoin releases the old claim and adds none");
+}
 
 Console.WriteLine(failed == 0 ? "anchor board: all checks passed" : $"anchor board: {failed} checks FAILED");
 return failed;

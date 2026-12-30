@@ -41,6 +41,13 @@ public sealed class AnchorBoard
     public IReadOnlyList<Anchor> Anchors { get; }
     public IReadOnlyList<Claim> Claims { get; }
 
+    /// <summary>Keeps the revision going up when a shared room replaces its board.</summary>
+    internal void RaiseRevision(int atLeast)
+    {
+        if (Revision < atLeast)
+            Revision = atLeast;
+    }
+
     public AnchorBoard(string room, Floor floor, IEnumerable<Anchor> anchors)
     {
         _anchors = new List<Anchor>();

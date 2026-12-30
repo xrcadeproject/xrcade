@@ -6,6 +6,7 @@ using Godot;
 using Xrcade.Api;
 using Xrcade.GameState;
 using Xrcade.Packages;
+using Xrcade.Play;
 using Xrcade.Settings;
 using Xrcade.UI;
 using Xrcade.Worlds;
@@ -58,6 +59,10 @@ public partial class CabinetLoader : Node3D, ISettingsPage
     private Basis _panelTurn = Basis.Identity;
     private bool _busy;
     private bool _roomChanged;
+    private Dictionary<string, string> _planSpots;
+    private string _sharedProblem = "";
+    /// <summary>Cabinets chosen as a guest. Not saved, but their games run, so they stay after the sharing ends.</summary>
+    private string[] _unsavedIds;
 
     public static readonly BoolSetting AskAtPlaces = new()
     {
@@ -74,7 +79,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
 
     private string RoomId => _world?.Current?.Id ?? "";
     /// <summary>Which cabinet stands in which spot of the room, by spot id.</summary>
-    private Dictionary<string, string> SpotsNow => _spots.Where(s => s.CabinetId.Length > 0)
+    private Dictionary<string, string> SpotsNow => _spots.Where(s => s.CabinetId.Length > 0 && _anchors?.IsForeignClaim(s.GetId()) != true)
         .ToDictionary(s => s.GetId(), s => s.CabinetId, StringComparer.OrdinalIgnoreCase);
 
     public override void _EnterTree()
@@ -125,6 +130,12 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         _anchors = new CabinetAnchors { Name = "CabinetAnchors" };
         AddChild(_anchors);
         _anchors.Bind(this, _world);
+        if (PlayRoom.Instance is { } play)
+        {
+            var shared = new SharedPlaces { Name = "SharedPlaces" };
+            AddChild(shared);
+            shared.Bind(play, _anchors, this);
+        }
         _anchors.RoomChanged(RoomId);
         _anchors.ApplyBeforeSpots();
         _spots = CabinetSpot.In(GetTree());
@@ -133,7 +144,14 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         EmitSignal(SignalName.CabinetsLoaded);
     }
 
-    private IEnumerable<string> StartIds() => string.IsNullOrWhiteSpace(OverrideIds)
+    private void SaveChoice(string[] ids)
+    {
+        _unsavedIds = null;
+        CabinetSelection.Save(ids);
+    }
+
+    private IEnumerable<string> StartIds() => _unsavedIds != null ? _unsavedIds
+        : string.IsNullOrWhiteSpace(OverrideIds)
         ? CabinetSelection.Load()
         : OverrideIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -158,7 +176,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         var wanted = Known(ids).Select(c => c.Id).ToArray();
         if (_busy || wanted.Length == 0)
             return;
-        CabinetSelection.Save(wanted);
+        SaveChoice(wanted);
         Change(() => wanted, false);
     }
 
@@ -169,7 +187,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         if (_busy || _spots.Count == 0 || wanted.Length == 0)
             return;
         CabinetSelection.SaveSpots(RoomId, cabinetBySpot);
-        CabinetSelection.Save(wanted);
+        SaveChoice(wanted);
         Change(() => wanted, false);
     }
 
@@ -183,6 +201,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         }
         _pending = null;
         _pendingSpots = null;
+        _planSpots = null;
         _anchors?.ApplyBeforeSpots();
         _spots = CabinetSpot.In(GetTree());
         FillChooser();
@@ -197,6 +216,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             return;
         _pending = null;
         _pendingSpots = null;
+        _planSpots = null;
         _anchors?.ApplyBeforeSpots();
         _spots = CabinetSpot.In(GetTree());
         FillChooser();
@@ -212,6 +232,7 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         }
         _pending = null;
         _pendingSpots = null;
+        _planSpots = null;
         _anchors?.ApplyBeforeSpots();
         _spots = CabinetSpot.In(GetTree());
         FillChooser();
@@ -224,13 +245,13 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         var wanted = Known(wantedMap.Values).Select(c => c.Id).ToArray();
         CabinetSelection.SaveSpots(RoomId, wantedMap);
         if (wanted.Length > 0)
-            CabinetSelection.Save(wanted);
+            SaveChoice(wanted);
         _afterChange = done;
         Change(() => wanted, false);
     }
 
     /// <summary>Applies a plain selection to a room without places, with a callback when the change is done.</summary>
-    internal void ApplySelectionFromAnchors(IEnumerable<string> ids, Action<string> done)
+    internal void ApplySelectionFromAnchors(IEnumerable<string> ids, Action<string> done, bool save = true)
     {
         if (_busy)
         {
@@ -239,11 +260,64 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         }
         _pending = null;
         _pendingSpots = null;
+        _planSpots = null;
         var wanted = Known(ids).Select(c => c.Id).ToArray();
         if (wanted.Length > 0)
-            CabinetSelection.Save(wanted);
+        {
+            if (save)
+                SaveChoice(wanted);
+            else
+                _unsavedIds = wanted;
+        }
         _afterChange = done;
         Change(() => wanted, false);
+    }
+
+    internal static string[] KnownIds(IEnumerable<string> ids) => Known(ids).Select(c => c.Id).ToArray();
+
+    /// <summary>Applies the cabinets of a shared board without touching the player's settings.</summary>
+    internal void ApplySharedSpots(IReadOnlyDictionary<string, string> claims, IEnumerable<string> ids, Action<string> done)
+    {
+        if (_busy)
+        {
+            done?.Invoke("Busy");
+            return;
+        }
+        _pending = null;
+        _pendingSpots = null;
+        _planSpots = new Dictionary<string, string>(claims ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+        _anchors?.ApplyBeforeSpots();
+        _spots = CabinetSpot.In(GetTree());
+        FillChooser();
+        var wanted = Known(ids).Select(c => c.Id).ToArray();
+        var before = StartIds().ToArray();
+        var removed = LoadedIds.Except(wanted, StringComparer.OrdinalIgnoreCase);
+        var chosen = before.Except(removed, StringComparer.OrdinalIgnoreCase).Union(wanted, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!chosen.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(before))
+            _unsavedIds = chosen;
+        _afterChange = e =>
+        {
+            _planSpots = null;
+            done?.Invoke(e);
+        };
+        Change(() => wanted, false);
+    }
+
+    /// <summary>The opener left: put the guest's own saved places and cabinets back, carrying the player.</summary>
+    internal void ReturnToOwnLayout()
+    {
+        _planSpots = null;
+        _pending = null;
+        _pendingSpots = null;
+        _anchors?.RoomChanged(RoomId);
+        if (_busy)
+        {
+            _roomChanged = true;
+            return;
+        }
+        _spots = CabinetSpot.In(GetTree());
+        FillChooser();
+        Change(StartIds, true);
     }
 
     private static List<CabinetInfo> Known(IEnumerable<string> ids)
@@ -336,7 +410,19 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         var cabinets = Known(ids);
         if (_spots.Count > 0)
         {
-            var plan = SpotPlan.Fill(_spots.Select(Describe).ToList(), cabinets.Select(Describe).ToList(), CabinetSelection.LoadSpots(RoomId));
+            var saved = new Dictionary<string, string>(CabinetSelection.LoadSpots(RoomId), StringComparer.OrdinalIgnoreCase);
+            if (_planSpots != null)
+            {
+                foreach (var (anchor, cabinet) in _planSpots)
+                {
+                    foreach (string stale in saved.Where(p => Same(p.Value, cabinet) && !Same(p.Key, anchor)).Select(p => p.Key).ToArray())
+                        saved.Remove(stale);
+                    saved[anchor] = cabinet;
+                }
+            }
+            var foreign = _anchors?.ForeignClaimIds();
+            var usable = _spots.Where(s => _planSpots?.ContainsKey(s.GetId()) == true || foreign == null || !foreign.Contains(s.GetId())).ToList();
+            var plan = SpotPlan.Fill(usable.Select(Describe).ToList(), cabinets.Select(Describe).ToList(), saved);
             var placed = new List<Placement>();
             foreach (var cabinet in cabinets)
             {
@@ -496,7 +582,9 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             anchor = _loaded.FirstOrDefault();
         if (anchor.Node == null)
             return null;
-        var spot = _spots.Where(s => IsInstanceValid(s) && s.CabinetId.Length == 0 && Describe(s).Fits(cabinet.Width) && !takenSpots.Contains(s))
+        var spot = _spots.Where(s => IsInstanceValid(s) && s.CabinetId.Length == 0
+                && (_anchors == null || _anchors.FindClaim(s.GetId()) == null)
+                && Describe(s).Fits(cabinet.Width) && !takenSpots.Contains(s))
             .MinBy(s => Flat(s.Place.Origin, anchor.Place.Origin));
         if (spot != null)
             return (spot.Place, spot);
@@ -839,6 +927,8 @@ public partial class CabinetLoader : Node3D, ISettingsPage
 
     private void PutInSpot(string id)
     {
+        if (_anchors?.ForeignClaim(_spot) != null)
+            return;
         var spot = _spots.Find(s => s.GetId() == _spot);
         if (spot != null && CabinetRegistry.Find(id) is { } cabinet)
         {
@@ -855,6 +945,12 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         bool changed, none;
         if (_spots.Count > 0)
         {
+            if (_anchors?.ForeignClaim(_spot) != null)
+            {
+                CabinetSpot free = _spots.FirstOrDefault(s => _anchors.ForeignClaim(s.GetId()) == null);
+                if (free != null)
+                    _spot = free.GetId();
+            }
             var now = SpotsNow;
             var wanted = _pendingSpots ?? now;
             changed = now.Count != wanted.Count || now.Any(p => wanted.GetValueOrDefault(p.Key) != p.Value);
@@ -874,9 +970,18 @@ public partial class CabinetLoader : Node3D, ISettingsPage
                 ShowState(card, id, here ? (wanted ? "In the room" : "Will be removed") : (wanted ? "Will be added" : "Not in the room"));
             }
         }
-        _problem.Text = !_busy && none ? CabinetRegistry.All.Count == 0 ? "No cabinets installed" : "Choose at least one cabinet" : "";
+        _problem.Text = _sharedProblem.Length > 0 ? _sharedProblem
+            : !_busy && none ? CabinetRegistry.All.Count == 0 ? "No cabinets installed" : "Choose at least one cabinet" : "";
         _apply.Text = _busy ? "Updating\u2026" : "Update room";
         _apply.Disabled = _busy || !changed || none;
+    }
+
+    internal void ShowSharedProblem(string error)
+    {
+        _sharedProblem = error ?? "";
+        if (_problem != null && IsInstanceValid(_problem))
+            _problem.Text = _sharedProblem;
+        UpdateChooser();
     }
 
     private void UpdateSpots(IReadOnlyDictionary<string, string> wanted)
@@ -886,9 +991,12 @@ public partial class CabinetLoader : Node3D, ISettingsPage
             string id = spot.GetId();
             var button = _spotButtons[id];
             string cabinet = wanted.TryGetValue(id, out string there) ? CabinetRegistry.Find(there)?.DisplayName ?? there : "Empty";
+            Claim? foreign = _anchors?.ForeignClaim(id);
+            if (foreign is { } taken)
+                cabinet = PlayerNameOf(taken.Owner);
             button.Text = $"{spot.GetLabel()}\n{cabinet}";
             button.SetPressedNoSignal(id == _spot);
-            button.Disabled = _busy;
+            button.Disabled = _busy || foreign != null;
         }
         var chosen = _spots.Find(s => s.GetId() == _spot);
         foreach (var (id, card) in _cards)
@@ -909,4 +1017,21 @@ public partial class CabinetLoader : Node3D, ISettingsPage
         card.SetBusy(_busy || !available || !usable);
         card.Note = PackageDialogs.NoteOf(id) is { Length: > 0 } news ? news : !available ? "Cannot be loaded" : note;
     }
+
+    private static string PlayerNameOf(int owner)
+    {
+        if (PlayRoom.Instance is { } play)
+        {
+            foreach (Player player in play.Players)
+            {
+                if (player.Id == owner && player.Name.Length > 0)
+                    return player.Name;
+            }
+            if (play.MyId == owner && play.MyName.Length > 0)
+                return play.MyName;
+        }
+        return $"Player {owner}";
+    }
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

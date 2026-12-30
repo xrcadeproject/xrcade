@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Godot;
 using Xrcade.Api;
+using Xrcade.Play;
 using Xrcade.Settings;
 using Xrcade.Worlds;
 
@@ -38,6 +39,12 @@ public partial class CabinetAnchors : Node3D
     private bool _batch;
     private string _warnedText = "";
     private int _savedTextWarnings;
+    private SharedPlaces _places;
+    private bool _arrangedOnce;
+    private string _arrangedRoom = "";
+    private readonly Dictionary<string, string> _guestMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, AnchorPose> _guestPoses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _sharedClaimReleaseSent = new(StringComparer.OrdinalIgnoreCase);
 
     public bool MoveMode
     {
@@ -50,6 +57,13 @@ public partial class CabinetAnchors : Node3D
 
     internal AnchorBoard Board => _board;
     internal IReadOnlyList<Anchor> BoardAnchors => _board != null ? _board.Anchors : Array.Empty<Anchor>();
+    internal SharedPlaces Places => _places;
+    internal bool IsSharedGuest => _places != null && _places.IsGuestMode;
+    internal bool IsSharedOpener => _places != null && _places.IsOpenerMode;
+    internal bool ArrangedForRoom => _arrangedOnce && _arrangedRoom == _roomId && _board != null;
+    internal int OwnerNumber => OwnerId;
+    private int OwnerId => _places != null && _places.Participating ? _places.MyNumber : LocalOwner;
+    internal event Action PlacesChanged;
 
     public override void _EnterTree()
     {
@@ -92,6 +106,11 @@ public partial class CabinetAnchors : Node3D
         EnsurePrompt();
     }
 
+    internal void BindShared(SharedPlaces places)
+    {
+        _places = places;
+    }
+
     private void EnsurePrompt()
     {
         if (_prompt != null && IsInstanceValid(_prompt))
@@ -106,6 +125,14 @@ public partial class CabinetAnchors : Node3D
     /// <summary>Prepares the places of a room before the loader lists its spots.</summary>
     internal void RoomChanged(string roomId)
     {
+        _places?.OnRoomChanging(roomId ?? "");
+        BuildRoom(roomId);
+        _places?.OnBoardReplaced(_board);
+        PlacesChanged?.Invoke();
+    }
+
+    private void BuildRoom(string roomId)
+    {
         _batch = false;
         _batchErrors.Clear();
         foreach (AnchorHandle handle in _handles.Values)
@@ -119,6 +146,11 @@ public partial class CabinetAnchors : Node3D
         _own.Clear();
         _ownOrder.Clear();
         _arranged.Clear();
+        _arrangedOnce = false;
+        _arrangedRoom = "";
+        _guestMap.Clear();
+        _guestPoses.Clear();
+        _sharedClaimReleaseSent.Clear();
         _roomId = roomId ?? "";
 
         foreach (CabinetSpot spot in GetTree().GetNodesInGroup(CabinetSpot.Group).OfType<CabinetSpot>())
@@ -177,7 +209,7 @@ public partial class CabinetAnchors : Node3D
                 anchors.Add(anchor);
             }
         }
-        _board = new AnchorBoard(_roomId, _floor, anchors);
+        _board = OwnBoardReplacement(new AnchorBoard(_roomId, _floor, anchors));
         foreach (Anchor anchor in _board.Anchors)
         {
             if (anchor.Added)
@@ -185,6 +217,13 @@ public partial class CabinetAnchors : Node3D
         }
         EnsurePrompt();
         RefreshHandles();
+    }
+
+    private AnchorBoard OwnBoardReplacement(AnchorBoard next)
+    {
+        if (_places != null && _places.PlayRoomShared && _board != null && _board.Revision >= next.Revision)
+            next.RaiseRevision(_board.Revision + 1);
+        return next;
     }
 
     /// <summary>Applied before every <see cref="CabinetSpot.In"/> call of the loader.</summary>
@@ -227,6 +266,267 @@ public partial class CabinetAnchors : Node3D
                 return false;
         }
         return _added.Count == count;
+    }
+
+    // ---- shared places ----------------------------------------------------
+
+    internal void ApplyHostBoard(AnchorBoard board, bool boardChanged)
+    {
+        if (board == null)
+            return;
+        _board = board;
+        SyncAddedSpots();
+        ApplyBoardPoses();
+        RefreshHandles();
+        _prompt?.OnPlacesChanged();
+        _loader?.NotifySpotsChanged();
+        PlacesChanged?.Invoke();
+    }
+
+    internal void ReclaimOwn(int previousOwner)
+    {
+        if (_board == null)
+            return;
+        _board.LeaveAll(previousOwner);
+        SyncClaimsFromArranged();
+        RefreshHandles();
+        _prompt?.OnPlacesChanged();
+        PlacesChanged?.Invoke();
+    }
+
+    internal void RebuildOwnBoard()
+    {
+        BuildRoom(_roomId);
+        _places?.OnBoardReplaced(_board);
+        _loader?.NotifySpotsChanged();
+        PlacesChanged?.Invoke();
+    }
+
+    internal void LeaveSharedLayout()
+    {
+        if (_loader != null)
+        {
+            _loader.ReturnToOwnLayout();
+            return;
+        }
+        BuildRoom(_roomId);
+        _places?.OnBoardReplaced(_board);
+        PlacesChanged?.Invoke();
+    }
+
+    internal void SaveSharedBoard()
+    {
+        if (IsSharedGuest)
+            return;
+        SaveAnchors();
+    }
+
+    internal void RefreshSharedHandles()
+    {
+        RefreshHandles();
+        _prompt?.OnPlacesChanged();
+        PlacesChanged?.Invoke();
+    }
+
+    internal void ApplySharedBoard(AnchorBoard board, AnchorShare.Kind? kind, string leftCabinet, Action<string> after)
+    {
+        if (board == null || !Same(board.Room, _roomId))
+        {
+            after?.Invoke("");
+            return;
+        }
+        _board = board;
+        SyncAddedSpots();
+        ApplyBoardPoses();
+        RefreshHandles();
+        _prompt?.OnPlacesChanged();
+        PlacesChanged?.Invoke();
+
+        var wanted = new List<string>(_loader != null ? _loader.LoadedIds : Array.Empty<string>());
+        if (board != null)
+        {
+            foreach (Claim claim in board.Claims)
+            {
+                if (claim.Owner == OwnerId && !wanted.Contains(claim.Cabinet, StringComparer.OrdinalIgnoreCase))
+                    wanted.Add(claim.Cabinet);
+            }
+        }
+        if (kind == AnchorShare.Kind.Leave && !string.IsNullOrEmpty(leftCabinet))
+        {
+            int sharedHost = SharedHostOf(leftCabinet);
+            bool staysWithHost = sharedHost > 0 && board.ClaimOf(sharedHost, leftCabinet) != null;
+            if (!staysWithHost)
+                wanted.RemoveAll(id => Same(id, leftCabinet));
+        }
+        var map = GuestPlacementMap(board, wanted, out Dictionary<string, AnchorPose> poses);
+        bool mapChanged = !SameMap(map, _guestMap) || !SamePoses(poses, _guestPoses);
+        bool arrange = mapChanged || kind is AnchorShare.Kind.Join or AnchorShare.Kind.Claim or AnchorShare.Kind.Leave or AnchorShare.Kind.Remove;
+        _guestMap.Clear();
+        foreach (var (anchor, cabinet) in map)
+            _guestMap[anchor] = cabinet;
+        _guestPoses.Clear();
+        foreach (var (anchor, pose) in poses)
+            _guestPoses[anchor] = pose;
+        if (arrange && _loader != null)
+            _loader.ApplySharedSpots(map, wanted, after);
+        else
+        {
+            _loader?.NotifySpotsChanged();
+            after?.Invoke("");
+        }
+    }
+
+    internal void SharedGameTick(Action<string> releaseClaim)
+    {
+        if (_board == null || _loader == null || !IsSharedGuest)
+            return;
+        var wanted = _loader.LoadedIds;
+        var map = GuestPlacementMap(_board, wanted, out Dictionary<string, AnchorPose> poses);
+        bool changed = !SameMap(map, _guestMap) || !SamePoses(poses, _guestPoses);
+        int me = OwnerId;
+        foreach (string id in wanted)
+        {
+            int host = SharedHostOf(id);
+            if (host <= 0 || host == me)
+                continue;
+            if (_board.ClaimOf(host, id) != null && _board.ClaimOf(me, id) != null && _sharedClaimReleaseSent.Add(id))
+                releaseClaim?.Invoke(id);
+        }
+        if (changed)
+            ApplySharedBoard(_board, null, "", null);
+    }
+
+    private Dictionary<string, string> GuestPlacementMap(AnchorBoard board, IEnumerable<string> ids, out Dictionary<string, AnchorPose> poses)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        poses = new Dictionary<string, AnchorPose>(StringComparer.OrdinalIgnoreCase);
+        if (board == null)
+            return map;
+        int me = OwnerId;
+        foreach (string id in ids)
+        {
+            int owner = me;
+            int host = SharedHostOf(id);
+            if (host > 0 && host != me)
+                owner = host;
+            Claim? claim = board.ClaimOf(owner, id);
+            if (claim == null && owner != me)
+                claim = board.ClaimOf(me, id);
+            if (claim is { } found && FindAnchorIn(board, found.Anchor) is { } anchor)
+            {
+                map[found.Anchor] = id;
+                poses[found.Anchor] = anchor.Pose;
+            }
+        }
+        return map;
+    }
+
+    private static int SharedHostOf(string id)
+    {
+        if (id.Length == 0 || XRCadeApi.Instance?.GetCabinet(id) is not { } node)
+            return 0;
+        if (NodeFinder.FindFirst<ISharedGame>(node) is { } shared && !shared.HasGame && shared.Host != null)
+            return shared.Host.Id;
+        return 0;
+    }
+
+    private void SyncAddedSpots()
+    {
+        var wanted = new Dictionary<string, Anchor>(StringComparer.OrdinalIgnoreCase);
+        if (_board != null)
+        {
+            foreach (Anchor anchor in _board.Anchors)
+            {
+                if (anchor.Added)
+                    wanted[anchor.Id] = anchor;
+            }
+        }
+        foreach (string id in _added.Keys.ToArray())
+        {
+            if (!wanted.ContainsKey(id))
+                DestroyAdded(id);
+        }
+        foreach (var (id, anchor) in wanted)
+        {
+            if (!_added.TryGetValue(id, out CabinetSpot spot) || !IsInstanceValid(spot))
+                CreateAddedSpot(anchor);
+        }
+    }
+
+    private void ApplyBoardPoses()
+    {
+        if (_board == null)
+            return;
+        foreach (Anchor anchor in _board.Anchors)
+        {
+            CabinetSpot spot = FindSpot(anchor.Id);
+            if (spot == null && anchor.Added)
+            {
+                CreateAddedSpot(anchor);
+                spot = FindSpot(anchor.Id);
+            }
+            if (spot == null)
+                continue;
+            if (!SamePose(spot.GetAnchorPose(), anchor.Pose))
+                spot.ApplyAnchorPose(anchor.Pose);
+        }
+    }
+
+    internal bool IsForeignClaim(string id) => ForeignClaim(id) != null;
+
+    internal Claim? ForeignClaim(string id)
+    {
+        if (_board == null)
+            return null;
+        Claim? claim = _board.ClaimAt(id);
+        return claim is { } here && here.Owner != OwnerId ? here : null;
+    }
+
+    internal HashSet<string> ForeignClaimIds()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_board == null)
+            return ids;
+        foreach (Claim claim in _board.Claims)
+        {
+            if (claim.Owner != OwnerId)
+                ids.Add(claim.Anchor);
+        }
+        return ids;
+    }
+
+    private static Anchor FindAnchorIn(AnchorBoard board, string id)
+    {
+        foreach (Anchor anchor in board.Anchors)
+        {
+            if (Same(anchor.Id, id))
+                return anchor;
+        }
+        return null;
+    }
+
+    private static bool SameMap(Dictionary<string, string> a, Dictionary<string, string> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        foreach (var (anchor, cabinet) in a)
+        {
+            if (!b.TryGetValue(anchor, out string other) || !Same(cabinet, other))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool SamePoses(Dictionary<string, AnchorPose> a, Dictionary<string, AnchorPose> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        foreach (var (anchor, pose) in a)
+        {
+            if (!b.TryGetValue(anchor, out AnchorPose other) || !SamePose(pose, other))
+                return false;
+        }
+        return true;
     }
 
     private void BuildFloor()
@@ -294,6 +594,8 @@ public partial class CabinetAnchors : Node3D
         {
             if (anchor.Added)
             {
+                if (_places != null && _places.IsGuestAnchor(anchor.Id))
+                    continue;
                 anchors.Add(new Anchor(anchor.Id, SafeLabel(anchor.Label), anchor.Pose, 0f, true));
                 continue;
             }
@@ -310,6 +612,8 @@ public partial class CabinetAnchors : Node3D
 
     private void SaveAnchors()
     {
+        if (IsSharedGuest)
+            return;
         string key = AnchorsPrefix + _roomId;
         string text = WriteSavedText();
         if (text.Length == 0)
@@ -333,16 +637,21 @@ public partial class CabinetAnchors : Node3D
                     _arranged.Add(spot);
             }
         }
-        SyncClaimsFromArranged();
+        _arrangedRoom = _roomId;
+        _arrangedOnce = true;
+        if (!IsSharedGuest)
+            SyncClaimsFromArranged();
         RefreshHandles();
         _prompt?.OnPlacesChanged();
+        PlacesChanged?.Invoke();
     }
 
     private void SyncClaimsFromArranged()
     {
-        if (_board == null)
+        if (_board == null || IsSharedGuest)
             return;
-        _board.LeaveAll(LocalOwner);
+        int owner = OwnerId;
+        _board.LeaveAll(owner);
         foreach (CabinetSpot spot in _arranged)
         {
             if (!IsInstanceValid(spot) || spot.CabinetId.Length == 0)
@@ -350,7 +659,7 @@ public partial class CabinetAnchors : Node3D
             CabinetInfo info = CabinetRegistry.Find(spot.CabinetId);
             if (info == null)
                 continue;
-            string error = _board.Take(LocalOwner, spot.CabinetId, info.Width, spot.GetId());
+            string error = _board.Take(owner, spot.CabinetId, info.Width, spot.GetId());
             if (error.Length > 0)
                 GD.PushWarning($"[{DateTime.Now:HH:mm:ss}] Could not claim place '{spot.GetId()}': {error}");
         }
@@ -371,7 +680,12 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("Busy");
             return;
         }
-        string error = _board.Move(LocalOwner, id, pose);
+        if (IsSharedGuest)
+        {
+            _places.GuestMove(id, pose, done);
+            return;
+        }
+        string error = _board.Move(OwnerId, id, pose);
         if (error.Length > 0)
         {
             done?.Invoke(error);
@@ -402,6 +716,7 @@ public partial class CabinetAnchors : Node3D
             _loader.NotifySpotsChanged();
             done?.Invoke("");
         }
+        PlacesChanged?.Invoke();
     }
 
     /// <summary>Puts a cabinet on a place. The callback gets "" or the reason it was refused.</summary>
@@ -426,7 +741,12 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke(reason);
             return;
         }
-        string error = _board.Take(LocalOwner, cabinet, info.Width, id);
+        if (IsSharedGuest)
+        {
+            _places.GuestTake(id, cabinet, info.Width, done);
+            return;
+        }
+        string error = _board.Take(OwnerId, cabinet, info.Width, id);
         if (error.Length > 0)
         {
             if (_batch)
@@ -443,6 +763,7 @@ public partial class CabinetAnchors : Node3D
         {
             RefreshHandles();
             _prompt?.OnPlacesChanged();
+            PlacesChanged?.Invoke();
             done?.Invoke(e);
         });
     }
@@ -460,7 +781,12 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("Busy");
             return;
         }
-        _board?.Leave(LocalOwner, cabinet);
+        if (IsSharedGuest)
+        {
+            _places.GuestLeave(cabinet, done);
+            return;
+        }
+        _board?.Leave(OwnerId, cabinet);
         if (_batch)
         {
             done?.Invoke("");
@@ -473,6 +799,7 @@ public partial class CabinetAnchors : Node3D
             {
                 RefreshHandles();
                 _prompt?.OnPlacesChanged();
+                PlacesChanged?.Invoke();
                 done?.Invoke(e);
             });
         }
@@ -508,6 +835,11 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("That is not a place", "");
             return;
         }
+        if (IsSharedGuest)
+        {
+            _places.GuestAdd(AllowedPose(pose), done);
+            return;
+        }
         bool row = _ownOrder.Count == 0 && _board.Anchors.Count == 0 && _loader.LoadedIds.Count > 0;
         int extra = row ? _loader.LoadedPlaces.Count : 0;
         if (_board.Anchors.Count + extra + 1 > AnchorBoard.Most)
@@ -526,7 +858,7 @@ public partial class CabinetAnchors : Node3D
                     continue;
                 Anchor created = _board.Anchors[^1];
                 CreateAddedSpot(created);
-                _board.Take(LocalOwner, info.Id, info.Width, rowId);
+                _board.Take(OwnerId, info.Id, info.Width, rowId);
                 addedRowPlaces = true;
             }
         }
@@ -544,6 +876,7 @@ public partial class CabinetAnchors : Node3D
         {
             RefreshHandles();
             _prompt?.OnPlacesChanged();
+            PlacesChanged?.Invoke();
             done?.Invoke(error, error.Length == 0 ? id : "");
         }
         if (addedRowPlaces)
@@ -565,6 +898,11 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("Busy");
             return;
         }
+        if (IsSharedGuest)
+        {
+            _places.GuestRemove(id, done);
+            return;
+        }
         string error = _board.Remove(id);
         if (error.Length > 0)
         {
@@ -572,12 +910,14 @@ public partial class CabinetAnchors : Node3D
             return;
         }
         DestroyAdded(id);
+        _places?.OnAnchorRemoved(id);
         SaveAnchors();
         RefreshHandles();
         _loader.RefreshSpots(e =>
         {
             RefreshHandles();
             _prompt?.OnPlacesChanged();
+            PlacesChanged?.Invoke();
             done?.Invoke(e);
         });
     }
@@ -595,6 +935,16 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("Busy");
             return;
         }
+        if (IsSharedGuest)
+        {
+            done?.Invoke(AnchorShare.OnlyOpenerReset);
+            return;
+        }
+        if (_board != null && _board.Claims.Any(c => c.Owner != OwnerId))
+        {
+            done?.Invoke(AnchorShare.GuestCabinetHere);
+            return;
+        }
         Config.Remove(AnchorsPrefix + _roomId);
         Config.Flush();
         foreach (AnchorHandle handle in _handles.Values)
@@ -609,7 +959,8 @@ public partial class CabinetAnchors : Node3D
             if (IsInstanceValid(spot))
                 spot.ApplyAnchorPose(spot.FirstPose);
         }
-        _board = BuildOwnBoard();
+        _board = OwnBoardReplacement(BuildOwnBoard());
+        _places?.OnBoardReplaced(_board);
         var saved = CabinetSelection.LoadSpots(_roomId);
         bool changed = false;
         foreach (string key in saved.Keys.ToArray())
@@ -627,6 +978,7 @@ public partial class CabinetAnchors : Node3D
         {
             RefreshHandles();
             _prompt?.OnPlacesChanged();
+            PlacesChanged?.Invoke();
             done?.Invoke(e);
         });
     }
@@ -661,6 +1013,11 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("Busy");
             return;
         }
+        if (IsSharedGuest)
+        {
+            _places.GuestApplyChooser(wanted, done);
+            return;
+        }
         _batch = true;
         _batchErrors.Clear();
         var target = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -668,7 +1025,7 @@ public partial class CabinetAnchors : Node3D
             target[anchor] = cabinet;
         try
         {
-            foreach (Claim claim in _board.Claims.ToList())
+            foreach (Claim claim in _board.Claims.Where(c => c.Owner == OwnerId).ToList())
             {
                 if (target.TryGetValue(claim.Anchor, out string cabinet) && Same(cabinet, claim.Cabinet))
                     continue;
@@ -702,6 +1059,7 @@ public partial class CabinetAnchors : Node3D
         {
             RefreshHandles();
             _prompt?.OnPlacesChanged();
+            PlacesChanged?.Invoke();
             done?.Invoke(e);
         });
     }
@@ -719,9 +1077,15 @@ public partial class CabinetAnchors : Node3D
             done?.Invoke("Busy");
             return;
         }
+        if (IsSharedGuest)
+        {
+            _places.GuestApplySelection(ids, done);
+            return;
+        }
         _loader.ApplySelectionFromAnchors(ids, e =>
         {
             _prompt?.OnPlacesChanged();
+            PlacesChanged?.Invoke();
             done?.Invoke(e);
         });
     }
@@ -770,7 +1134,7 @@ public partial class CabinetAnchors : Node3D
             return null;
         foreach (Claim claim in _board.Claims)
         {
-            if (claim.Owner == LocalOwner && Same(claim.Cabinet, cabinet))
+            if (claim.Owner == OwnerId && Same(claim.Cabinet, cabinet))
                 return claim;
         }
         return null;
@@ -802,7 +1166,7 @@ public partial class CabinetAnchors : Node3D
         var trial = new AnchorBoard(_board.Room, _board.Floor, _board.Anchors);
         foreach (Claim claim in _board.Claims)
             trial.Take(claim.Owner, claim.Cabinet, claim.Width, claim.Anchor);
-        return trial.Move(LocalOwner, id, pose);
+        return trial.Move(OwnerId, id, pose);
     }
 
     public void SetSavedText(string room, string text)
@@ -929,7 +1293,7 @@ public partial class CabinetAnchors : Node3D
         }
     }
 
-    private CabinetSpot FindSpot(string id)
+    internal CabinetSpot FindSpot(string id)
     {
         if (_own.TryGetValue(id, out CabinetSpot own) && IsInstanceValid(own))
             return own;
@@ -945,7 +1309,7 @@ public partial class CabinetAnchors : Node3D
             return map;
         foreach (Claim claim in _board.Claims)
         {
-            if (claim.Owner == LocalOwner)
+            if (claim.Owner == OwnerId)
                 map[claim.Anchor] = claim.Cabinet;
         }
         return map;

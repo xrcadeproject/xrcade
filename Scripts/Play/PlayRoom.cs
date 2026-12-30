@@ -47,6 +47,8 @@ public enum Topic : byte
     AvatarWanted,
     /// <summary>A piece of that file.</summary>
     AvatarPart,
+    /// <summary>Movable cabinet places shared by the players of a room, see <see cref="SharedPlaces"/>.</summary>
+    Anchors,
 }
 
 /// <summary>Another XRCade in the same room.</summary>
@@ -77,7 +79,7 @@ public sealed class Player
 public partial class PlayRoom : Node, ISettingsPage
 {
     /// <summary>Goes up when messages change. Different ones cannot play together.</summary>
-    public const int Protocol = 4;
+    public const int Protocol = 5;
 
     public static PlayRoom Instance { get; private set; }
 
@@ -192,6 +194,10 @@ public partial class PlayRoom : Node, ISettingsPage
     public bool IsShared => _players.Values.Any(p => p.Known);
     /// <summary>This XRCade opened the room.</summary>
     public bool IsOpener => _state == State.Open;
+    /// <summary>This XRCade joined the room of another player.</summary>
+    public bool IsGuest => _state == State.Joined;
+    /// <summary>This player's number in the room, 0 outside one. The opener is 1.</summary>
+    public int MyId => _link?.GetUniqueId() ?? 0;
     public string MyName => PlayerName.Value.Trim() is { Length: > 0 } name ? name[..Math.Min(name.Length, 24)] : "Player";
 
     public override void _EnterTree()

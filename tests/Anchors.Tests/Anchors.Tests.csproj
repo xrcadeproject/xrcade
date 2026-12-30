@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Scripts/Cabinets/AnchorBoard.cs" Link="Linked/AnchorBoard.cs" />
+    <Compile Include="../../Scripts/Cabinets/AnchorShare.cs" Link="Linked/AnchorShare.cs" />
     <Compile Include="../../Scripts/Cabinets/AnchorText.cs" Link="Linked/AnchorText.cs" />
   </ItemGroup>
 </Project>
