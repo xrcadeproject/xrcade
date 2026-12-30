@@ -53,6 +53,7 @@ func _run() -> void:
 	await _page_rows()
 	await _levels()
 	await _room_change()
+	await _room_modes()
 	await _game_stops()
 
 	print("PASS" if _failed == 0 else "FAILED: %d" % _failed)
@@ -114,10 +115,10 @@ func _page_rows() -> void:
 		var same_row: bool = off.get_parent() == simple.get_parent() and simple.get_parent() == room.get_parent()
 		_check(same_row, "the three choices sit in one row")
 		_check(simple.button_pressed and not off.button_pressed and not room.button_pressed, "Simple is the default")
-		_check(room.disabled, "Room is disabled while no output is registered")
-		_check(room.tooltip_text == "Not ready yet", "Room says Not ready yet in its tooltip")
+		_check(not room.disabled, "Room is enabled when the sound DLLs are available")
+		_check(room.tooltip_text == "Room mode", "Room tooltip says Room mode: %s" % room.tooltip_text)
 		var hint := _page_control("Not ready yet") as Label
-		_check(hint != null and hint.is_visible_in_tree(), "the Not ready yet hint is shown")
+		_check(hint == null or not hint.is_visible_in_tree(), "the Not ready yet hint is hidden")
 		_check(_page_control("Room effects") == null, "Room effects are hidden in Simple mode")
 
 	var mute := _page_control("Mute games") as BaseButton
@@ -155,12 +156,16 @@ func _page_rows() -> void:
 		await _wait(0.25)
 		_check(_page_control("Mute games") != null and not (_page_control("Mute games") as BaseButton).button_pressed, "Mute games can be turned off again")
 
-	# The Room mode is disabled on its button, but its rows can still be built when the value is set.
+	# Room is enabled and its rows appear when chosen.
 	var room_choice := _page_control("Room") as BaseButton
 	if room_choice:
-		room_choice.pressed.emit()
-		await _wait(0.3)
-		_check(_sounds.Mode == 2, "Room reaches GameSounds when the value is set")
+		_check(not room_choice.disabled, "Room button is enabled")
+		await _press_page("Room")
+		_check(_sounds.Mode == 2, "Room reaches GameSounds from the button")
+		var sound_delay := _page_control("Sound delay") as HSlider
+		_check(sound_delay != null and _near(sound_delay.min_value, 0.0)
+			and _near(sound_delay.max_value, 150.0) and _near(sound_delay.step, 5.0)
+			and _near(sound_delay.value, 0.0), "Sound delay goes 0 to 150 ms in 5 ms steps, 0 at first")
 		_check(_page_control("Room effects") != null, "Room effects fold appears in Room mode")
 		_check(_page_control("Reverb") == null, "Room effects are closed at first")
 		var fold := _page_control("Room effects") as Button
@@ -198,6 +203,37 @@ func _page_rows() -> void:
 		_check(_sounds.Mode == 1, "Simple again")
 		_check(_page_control("Room effects") == null, "Room effects disappear outside Room mode")
 		_check(_page_control("Reverb") == null, "Reverb is gone outside Room mode")
+
+
+func _room_modes() -> void:
+	if _capture == null:
+		return
+	_panel.SelectTab(_panel.TabTitles.find("Sound"))
+	await _wait(0.2)
+	await _press_page("Room")
+	_check(_sounds.Mode == 2, "Room mode starts with the fake pid")
+	var fallback: Label = null
+	for step in 40:
+		await _wait(0.1)
+		for node in _page_holder().find_children("*", "Label", true, false):
+			if node.is_visible_in_tree() and node.text.contains("simple sound"):
+				fallback = node
+				break
+		if fallback != null:
+			break
+	_check(fallback != null, "a fallback line names the fake game and simple sound")
+	var delay := _page_control("Sound delay") as HSlider
+	_check(delay != null and _near(delay.max_value, 150.0) and _near(delay.step, 5.0),
+		"Sound delay row stays in Room mode after a rebuild")
+	await _press_page("Simple")
+	_check(_sounds.Mode == 1, "Simple leaves Room with a fake pid")
+	_check(_page_control("Sound delay") == null, "Sound delay disappears in Simple mode")
+	await _press_page("Off")
+	_check(_sounds.Mode == 0, "Off leaves Simple with a fake pid")
+	await _press_page("Room")
+	_check(_sounds.Mode == 2, "Room can be chosen again with a fake pid")
+	await _press_page("Simple")
+	_check(_sounds.Mode == 1, "Simple is restored for the stop check")
 
 
 func _levels() -> void:

@@ -117,6 +117,7 @@ public sealed class GameVolume : IDisposable
     private readonly Dictionary<int, float> _appliedByPid = new();
     private readonly Dictionary<string, bool> _listeningByCabinet = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, bool> _listeningByPid = new();
+    private readonly HashSet<string> _roomServed = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<System.Threading.Tasks.TaskCompletionSource> _restoreWaiters = new();
 
     private Thread _thread;
@@ -169,7 +170,8 @@ public sealed class GameVolume : IDisposable
         factor = Math.Clamp(float.IsFinite(factor) ? factor : 0f, 0f, 1f);
         lock (_gate)
         {
-            if (_desiredMode != GameSoundMode.Simple || _stopping)
+            if (_desiredMode is not (GameSoundMode.Simple or GameSoundMode.Room)
+                || _roomServed.Contains(cabinet) || _stopping)
                 return;
             long now = Stopwatch.GetTimestamp();
             if (!_targets.TryGetValue(cabinet, out var target) || target.ProcessId != processId)
@@ -252,9 +254,37 @@ public sealed class GameVolume : IDisposable
         {
             if (_desiredMode == mode)
                 return;
+            GameSoundMode previous = _desiredMode;
             _desiredMode = mode;
-            if (_desiredMode != GameSoundMode.Simple)
+            if (previous is GameSoundMode.Simple or GameSoundMode.Room)
                 _modeRestore = true;
+        }
+        Wake();
+    }
+
+    /// <summary>
+    /// Marks a cabinet as played by the Room engine. GameVolume then releases its fallback target and
+    /// never changes the Windows volume of that cabinet; clearing the mark lets Room fall back to it.
+    /// </summary>
+    public void SetRoomServed(string cabinet, bool served)
+    {
+        if (string.IsNullOrEmpty(cabinet))
+            return;
+        lock (_gate)
+        {
+            if (served)
+            {
+                _roomServed.Add(cabinet);
+                if (_targets.TryGetValue(cabinet, out var target))
+                {
+                    target.ReleaseRequested = true;
+                    _pollNow = true;
+                }
+            }
+            else
+            {
+                _roomServed.Remove(cabinet);
+            }
         }
         Wake();
     }
@@ -301,6 +331,12 @@ public sealed class GameVolume : IDisposable
     private bool IsListening(string cabinet, int processId)
     {
         return _listeningByCabinet.ContainsKey(cabinet) || _listeningByPid.ContainsKey(processId);
+    }
+
+    private bool IsRoomServed(string cabinet)
+    {
+        lock (_gate)
+            return _roomServed.Contains(cabinet);
     }
 
     /// <summary>The volume currently applied to the process's session, used to undo capture attenuation.</summary>
@@ -424,7 +460,7 @@ public sealed class GameVolume : IDisposable
                     if (desired != _mode)
                     {
                         _mode = desired;
-                        if (_mode != GameSoundMode.Simple)
+                        if (_mode == GameSoundMode.Off)
                             _targets.Clear();
                     }
                     if (restoreAll)
@@ -496,7 +532,11 @@ public sealed class GameVolume : IDisposable
         {
             sessions = _sessions.Values.ToList();
             if (clearTargets)
+            {
                 _targets.Clear();
+                _released.Clear();
+                _roomServed.Clear();
+            }
         }
         foreach (var session in sessions)
             RestoreSession(session, takeUserChange: true);
@@ -549,7 +589,9 @@ public sealed class GameVolume : IDisposable
         List<Target> active;
         lock (_gate)
         {
-            active = _targets.Values.Where(t => !t.ReleaseRequested && _desiredMode == GameSoundMode.Simple).ToList();
+            active = _targets.Values.Where(t => !t.ReleaseRequested
+                && _desiredMode is GameSoundMode.Simple or GameSoundMode.Room
+                && !_roomServed.Contains(t.Cabinet)).ToList();
             foreach (var target in active)
                 if (processes.Processes.Contains(target.ProcessId))
                     target.SeenProcess = true;
@@ -670,6 +712,8 @@ public sealed class GameVolume : IDisposable
             targets = _targets.Values.Where(t => !t.ReleaseRequested).ToList();
         foreach (var target in targets)
         {
+            if (IsRoomServed(target.Cabinet))
+                continue;
             float targetFactor;
             lock (_gate)
             {

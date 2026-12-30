@@ -1,6 +1,7 @@
 #include "room_sound.h"
 
 #include "dsp.h"
+#include "fill_control.h"
 #include "sound_block.h"
 #include "wasapi_output.h"
 
@@ -190,6 +191,7 @@ struct rs_handle {
 	std::atomic<uint32_t> active_streams{0};
 	std::atomic<uint32_t> reopens{0};
 	std::atomic<uint32_t> using_client3{0};
+	std::atomic<uint32_t> playing_games{0};
 
 	explicit rs_handle(const Config &initial) : config(initial) {
 		engine.ConfigureOutput(48000, 2, 480);
@@ -228,6 +230,7 @@ struct rs_handle {
 		channels.store(status.channels, std::memory_order_relaxed);
 		period_frames.store(status.period_frames, std::memory_order_relaxed);
 		active_streams.store(status.active_streams, std::memory_order_relaxed);
+		playing_games.store(status.playing_games, std::memory_order_relaxed);
 	}
 
 	void ResetSessionStatus() {
@@ -238,6 +241,7 @@ struct rs_handle {
 		frames_rendered.store(0, std::memory_order_relaxed);
 		peak.store(0.0f, std::memory_order_relaxed);
 		active_streams.store(0, std::memory_order_relaxed);
+		playing_games.store(0, std::memory_order_relaxed);
 		reopens.store(0, std::memory_order_relaxed);
 		using_client3.store(0, std::memory_order_relaxed);
 	}
@@ -399,6 +403,9 @@ struct rs_handle {
 				reopens.fetch_add(1, std::memory_order_relaxed);
 			}
 
+			xrs::FillControl fill(open_info.period_frames, open_info.format.rate);
+			auto last_wake = std::chrono::steady_clock::now();
+			double fill_clock_ms = 0.0;
 			while (!stop_requested.load(std::memory_order_acquire) &&
 					!reopen_requested.load(std::memory_order_acquire)) {
 				DWORD wait = WaitForSingleObject(output.Event(), 50);
@@ -406,15 +413,22 @@ struct rs_handle {
 					SetProblem("waiting for the audio device failed");
 					break;
 				}
+				auto wake = std::chrono::steady_clock::now();
+				double since_last_ms = std::chrono::duration<double, std::milli>(wake - last_wake).count();
+				last_wake = wake;
+				fill_clock_ms += since_last_ms;
 				UINT32 padding = 0;
 				hr = output.Padding(padding);
 				if (FAILED(hr)) {
 					SetProblem("the audio device was lost (" + xrs::WideToUtf8(xrs::HResultText(hr)) + ")");
 					break;
 				}
-				if (padding >= open_info.period_frames || padding >= open_info.buffer_frames)
+				fill.Observe(fill_clock_ms, since_last_ms, padding);
+				UINT32 target_fill = std::min(open_info.buffer_frames,
+						open_info.period_frames * fill.TargetPeriods());
+				if (padding >= target_fill)
 					continue;
-				UINT32 to_write = std::min(open_info.period_frames - padding,
+				UINT32 to_write = std::min(target_fill - padding,
 						open_info.buffer_frames - padding);
 				if (to_write == 0)
 					continue;
@@ -748,6 +762,16 @@ RS_API int rs_set_distance_delay(rs_handle *handle, uint32_t enabled) {
 	return RS_OK;
 }
 
+RS_API int rs_set_delay(rs_handle *handle, uint32_t game, float delay_ms) {
+	if (!handle || game >= RS_MAX_GAMES || !std::isfinite(delay_ms))
+		return RS_ERR_ARGUMENT;
+	float clamped = std::clamp(delay_ms, 0.0f, RS_DELAY_MAX_MS);
+	handle->config.Update([&](Config &config) {
+		config.delay_ms[game] = clamped;
+	});
+	return RS_OK;
+}
+
 RS_API int rs_set_shared_memory(rs_handle *handle, uint32_t game, uint32_t pid) {
 	if (!handle || game >= RS_MAX_GAMES)
 		return RS_ERR_ARGUMENT;
@@ -807,6 +831,7 @@ RS_API int rs_get_status(rs_handle *handle, rs_status *status) {
 	result.offline = handle->offline.load(std::memory_order_acquire) ? 1u : 0u;
 	result.reopens = handle->reopens.load(std::memory_order_relaxed);
 	result.using_client3 = handle->using_client3.load(std::memory_order_relaxed);
+	result.playing_games = handle->playing_games.load(std::memory_order_relaxed);
 	*status = result;
 	return RS_OK;
 }

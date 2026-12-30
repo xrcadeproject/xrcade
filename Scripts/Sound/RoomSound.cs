@@ -105,6 +105,7 @@ public struct RoomSoundStatus
     public uint Offline;
     public uint Reopens;
     public uint UsingClient3;
+    public uint PlayingGames;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -142,6 +143,57 @@ public sealed class RoomSoundException : Exception
     {
         ResultCode = resultCode;
     }
+}
+
+public static class RoomEffects
+{
+    public static RoomParameters For(RoomPreset preset, float reverbPercent = 50f, float bassDb = 0f)
+    {
+        RoomParameters room = Preset(preset);
+        float reverb = Math.Clamp(float.IsFinite(reverbPercent) ? reverbPercent : 50f, 0f, 100f) / 50f;
+        room.EarlyGain = Math.Clamp(room.EarlyGain * reverb, 0f, 2f);
+        room.LateGain = Math.Clamp(room.LateGain * reverb, 0f, 2f);
+        room.WetGain = Math.Clamp(room.WetGain * reverb, 0f, 2f);
+        float bass = Math.Clamp(float.IsFinite(bassDb) ? bassDb : 0f, -6f, 6f);
+        room.BassShelfGain = Math.Clamp(room.BassShelfGain * MathF.Pow(10f, bass / 20f), 0.1f, 4f);
+        return room;
+    }
+
+    public static RoomParameters Preset(RoomPreset preset) => preset switch
+    {
+        RoomPreset.Off => new RoomParameters
+        {
+            SizeX = 14f, SizeY = 3.2f, SizeZ = 10f,
+            WallDampingX = 0.60f, WallDampingY = 0.70f, WallDampingZ = 0.90f,
+            ReverbBassSeconds = 0.20f, ReverbTrebleSeconds = 0.20f,
+            EarlyGain = 0f, LateGain = 0f, WetGain = 0f,
+            BassShelfGain = 1f, BassShelfHz = 160f, PredelayMs = 0f,
+        },
+        RoomPreset.SmallRoom => new RoomParameters
+        {
+            SizeX = 5.5f, SizeY = 2.5f, SizeZ = 4f,
+            WallDampingX = 0.42f, WallDampingY = 0.55f, WallDampingZ = 0.74f,
+            ReverbBassSeconds = 0.32f, ReverbTrebleSeconds = 0.25f,
+            EarlyGain = 0.45f, LateGain = 0.65f, WetGain = 0.22f,
+            BassShelfGain = 1.12f, BassShelfHz = 180f, PredelayMs = 4f,
+        },
+        RoomPreset.LargeHall => new RoomParameters
+        {
+            SizeX = 30f, SizeY = 8f, SizeZ = 20f,
+            WallDampingX = 0.22f, WallDampingY = 0.28f, WallDampingZ = 0.52f,
+            ReverbBassSeconds = 1.50f, ReverbTrebleSeconds = 1.30f,
+            EarlyGain = 0.55f, LateGain = 0.95f, WetGain = 0.30f,
+            BassShelfGain = 1.15f, BassShelfHz = 150f, PredelayMs = 18f,
+        },
+        _ => new RoomParameters
+        {
+            SizeX = 14f, SizeY = 3.2f, SizeZ = 10f,
+            WallDampingX = 0.48f, WallDampingY = 0.62f, WallDampingZ = 0.86f,
+            ReverbBassSeconds = 0.55f, ReverbTrebleSeconds = 0.45f,
+            EarlyGain = 0.72f, LateGain = 0.85f, WetGain = 0.105f,
+            BassShelfGain = 1.40f, BassShelfHz = 160f, PredelayMs = 6f,
+        },
+    };
 }
 
 public sealed class RoomSound : IDisposable
@@ -281,6 +333,14 @@ public sealed class RoomSound : IDisposable
             Check(Native.rs_set_distance_delay(Handle(), enabled ? 1u : 0u));
     }
 
+    public void SetDelay(uint game, float delayMilliseconds)
+    {
+        if (game >= RoomSoundLayout.MaxGames)
+            throw new ArgumentOutOfRangeException(nameof(game));
+        lock (_sync)
+            Check(Native.rs_set_delay(Handle(), game, delayMilliseconds));
+    }
+
     public void SetSharedMemory(uint game, uint pid)
     {
         lock (_sync)
@@ -370,6 +430,16 @@ public sealed class RoomSound : IDisposable
         {
             Marshal.FreeHGlobal(buffer);
         }
+    }
+
+    public static string ResolveDllPath()
+    {
+        foreach (string candidate in CandidatePaths(LibraryName + ".dll"))
+        {
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
     }
 
     public void Dispose()
@@ -553,6 +623,9 @@ public sealed class RoomSound : IDisposable
 
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int rs_set_distance_delay(IntPtr handle, uint enabled);
+
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int rs_set_delay(IntPtr handle, uint game, float delayMilliseconds);
 
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int rs_set_shared_memory(IntPtr handle, uint game, uint pid);

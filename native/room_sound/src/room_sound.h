@@ -31,6 +31,7 @@ extern "C" {
 #define RS_RATE_MAX 384000u
 #define RS_REACH_MIN 1.5f
 #define RS_REACH_MAX 20.0f
+#define RS_DELAY_MAX_MS 150.0f
 
 typedef struct rs_handle rs_handle;
 
@@ -95,6 +96,7 @@ typedef struct rs_status {
 	uint32_t offline;
 	uint32_t reopens;
 	uint32_t using_client3;
+	uint32_t playing_games;
 } rs_status;
 
 typedef struct rs_device_info {
@@ -130,6 +132,7 @@ RS_API int rs_set_game_volume(rs_handle *handle, uint32_t game, float volume);
 RS_API int rs_set_master_volume(rs_handle *handle, float volume);
 RS_API int rs_set_reach(rs_handle *handle, uint32_t game, float reach);
 RS_API int rs_set_distance_delay(rs_handle *handle, uint32_t enabled);
+RS_API int rs_set_delay(rs_handle *handle, uint32_t game, float delay_ms);
 RS_API int rs_set_shared_memory(rs_handle *handle, uint32_t game, uint32_t pid);
 RS_API int rs_push_stereo(rs_handle *handle, uint32_t game, const float *interleaved,
 		uint32_t frames, uint32_t rate);

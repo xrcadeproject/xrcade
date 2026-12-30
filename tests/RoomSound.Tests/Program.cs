@@ -34,6 +34,7 @@ internal static partial class Program
             Task.Run(() => RunGroup("shared-push", TestSharedMemoryAndPush)),
             Task.Run(() => RunGroup("pause-jump", TestPauseAndJump)),
             Task.Run(() => RunGroup("drift", TestDrift)),
+            Task.Run(() => RunGroup("delay-load", () => TestDelayAndLoadSteps(root))),
             Task.Run(() => RunGroup("wav", () => TestWavs(root))),
         };
         Task.WaitAll(parallel);

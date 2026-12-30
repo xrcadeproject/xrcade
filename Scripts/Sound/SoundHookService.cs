@@ -202,6 +202,65 @@ public sealed class SoundHookService : IDisposable
         return block != null && block.Valid ? block.ReadStreams() : Array.Empty<SoundStreamInfo>();
     }
 
+    /// <summary>Reads the streams into a caller buffer without allocating; returns the count.</summary>
+    public int ReadStreams(int processId, Span<SoundStreamInfo> destination)
+    {
+        if (_disposed || processId <= 0 || destination.Length == 0) return 0;
+        Target target;
+        lock (_gate)
+            _targets.TryGetValue(processId, out target);
+        if (target != null)
+        {
+            lock (target.Gate)
+            {
+                if (target.Block != null)
+                    return target.Block.Valid ? target.Block.ReadStreams(destination) : 0;
+            }
+        }
+        using SoundBlock block = SoundBlock.Open(processId);
+        return block != null && block.Valid ? block.ReadStreams(destination) : 0;
+    }
+
+    /// <summary>Whether the hook of <paramref name="processId"/> has created its shared memory block.</summary>
+    public bool IsConnected(int processId)
+    {
+        if (_disposed || processId <= 0) return false;
+        Target target;
+        lock (_gate)
+            _targets.TryGetValue(processId, out target);
+        if (target == null) return false;
+        lock (target.Gate)
+            return target.Block != null && target.Block.Valid;
+    }
+
+    /// <summary>The problem of one followed process, empty while its hook is fine.</summary>
+    public string ProblemOf(int processId)
+    {
+        if (_disposed || processId <= 0) return "";
+        Target target;
+        lock (_gate)
+            _targets.TryGetValue(processId, out target);
+        if (target == null) return _problem;
+        lock (target.Gate)
+            return target.Problem;
+    }
+
+    /// <summary>Copies the process ids this service follows into <paramref name="destination"/>.</summary>
+    public int CopyProcessIds(Span<int> destination)
+    {
+        if (_disposed || destination.Length == 0) return 0;
+        lock (_gate)
+        {
+            int count = 0;
+            foreach (int pid in _targets.Keys)
+            {
+                if (count >= destination.Length) break;
+                destination[count++] = pid;
+            }
+            return count;
+        }
+    }
+
     /// <summary>Stops following one process and lets its game be heard again at once.</summary>
     public void Detach(int processId)
     {

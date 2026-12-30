@@ -1,0 +1,25 @@
+<!-- Real sound hook + room engine chain against the sound test app on a virtual render endpoint. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>true</UseAppHost>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../SoundHook.Tests/TestApp.cs" Link="Linked/TestApp.cs" />
+    <Compile Include="../../Scripts/Sound/RoomGameSoundCore.cs" Link="Linked/RoomGameSoundCore.cs" />
+    <Compile Include="../../Scripts/Sound/RoomSound.cs" Link="Linked/RoomSound.cs" />
+    <Compile Include="../../Scripts/Sound/SoundBlock.cs" Link="Linked/SoundBlock.cs" />
+    <Compile Include="../../Scripts/Sound/SoundHookService.cs" Link="Linked/SoundHookService.cs" />
+    <Compile Include="../../Scripts/Sound/SharedSoundReader.cs" Link="Linked/SharedSoundReader.cs" />
+    <Compile Include="../../Scripts/Sound/GameVolume.cs" Link="Linked/GameVolume.cs" />
+    <Compile Include="../../Scripts/Sound/GameSoundCapture.cs" Link="Linked/GameSoundCapture.cs" />
+    <Compile Include="../../Scripts/Serial/SerialHookInjector.cs" Link="Linked/SerialHookInjector.cs" />
+    <Compile Include="../../Scripts/Serial/SerialHookNames.cs" Link="Linked/SerialHookNames.cs" />
+  </ItemGroup>
+</Project>

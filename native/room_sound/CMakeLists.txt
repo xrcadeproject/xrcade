@@ -29,3 +29,6 @@ target_link_libraries(xrcade_room_sound PRIVATE mmdevapi ole32 avrt)
 add_executable(room_sound_loopback_probe tests/loopback_probe.cpp src/wasapi_output.cpp)
 target_include_directories(room_sound_loopback_probe PRIVATE src)
 target_link_libraries(room_sound_loopback_probe PRIVATE mmdevapi ole32)
+
+add_executable(room_sound_fill_test tests/fill_control_test.cpp)
+target_include_directories(room_sound_fill_test PRIVATE src)

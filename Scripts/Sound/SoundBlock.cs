@@ -211,14 +211,23 @@ public sealed unsafe class SoundBlock : IDisposable
         EnsureOpen();
         if (!Valid) return Array.Empty<SoundStreamInfo>();
         var result = new SoundStreamInfo[MaxStreams];
-        int count = 0;
-        for (int slot = 0; slot < MaxStreams; slot++)
-        {
-            if (TryReadStream(slot, out var info) && info.Serial != 0)
-                result[count++] = info;
-        }
+        int count = ReadStreams(result);
         if (count != result.Length) Array.Resize(ref result, count);
         return result;
+    }
+
+    /// <summary>Reads the occupied streams into <paramref name="destination"/> without allocating.</summary>
+    public int ReadStreams(Span<SoundStreamInfo> destination)
+    {
+        EnsureOpen();
+        if (!Valid || destination.Length == 0) return 0;
+        int count = 0;
+        for (int slot = 0; slot < MaxStreams && count < destination.Length; slot++)
+        {
+            if (TryReadStream(slot, out var info) && info.Serial != 0)
+                destination[count++] = info;
+        }
+        return count;
     }
 
     /// <summary>Frames ever written to the stream; 0 when the slot has no live stream.</summary>

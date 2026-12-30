@@ -32,7 +32,20 @@ public partial class SoundPage : Node, ISettingsPage
         GameSounds.OutputsChanged -= OnOutputsChanged;
     }
 
-    private bool RoomAvailable => GameSounds.IsOutputRegistered(GameSoundMode.Room);
+    private bool RoomAvailable => GameSounds.Instance?.RoomOutputAvailable
+        ?? (GameSounds.IsOutputRegistered(GameSoundMode.Room)
+            && GameSounds.RoomUnavailableReason.Length == 0);
+
+    private string RoomUnavailableReason
+    {
+        get
+        {
+            string reason = GameSounds.RoomUnavailableReason;
+            if (reason.Length == 0 && !GameSounds.IsOutputRegistered(GameSoundMode.Room))
+                reason = "Room sound is not ready";
+            return reason.Length > 0 ? reason : "Not ready yet";
+        }
+    }
 
     private void OnConfigChanged(string path)
     {
@@ -57,6 +70,9 @@ public partial class SoundPage : Node, ISettingsPage
         };
         if (SoundSettings.ModeValue == GameSoundMode.Room)
         {
+            rows.Add(SoundSettings.Delay);
+            if (GameSounds.Instance?.RoomFallbackLines.Count > 0)
+                rows.Add(new CustomSetting { Build = BuildFallbackLines });
             rows.Add(new FoldSetting("Room effects"));
             rows.Add(SoundSettings.Room);
             rows.Add(SoundSettings.Reverb);
@@ -90,6 +106,7 @@ public partial class SoundPage : Node, ISettingsPage
 
         var options = new Segmented { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         bool room = RoomAvailable;
+        string reason = RoomUnavailableReason;
         foreach (string option in SoundSettings.Mode.Options)
             options.Add(option, ControlHeight);
         for (int i = 0; i < options.Buttons.Count; i++)
@@ -99,14 +116,14 @@ public partial class SoundPage : Node, ISettingsPage
             if (i == (int)GameSoundMode.Room)
             {
                 button.Disabled = !room;
-                button.TooltipText = room ? "Room mode" : "Not ready yet";
+                button.TooltipText = room ? "Room mode" : reason;
             }
         }
         controls.AddChild(options);
         var hint = new Label
         {
-            Text = "Not ready yet",
-            AccessibilityName = "Not ready yet",
+            Text = reason,
+            AccessibilityName = reason,
             ThemeTypeVariation = VrTheme.Hint,
             HorizontalAlignment = HorizontalAlignment.Right,
             Visible = !room,
@@ -119,6 +136,30 @@ public partial class SoundPage : Node, ISettingsPage
         margin.AddThemeConstantOverride("margin_top", 9);
         margin.AddThemeConstantOverride("margin_bottom", 9);
         margin.AddChild(row);
+        return margin;
+    }
+
+    private Control BuildFallbackLines()
+    {
+        var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        box.AddThemeConstantOverride("separation", 4);
+        if (GameSounds.Instance != null)
+        {
+            foreach (string line in GameSounds.Instance.RoomFallbackLines)
+            {
+                box.AddChild(new Label
+                {
+                    Text = line,
+                    AccessibilityName = line,
+                    ThemeTypeVariation = VrTheme.Hint,
+                    AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                });
+            }
+        }
+        var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        margin.AddThemeConstantOverride("margin_top", 4);
+        margin.AddThemeConstantOverride("margin_bottom", 8);
+        margin.AddChild(box);
         return margin;
     }
 }

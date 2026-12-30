@@ -204,6 +204,7 @@ struct SourceState {
 	double cursor = 0.0;
 	double ratio = 1.0;
 	double extra_target_frames = 0.0;
+	double delay_output_frames = 0.0;
 	uint64_t last_written = 0;
 	double last_change_time = 0.0;
 	double waiting_since = 0.0;
@@ -451,6 +452,7 @@ void DefaultConfig(Config &config) {
 		config.game_volume[game] = 1.0f;
 		config.reach[game] = RS_REACH_MAX;
 		config.shared_pid[game] = 0;
+		config.delay_ms[game] = 0.0f;
 	}
 	config.listener_position = {0.0f, 1.6f, 0.0f};
 	config.listener_forward = {0.0f, 0.0f, -1.0f};
@@ -648,7 +650,8 @@ struct Engine::Impl {
 
 	void JumpNewest(SourceState &state, uint64_t written, uint32_t source_rate, uint32_t output_period,
 			uint64_t minimum_cursor = 0) {
-		double target = (2.0 * static_cast<double>(output_period) + state.extra_target_frames) *
+		double target = (2.0 * static_cast<double>(output_period) + state.extra_target_frames +
+				state.delay_output_frames) *
 				static_cast<double>(source_rate) / static_cast<double>(rate);
 		double cursor = static_cast<double>(written) - target - kCursorMarginFrames;
 		if (cursor < static_cast<double>(minimum_cursor))
@@ -671,7 +674,7 @@ struct Engine::Impl {
 			const volatile float *shared_ring, uint32_t ring_frames, uint32_t source_rate,
 			const volatile uint64_t *shared_written, uint32_t frames, float *out_l, float *out_r,
 			double now_start, double &max_wait_ms, double &max_target_ms, bool &active,
-			uint64_t &gaps) {
+			uint64_t &gaps, double delay_output_frames) {
 		if (source_rate < RS_RATE_MIN || source_rate > RS_RATE_MAX)
 			return;
 		const bool data_ring_ready = is_push ? (push_ring != nullptr) : (shared_ring != nullptr);
@@ -697,6 +700,25 @@ struct Engine::Impl {
 				(static_cast<double>(rate) * kSmoothSeconds));
 		const double sample_step_now = 1.0 / static_cast<double>(rate);
 		uint64_t written = get_written();
+		if (std::fabs(state.delay_output_frames - delay_output_frames) > 1.0e-6) {
+			if (state.started) {
+				double delta_source = (delay_output_frames - state.delay_output_frames) * base_ratio;
+				double oldest = is_push
+						? static_cast<double>(push->read.load(std::memory_order_acquire))
+						: (written > ring_frames + 16u
+								? static_cast<double>(written - ring_frames + 16u) : 0.0);
+				double next = state.cursor - delta_source;
+				if (next < oldest)
+					next = oldest;
+				if (next < 0.0)
+					next = 0.0;
+				if (written > 0u && next < static_cast<double>(written)) {
+					state.cursor = next;
+					StartRamp(state, state.last_out_l, state.last_out_r);
+				}
+			}
+			state.delay_output_frames = delay_output_frames;
+		}
 
 		if (!state.started) {
 			if (written == 0)
@@ -704,22 +726,26 @@ struct Engine::Impl {
 			state.hold_fresh = false;
 			state.has_segment = false;
 			if (is_push) {
+				double start = static_cast<double>(push->read.load(std::memory_order_relaxed));
+				if (start > static_cast<double>(written))
+					start = static_cast<double>(written);
+				double delay_source = state.delay_output_frames * base_ratio;
+				if (static_cast<double>(written) - start < delay_source + kCursorMarginFrames)
+					return;
 				state.started = true;
 				state.ratio = base_ratio;
 				state.last_written = written;
 				state.last_change_time = now_start;
-				double start = static_cast<double>(push->read.load(std::memory_order_relaxed));
-				if (start > static_cast<double>(written))
-					start = static_cast<double>(written);
 				if (static_cast<double>(written) - start >
-						static_cast<double>(source_rate) * kBacklogSeconds) {
+						static_cast<double>(source_rate) * kBacklogSeconds + delay_source) {
 					JumpNewest(state, written, source_rate, period_frames);
 				} else {
 					state.cursor = start;
 					StartRamp(state, state.last_out_l, state.last_out_r);
 				}
 			} else {
-				double target = (2.0 * static_cast<double>(period_frames)) * base_ratio;
+				double target = (2.0 * static_cast<double>(period_frames) + state.delay_output_frames) *
+						base_ratio;
 				if (static_cast<double>(written) >= target + kCursorMarginFrames) {
 					state.cursor = static_cast<double>(written) - target - kCursorMarginFrames;
 					state.started = true;
@@ -735,7 +761,10 @@ struct Engine::Impl {
 					}
 					state.last_written = written;
 					state.last_change_time = now_start;
-					if (now_start - state.waiting_since < 0.050 || written < 3)
+					double wait_limit = std::max(0.050,
+							(2.0 * static_cast<double>(period_frames) +
+								state.delay_output_frames) / static_cast<double>(rate) + 0.010);
+					if (now_start - state.waiting_since < wait_limit || written < 3)
 						return;
 					state.cursor = 0.0;
 					state.started = true;
@@ -751,7 +780,8 @@ struct Engine::Impl {
 					(static_cast<double>(rate) * 5.0));
 			if (state.extra_target_frames < 0.001)
 				state.extra_target_frames = 0.0;
-			double target_out = 2.0 * static_cast<double>(period_frames) + state.extra_target_frames;
+			double target_out = 2.0 * static_cast<double>(period_frames) + state.extra_target_frames +
+					state.delay_output_frames;
 			double target_frames_source = target_out * base_ratio;
 			double backlog = written > static_cast<uint64_t>(state.cursor)
 					? static_cast<double>(written) - state.cursor : 0.0;
@@ -787,14 +817,15 @@ struct Engine::Impl {
 						? static_cast<double>(latest) - state.cursor : 0.0;
 				bool paused_jump = state.paused;
 				bool jump = paused_jump ||
-						backlog > static_cast<double>(source_rate) * kBacklogSeconds ||
+						backlog > static_cast<double>(source_rate) * kBacklogSeconds +
+							state.delay_output_frames * base_ratio ||
 						backlog > static_cast<double>(ring_frames - 16u);
 				if (jump) {
 					if (paused_jump) {
 						uint64_t fresh_start = state.has_segment ? state.segment_start : previous_written;
 						state.extra_target_frames = 0.0;
-						double target_source = 2.0 * static_cast<double>(period_frames) * base_ratio +
-								kCursorMarginFrames;
+						double target_source = (2.0 * static_cast<double>(period_frames) +
+								state.delay_output_frames) * base_ratio + kCursorMarginFrames;
 						if (static_cast<double>(latest) >= static_cast<double>(fresh_start) + target_source) {
 							JumpNewest(state, latest, source_rate, period_frames, fresh_start);
 						} else {
@@ -953,7 +984,8 @@ struct Engine::Impl {
 			if (wait_ms > max_wait_ms)
 				max_wait_ms = wait_ms;
 			if (!is_push) {
-				double target_ms = (2.0 * static_cast<double>(period_frames) + state.extra_target_frames) /
+				double target_ms = (2.0 * static_cast<double>(period_frames) + state.extra_target_frames +
+						state.delay_output_frames) /
 						static_cast<double>(rate) * 1000.0;
 				if (target_ms > max_target_ms)
 					max_target_ms = target_ms;
@@ -1285,6 +1317,7 @@ struct Engine::Impl {
 		double max_wait_ms = 0.0;
 		double max_target_ms = 0.0;
 		uint32_t active_streams = 0;
+		uint32_t playing_games = 0;
 		const uint32_t valid_frames = std::min(frames, kMaxBlock);
 
 		for (uint32_t g = 0; g < kMaxGames; ++g) {
@@ -1292,6 +1325,10 @@ struct Engine::Impl {
 			std::fill_n(game_l, valid_frames, 0.0f);
 			std::fill_n(game_r, valid_frames, 0.0f);
 			bool has_input = false;
+			double delay_frames = 0.0;
+			float delay_ms = std::isfinite(config.delay_ms[g]) ? config.delay_ms[g] : 0.0f;
+			delay_ms = ClampF(delay_ms, 0.0f, RS_DELAY_MAX_MS);
+			delay_frames = static_cast<double>(delay_ms) * 0.001 * static_cast<double>(rate);
 			SyncMap(g, config);
 			if (SharedHeaderValid(game.map)) {
 				const xrcade::SoundBlock *block = game.map.block;
@@ -1317,7 +1354,7 @@ struct Engine::Impl {
 						bool active = false;
 						RenderSource(source, false, nullptr, nullptr, stream.ring, kRingFrames,
 								source_rate, &stream.written, valid_frames, game_l, game_r, now_start,
-								max_wait_ms, max_target_ms, active, status.gaps);
+								max_wait_ms, max_target_ms, active, status.gaps, delay_frames);
 						if (active) {
 							++active_streams;
 							has_input = true;
@@ -1346,7 +1383,7 @@ struct Engine::Impl {
 				bool active = false;
 				RenderSource(game.push, true, &push[g], push_ring, nullptr, kPushFrames, push_rate,
 						nullptr, valid_frames, game_l, game_r, now_start, max_wait_ms, max_target_ms,
-						active, status.gaps);
+						active, status.gaps, delay_frames);
 				if (active) {
 					++active_streams;
 					has_input = true;
@@ -1354,6 +1391,8 @@ struct Engine::Impl {
 			} else {
 				game.push.Clear();
 			}
+			if (has_input)
+				playing_games |= 1u << g;
 
 			if (game.room_target) {
 				if (has_input) {
@@ -1514,6 +1553,7 @@ struct Engine::Impl {
 		status.wait_ms = max_wait_ms;
 		status.target_wait_ms = max_target_ms;
 		status.active_streams = active_streams;
+		status.playing_games = playing_games;
 		status.frames_rendered += frames;
 		status.sample_rate = rate;
 		status.channels = channels;

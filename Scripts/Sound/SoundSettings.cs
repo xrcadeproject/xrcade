@@ -46,6 +46,18 @@ public static class SoundSettings
         Format = "0.0",
     };
 
+    public static readonly FloatSetting Delay = new()
+    {
+        Path = "sound.delay",
+        Label = "Sound delay",
+        Min = 0f,
+        Max = 150f,
+        Step = 5f,
+        Default = 0f,
+        Unit = "ms",
+        Format = "0",
+    };
+
     public static readonly ChoiceSetting Room = new()
     {
         Path = "sound.room",

@@ -51,6 +51,7 @@ struct Config {
 	float reach[kMaxGames];
 	uint32_t distance_delay = 0;
 	uint32_t shared_pid[kMaxGames] = {};
+	float delay_ms[kMaxGames];
 };
 
 void DefaultConfig(Config &config);
@@ -75,6 +76,7 @@ struct EngineStatus {
 	uint32_t channels = 2;
 	uint32_t period_frames = 480;
 	uint32_t active_streams = 0;
+	uint32_t playing_games = 0;
 };
 
 class Engine {

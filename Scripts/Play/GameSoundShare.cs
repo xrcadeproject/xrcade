@@ -20,6 +20,8 @@ public sealed partial class GameSoundShare : Node
 
     private readonly string _cabinet;
     private RefCounted _source;
+    private SharedSoundReader _sharedReader;
+    private int _sharedPid;
     private int _processId;
     private uint _number;
     private string _problem = "";
@@ -60,10 +62,13 @@ public sealed partial class GameSoundShare : Node
             GameVolume.Active?.SetGuestListening(processId, true);
         _source?.Call("close");
         _source = null;
+        _sharedReader?.Dispose();
+        _sharedReader = null;
+        _sharedPid = 0;
         if (processId == 0)
             return;
-        _source = ClassDB.Instantiate("GameSound").As<RefCounted>();
-        _source?.Call("open", processId);
+        if (!(GameSounds.Instance?.RoomShareSource(_cabinet, out _) ?? false))
+            OpenLoopback(processId);
     }
 
     /// <summary>Volume factor from the cabinet's distance to the listener, as computed by <see cref="GameSounds"/>.</summary>
@@ -83,16 +88,74 @@ public sealed partial class GameSoundShare : Node
 
     public override void _Process(double delta)
     {
+        if (_processId <= 0)
+            return;
+        if (GameSounds.Instance != null && GameSounds.Instance.RoomShareSource(_cabinet, out int sharedPid))
+        {
+            UseShared(sharedPid);
+            return;
+        }
+        UseLoopback();
+    }
+
+    private void OpenLoopback(int processId)
+    {
+        _source = ClassDB.Instantiate("GameSound").As<RefCounted>();
+        _source?.Call("open", processId);
+    }
+
+    private void UseShared(int processId)
+    {
+        if (_source != null)
+        {
+            byte[] pending = _source.Call("read").AsByteArray();
+            if (pending.Length > 0)
+                EmitCaptured(pending);
+            _source.Call("close");
+            _source = null;
+        }
+        if (_sharedReader == null || _sharedPid != processId)
+        {
+            _sharedReader?.Dispose();
+            _sharedPid = processId;
+            _sharedReader = new SharedSoundReader(processId);
+        }
+        short[] pcm = _sharedReader.ReadPcm16();
+        if (pcm.Length > 0)
+            SendPcm(pcm);
+    }
+
+    private void UseLoopback()
+    {
+        if (_sharedReader != null)
+        {
+            _sharedReader.Dispose();
+            _sharedReader = null;
+            _sharedPid = 0;
+        }
+        if (_source == null)
+            OpenLoopback(_processId);
         if (_source == null)
             return;
         if (_source.Call("get_problem").AsString() is { Length: > 0 } problem && problem != _problem)
             PlayRoom.Log($"the game's sound cannot be shared: {_problem = problem}", true);
         byte[] sound = _source.Call("read").AsByteArray();
-        if (sound.Length == 0)
-            return;
+        if (sound.Length > 0)
+        {
+            EmitCaptured(sound);
+        }
+    }
+
+    private void EmitCaptured(byte[] sound)
+    {
         float applied = _processId > 0 ? GameVolume.Active?.AppliedVolumeOf(_processId) ?? 1f : 1f;
         float divisor = Math.Clamp(float.IsFinite(applied) ? applied : 1f, 0.001f, 1f);
         short[] pcm = GameSoundCapture.ToPcm16(sound, divisor);
+        SendPcm(pcm);
+    }
+
+    private void SendPcm(short[] pcm)
+    {
         if (pcm.Length == 0)
             return;
         if (PlayRoom.Instance?.IsLocal == false)

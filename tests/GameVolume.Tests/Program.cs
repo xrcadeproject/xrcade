@@ -664,8 +664,20 @@ internal static class Program
         Check(NearValue(session.Volume, 0.7f, 0.008f), $"Simple to Room left {session.Volume:0.####} instead of 0.7");
         Check(JournalCount(journal) == 0, "Room left journal records behind");
         volume.SetTarget("cab", player.Pid, 0.1f);
-        Thread.Sleep(300);
-        Check(NearValue(session.Volume, 0.7f, 0.008f), "SetTarget wrote while mode was Room");
+        WaitUntil(() => NearValue(session.Volume, 0.07f, 0.008f), 3000, "Room fallback target 0.07");
+        WaitJournalCount(journal, 1);
+        volume.SetRoomServed("cab", true);
+        WaitUntil(() => NearValue(session.Volume, 0.7f, 0.008f), 3000, "Room served cabinet restored");
+        WaitJournalCount(journal, 0);
+        Check(JournalCount(journal) == 0, "Room served cabinet left journal records behind");
+        long writesServed = volume.WriteCount;
+        volume.SetTarget("cab", player.Pid, 0.2f);
+        Thread.Sleep(700);
+        Check(NearValue(session.Volume, 0.7f, 0.008f) && volume.WriteCount == writesServed,
+            "SetTarget wrote while Room served the cabinet");
+        volume.SetRoomServed("cab", false);
+        volume.SetTarget("cab", player.Pid, 0.2f);
+        WaitUntil(() => NearValue(session.Volume, 0.14f, 0.008f), 3000, "Room fallback target after unserving");
         volume.SetMode(GameSoundMode.Off);
         WaitMode(volume, GameSoundMode.Off);
         Note("Off, Room and RestoreAllAsync gave every volume back before finishing");

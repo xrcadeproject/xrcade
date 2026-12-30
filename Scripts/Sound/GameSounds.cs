@@ -44,10 +44,16 @@ public partial class GameSounds : Node
     private XROrigin3D _origin;
     private GameVolume _volume;
     private SimpleGameSoundOutput _simple;
+    private RoomGameSoundOutput _room;
     private IGameSoundOutput _activeOutput;
     private GameSoundMode _requestedMode = GameSoundMode.Off;
+    private string[] _roomFallbackLines = Array.Empty<string>();
+    private long _roomNoticeVersion = -1;
 
-    public bool RoomOutputAvailable => IsOutputRegistered(GameSoundMode.Room);
+    public bool RoomOutputAvailable => IsOutputRegistered(GameSoundMode.Room)
+        && RoomUnavailableReason.Length == 0;
+    public static string RoomUnavailableReason => RoomGameSoundOutput.AvailabilityReason();
+    public IReadOnlyList<string> RoomFallbackLines => _roomFallbackLines;
     public GameSoundMode Mode => _requestedMode;
     public GameVolume SessionVolume => _volume;
 
@@ -102,6 +108,8 @@ public partial class GameSounds : Node
         string journal = ProjectSettings.GlobalizePath("user://game_sound_journal.json");
         _volume = new GameVolume(journal, message => _warnings.Enqueue(message));
         _simple = new SimpleGameSoundOutput(_volume);
+        _room = new RoomGameSoundOutput(_volume);
+        RegisterOutput(GameSoundMode.Room, _room);
         _volume.SetMode(_requestedMode);
         Config.Changed += OnConfigChanged;
     }
@@ -115,6 +123,12 @@ public partial class GameSounds : Node
                 _activeOutput.Release(state.Id);
         }
         _states.Clear();
+        if (_room != null)
+        {
+            UnregisterOutput(GameSoundMode.Room);
+            _room.Dispose();
+            _room = null;
+        }
         if (_volume != null)
         {
             _volume.Dispose();
@@ -147,6 +161,15 @@ public partial class GameSounds : Node
     }
 
     public float AppliedVolumeOf(int processId) => _volume?.AppliedVolumeOf(processId) ?? 1f;
+
+    public bool RoomShareSource(string cabinet, out int processId)
+    {
+        processId = 0;
+        if (_requestedMode != GameSoundMode.Room || _room == null
+                || !ReferenceEquals(_activeOutput, _room) || _volume?.Mode != GameSoundMode.Room)
+            return false;
+        return _room.TryGetShareSource(cabinet, out processId);
+    }
 
     public override void _Process(double delta)
     {
@@ -187,6 +210,9 @@ public partial class GameSounds : Node
         }
 
         Vector3 head = _head?.GlobalPosition ?? Vector3.Zero;
+        Transform3D headPose = _head != null && IsInstanceValid(_head)
+            ? _head.GlobalTransform.Orthonormalized()
+            : new Transform3D(Basis.Identity, head);
         var own = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var all = new List<(string Id, Node3D Node)>();
         if (_loader != null && IsInstanceValid(_loader))
@@ -269,10 +295,41 @@ public partial class GameSounds : Node
             if (output != null)
             {
                 float appliedLevel = level * SoundSettings.OutputScale;
-                output.Update(id, pid, appliedLevel, head, pose);
+                if (output is RoomGameSoundOutput room)
+                    room.Update(id, pid, appliedLevel, head, pose, headPose, width);
+                else
+                    output.Update(id, pid, appliedLevel, head, pose);
                 state.OutputActive = true;
             }
         }
+        SyncRoomNotices();
+    }
+
+    private void SyncRoomNotices()
+    {
+        if (_room == null || _room.NoticeVersion == _roomNoticeVersion)
+            return;
+        _roomNoticeVersion = _room.NoticeVersion;
+        IReadOnlyList<RoomFallback> notices = _room.Notices;
+        if (notices.Count == 0)
+        {
+            if (_roomFallbackLines.Length == 0)
+                return;
+            _roomFallbackLines = Array.Empty<string>();
+        }
+        else
+        {
+            var lines = new string[notices.Count];
+            for (int i = 0; i < notices.Count; i++)
+            {
+                string id = notices[i].Cabinet;
+                string name = CabinetRegistry.Find(id)?.DisplayName ?? id;
+                lines[i] = name + ": " + notices[i].Reason;
+            }
+            _roomFallbackLines = lines;
+        }
+        OutputsChanged?.Invoke();
+        SettingsPanel.RequestRebuild();
     }
 
     private static bool UpdateSharedGames(Node3D node, float level)
