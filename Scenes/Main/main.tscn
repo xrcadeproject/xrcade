@@ -15,6 +15,7 @@
 [ext_resource type="Script" path="res://Scripts/Cards/CardRack.cs" id="11_cards"]
 [ext_resource type="Script" path="res://Scripts/Sound/GameSounds.cs" id="13_sounds"]
 [ext_resource type="Script" path="res://Scripts/Cabinets/GamePauses.cs" id="14_pauses"]
+[ext_resource type="Script" path="res://Scripts/Loading/LoadingOverlay.cs" id="14_loading"]
 
 [sub_resource type="SphereMesh" id="SphereMesh_hy7gp"]
 radius = 0.035
@@ -118,6 +119,9 @@ SidePanel = NodePath("../SettingsPanel")
 
 [node name="GameViews" type="Node3D" parent="SceneRoot"]
 script = ExtResource("12_views")
+
+[node name="LoadingOverlay" type="Node" parent="SceneRoot"]
+script = ExtResource("14_loading")
 
 [node name="SettingsPanel" parent="SceneRoot" unique_id=377114956 instance=ExtResource("5_panel")]
 transform = Transform3D(0.766044, 0, 0.642788, 0, 1, 0, -0.642788, 0, 0.766044, -1.45, 1.35, -1.17)

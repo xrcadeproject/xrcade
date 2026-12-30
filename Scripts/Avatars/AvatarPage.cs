@@ -232,7 +232,10 @@ public partial class AvatarPage : Node
         foreach (var (hash, card) in _cards.Where(c => IsInstanceValid(c.Value)))
         {
             card.SetChosen(hash == chosen);
-            card.Note = hash != chosen || _player == null ? "" : _player.IsLoading ? "Loading\u2026"
+            bool loading = _player != null && _player.IsLoading && hash == chosen;
+            card.SetLoading(loading);
+            card.Note = hash != chosen || _player == null ? "" : loading ? ""
+                : _player.LastError.Length > 0 ? _player.LastError
                 : hash.Length > 0 && _player.Model == null ? "Cannot be loaded" : "";
         }
     }

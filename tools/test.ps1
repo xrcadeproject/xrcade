@@ -79,6 +79,7 @@ try {
         Test-Step 'import' { & $Godot --headless --xr-mode off --path . --import }
         $both = -not (@('ring', 'washer') | Where-Object { -not (Test-Path -LiteralPath "mods/$_/manifest.json") })
         if ($both) { Test-Script 'start screen' 'Start.Api/start_screen_test.gd' '--world=arcade', '--cabinets=washer,ring' }
+        if ($both) { Test-Script 'loading' 'Loading.Api/loading_test.gd' '--world=arcade', '--cabinets=washer,ring' }
         if ($both) { Test-Script 'spots' 'Spots.Api/spots_test.gd' '--world=arcade', '--cabinets=washer,ring@left' }
         if ($both) { Test-Script 'movable places' 'Spots.Api/anchors_test.gd' '--world=arcade', '--cabinets=washer,ring@left' }
         if ($both) { Test-Script 'game sound' 'Sound.Api/sound_test.gd' '--world=arcade', '--cabinets=washer,ring' }

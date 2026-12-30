@@ -5,6 +5,7 @@ using Godot;
 using Xrcade.Api;
 using Xrcade.Cabinets;
 using Xrcade.GameState;
+using Xrcade.Loading;
 using Xrcade.Packages;
 using Xrcade.Settings;
 
@@ -39,17 +40,34 @@ public partial class WorldLoader : Node3D, ISettingsPage
     /// <summary>Emitted after a world was instanced. Argument: its id.</summary>
     [Signal] public delegate void WorldLoadedEventHandler(string id);
 
+    /// <summary>Raised on the main thread while a room is loading or swapped, for the panel's card.</summary>
+    public static event Action LoadingChanged;
+    private static int _loadingLoaders;
+    public static bool IsAnyLoading => _loadingLoaders > 0;
+
     /// <summary>The loaded world, or null.</summary>
     public WorldInfo Current { get; private set; }
 
     /// <summary>The loaded world's own copy of its Environment, or null.</summary>
     public Godot.Environment Environment => _environment;
 
+    /// <summary>One line for the panel when the last room could not be loaded, "" when it could.</summary>
+    public string LastError { get; private set; } = "";
+    public bool IsLoading => _loading;
+
     private Node _world;
     private readonly List<(Light3D light, float energy)> _lights = new();
     private Godot.Environment _environment;
     private float _ambientEnergy;
     private float _backgroundEnergy;
+    private LoadingSign _sign;
+    private RoomFade _fade;
+    private bool _loading;
+    private WorldInfo _wanted;
+    private Node _newRoom;
+    private bool _hadRows;
+    private StaticBody3D _firstFloor;
+    private int _phase;
 
     public string SettingsTitle => "Room";
     public string SettingsIcon => UI.Icons.Room;
@@ -86,6 +104,12 @@ public partial class WorldLoader : Node3D, ISettingsPage
     {
         Config.Changed -= OnConfigChanged;
         WorldRegistry.Changed -= OnRegistryChanged;
+        LoadingQueue.CancelGroup("room");
+        SetLoading(false);
+        if (_fade != null && GodotObject.IsInstanceValid(_fade))
+            _fade.QueueFree();
+        if (_sign != null && GodotObject.IsInstanceValid(_sign))
+            _sign.QueueFree();
     }
 
     /// <summary>The imported room the player stands in was removed.</summary>
@@ -97,7 +121,18 @@ public partial class WorldLoader : Node3D, ISettingsPage
         ReturnPlayerIfOutside();
     }
 
-    public override void _Ready() => LoadWorld(WorldSelection.Load());
+    public override void _Ready()
+    {
+        _fade = new RoomFade { Name = "RoomFade" };
+        LoadingFx.Host(this).AddChild(_fade);
+        _sign = new LoadingSign { Name = "RoomSign" };
+        LoadingFx.Host(this).AddChild(_sign);
+        // The player would fall while the first room loads.
+        _firstFloor = new StaticBody3D { Name = "FirstFloor" };
+        _firstFloor.AddChild(new CollisionShape3D { Shape = new WorldBoundaryShape3D() });
+        AddChild(_firstFloor);
+        LoadWorld(WorldSelection.Load());
+    }
 
     private void OnConfigChanged(string path)
     {
@@ -113,38 +148,144 @@ public partial class WorldLoader : Node3D, ISettingsPage
             ApplyBrightness();
     }
 
-    /// <summary>Replaces the current world. When the scene cannot be loaded the current world stays.</summary>
+    /// <summary>
+    /// Replaces the current world in the background while the old one stays usable. The swap happens
+    /// behind a short fade. When the scene cannot be loaded the current world stays.
+    /// </summary>
     public void LoadWorld(WorldInfo info)
     {
-        if (info == Current)
+        info ??= WorldRegistry.Find(WorldRegistry.DefaultId);
+        if (info == null)
             return;
-        var scene = ResourceLoader.Exists(info.ScenePath) ? GD.Load<PackedScene>(info.ScenePath) : null;
-        var instance = scene?.Instantiate();
-        if (instance == null)
+        if (info == Current)
         {
-            GD.PushWarning($"World '{info.DisplayName}' could not be loaded from {info.ScenePath}");
-            if (info.FromPackage)
-                PackageStore.ReportFailure(info.Id, "The scene cannot be loaded");
-            // Never leave the player without a floor.
-            if (Current == null && info.Id != WorldRegistry.DefaultId)
-                LoadWorld(WorldRegistry.Find(WorldRegistry.DefaultId));
+            // Choosing the room that is already there again cancels a pending change.
+            if (_loading)
+            {
+                LoadingQueue.CancelGroup("room");
+                SetLoading(false);
+            }
             return;
         }
+        var job = new LoadingJob { Group = "room", Label = info.DisplayName };
+        job.OnActivated = activated =>
+        {
+            _wanted = info;
+            _phase = 0;
+            _newRoom = null;
+            SetLoading(true);
+            LastError = "";
+            BeginRoomSign();
+            if (!ResourceLoader.Exists(info.ScenePath))
+            {
+                activated.FailMessage = $"World '{info.DisplayName}' could not be loaded from {info.ScenePath}";
+                return;
+            }
+            activated.Paths = new[] { info.ScenePath };
+        };
+        job.Tick = StepRoom;
+        job.OnDone = _ => EndRoomJob(false);
+        job.Failed = message => FailWorld(info, message);
+        job.Cancelled = () => EndRoomJob(true);
+        LoadingQueue.Submit(job);
+    }
 
-        bool hadRows = RoomRows.Length > 0;
-        if (_world != null)
+    private void SetLoading(bool on)
+    {
+        if (_loading == on)
+            return;
+        _loading = on;
+        _loadingLoaders = Math.Max(0, _loadingLoaders + (on ? 1 : -1));
+        LoadingChanged?.Invoke();
+    }
+
+    private void BeginRoomSign()
+    {
+        if (_sign == null || !IsInstanceValid(_sign))
+            return;
+        Vector3 at = RoomSignTarget();
+        _sign.GlobalPosition = at;
+        _sign.SetWidth(LoadingSign.CabinetWidth);
+        _sign.Begin();
+    }
+
+    private Vector3 RoomSignTarget()
+    {
+        Node scene = GetTree().CurrentScene ?? GetTree().Root;
+        XROrigin3D origin = NodeFinder.FindFirst<XROrigin3D>(scene) ?? NodeFinder.FindFirst<XROrigin3D>(GetTree().Root);
+        XRCamera3D head = origin == null ? null : NodeFinder.FindFirst<XRCamera3D>(origin);
+        Camera3D camera = head ?? GetViewport().GetCamera3D();
+        if (camera == null)
+            return GlobalPosition + new Vector3(0, 1.5f, -LoadingSign.RoomDistance);
+        Vector3 forward = -camera.GlobalBasis.Z;
+        forward.Y = 0f;
+        forward = forward.LengthSquared() > 1e-4f ? forward.Normalized() : Vector3.Forward;
+        return camera.GlobalPosition + forward * LoadingSign.RoomDistance - Vector3.Up * LoadingSign.RoomBelowEyes;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_sign == null || !IsInstanceValid(_sign) || (!_sign.Running && !_sign.Showing))
+            return;
+        Vector3 target = RoomSignTarget();
+        float t = 1f - Mathf.Exp(-3.5f * (float)delta);
+        _sign.GlobalPosition = _sign.GlobalPosition.Lerp(target, t);
+    }
+
+    private bool StepRoom(LoadingJob job)
+    {
+        if (_phase == 0)
+        {
+            var scene = job.Scene(0) as PackedScene;
+            _newRoom = scene?.Instantiate();
+            if (_newRoom == null)
+            {
+                job.FailMessage = $"World '{_wanted.DisplayName}' could not be loaded from {_wanted.ScenePath}";
+                return true;
+            }
+            CabinetContext.MarkRoom(_newRoom, _wanted.Id);
+            if (PackageStore.Find(_wanted.Id)?.Manifest is { Settings.Count: > 0 } && NodeFinder.FindFirst<RoomSettings>(_newRoom) == null)
+                _newRoom.AddChild(new RoomSettings { Name = "RoomSettings" });
+            _hadRows = RoomRows.Length > 0;
+            bool hadWorld = _world != null && IsInstanceValid(_world);
+            if (hadWorld)
+            {
+                _fade.FadeOut();
+                _phase = 1;
+                return false;
+            }
+            _phase = 2;
+        }
+        if (_phase == 1)
+        {
+            if (!_fade.IsOpaque)
+                return false;
+            _phase = 2;
+        }
+        SwapRoom();
+        return true;
+    }
+
+    private void SwapRoom()
+    {
+        WorldInfo info = _wanted;
+        Node instance = _newRoom;
+        _newRoom = null;
+        bool hadWorld = _world != null && IsInstanceValid(_world);
+        if (hadWorld)
         {
             // Out of the tree first: only one WorldEnvironment may be active.
-            RemoveChild(_world);
-            _world.QueueFree();
+            Node old = _world;
+            RemoveChild(old);
+            old.QueueFree();
         }
         _world = instance;
         Current = info;
-        CabinetContext.MarkRoom(_world, info.Id);
-        if (PackageStore.Find(info.Id)?.Manifest is { Settings.Count: > 0 } && NodeFinder.FindFirst<RoomSettings>(_world) == null)
-            _world.AddChild(new RoomSettings { Name = "RoomSettings" });
+        LastError = "";
         AddChild(_world);
-        if (hadRows || RoomRows.Length > 0)
+        _firstFloor?.QueueFree();
+        _firstFloor = null;
+        if (_hadRows || RoomRows.Length > 0)
             SettingsPanel.RequestRebuild();
 
         _lights.Clear();
@@ -154,6 +295,57 @@ public partial class WorldLoader : Node3D, ISettingsPage
         GD.Print($"[{DateTime.Now:HH:mm:ss}] World '{info.DisplayName}' loaded");
         EmitSignal(SignalName.WorldLoaded, info.Id);
         Xrcade.Api.XRCadeApi.Instance?.RoomChanged(info.Id);
+        ReturnPlayerIfOutside();
+        if (hadWorld && _fade.IsActive)
+            _fade.FadeIn();
+    }
+
+    private void EndRoomJob(bool cancelled)
+    {
+        if (cancelled && _newRoom != null && IsInstanceValid(_newRoom))
+        {
+            _newRoom.QueueFree();
+            _newRoom = null;
+        }
+        _phase = 0;
+        if (cancelled)
+        {
+            Uncover();
+            _sign?.HideNow();
+        }
+        else
+        {
+            _sign?.End();
+        }
+        SetLoading(false);
+    }
+
+    private void Uncover()
+    {
+        if (_fade != null && IsInstanceValid(_fade) && _fade.IsActive)
+            _fade.FadeIn();
+    }
+
+    private void FailWorld(WorldInfo info, string message)
+    {
+        LastError = message;
+        GD.PushWarning($"[{DateTime.Now:HH:mm:ss}] {message}");
+        if (info.FromPackage)
+            PackageStore.ReportFailure(info.Id, "The scene cannot be loaded");
+        if (_newRoom != null && IsInstanceValid(_newRoom))
+        {
+            _newRoom.QueueFree();
+            _newRoom = null;
+        }
+        Uncover();
+        _sign?.HideNow();
+        _phase = 0;
+        SetLoading(false);
+        var panel = NodeFinder.FindFirst<SettingsPanel>(GetTree().CurrentScene ?? GetTree().Root);
+        panel?.Tell(message);
+        // Never leave the player without a floor.
+        if (Current == null && info.Id != WorldRegistry.DefaultId)
+            LoadWorld(WorldRegistry.Find(WorldRegistry.DefaultId));
     }
 
     private void Collect(Node node)

@@ -64,6 +64,7 @@ public partial class GameSerialPort : Node
     private ISerialChannel _channel;
     private BlockingCollection<byte[]> _toSend;
     private Thread _reader;
+    private ManualResetEventSlim _stopReading;
     private volatile bool _running;
     private bool _open, _warnedFull;
     private Callable _responder;
@@ -187,7 +188,8 @@ public partial class GameSerialPort : Node
         _running = true;
         var channel = _channel;
         var toSend = _toSend;
-        _reader = new Thread(() => Read(channel)) { IsBackground = true, Name = $"Package serial {_endpoint} read" };
+        var stop = _stopReading = new ManualResetEventSlim(false);
+        _reader = new Thread(() => Read(channel, stop)) { IsBackground = true, Name = $"Package serial {_endpoint} read" };
         _reader.Start();
         new Thread(() => Write(channel, toSend)) { IsBackground = true, Name = $"Package serial {_endpoint} write" }.Start();
     }
@@ -197,12 +199,14 @@ public partial class GameSerialPort : Node
         Config.Changed -= OnConfigChanged;
         SetOpen(false);
         _running = false;
+        _stopReading?.Set();
         _toSend?.CompleteAdding();
         _toSend = null;
         _channel?.Dispose();
         // The responder belongs to the cabinet, which is freed next.
         _reader?.Join(StopWaitMs);
         _reader = null;
+        _stopReading = null;
         _channel = null;
         _events.Clear();
     }
@@ -250,7 +254,7 @@ public partial class GameSerialPort : Node
         _endpoint.ExperimentalBaudOverride = id.Length == 0 ? 0 : GameProgram.BaudOverrideOf(id);
     }
 
-    private void Read(ISerialChannel channel)
+    private void Read(ISerialChannel channel, ManualResetEventSlim stop)
     {
         byte[] buffer = new byte[4096];
         bool connected = false, greeted = false;
@@ -280,14 +284,16 @@ public partial class GameSerialPort : Node
                 }
                 else if (!connected)
                 {
-                    Thread.Sleep(ReadWaitMs); // a closed channel may answer at once
+                    if (stop.Wait(ReadWaitMs)) // a closed channel may answer at once
+                        break;
                 }
             }
             catch (Exception e)
             {
                 if (_running)
                     XRCadeApi.Write(null, $"{_endpoint}: reading failed: {e.Message}", true);
-                Thread.Sleep(FailedWaitMs);
+                if (stop.Wait(FailedWaitMs))
+                    break;
             }
         }
     }

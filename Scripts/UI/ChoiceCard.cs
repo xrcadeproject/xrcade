@@ -1,4 +1,5 @@
 using Godot;
+using Xrcade.Loading;
 
 namespace Xrcade.UI;
 
@@ -15,6 +16,9 @@ public partial class ChoiceCard : Button
     private readonly Label _note;
     private readonly TextureRect _picture;
     private readonly Control _frame;
+    private LoadingSign2D _loadingSign;
+    private bool _busy;
+    private bool _loading;
 
     /// <param name="several">True: a tick box, more than one card can be chosen. False: one of many.</param>
     /// <param name="wide">Picture on the left of the name instead of above it.</param>
@@ -123,8 +127,46 @@ public partial class ChoiceCard : Button
     /// <summary>Greys the card out while a change is running.</summary>
     public void SetBusy(bool busy)
     {
-        Disabled = busy;
-        _title.AddThemeColorOverride("font_color", busy ? VrTheme.TextDisabled : VrTheme.Text);
+        _busy = busy;
+        UpdateDisabled();
+    }
+
+    /// <summary>Shows a small loading ring on a pressed card and disables its button meanwhile.</summary>
+    public void SetLoading(bool on)
+    {
+        if (_loading == on)
+            return;
+        _loading = on;
+        if (on)
+        {
+            if (_loadingSign == null || !IsInstanceValid(_loadingSign))
+            {
+                const float side = 34f;
+                _loadingSign = new LoadingSign2D
+                {
+                    Name = "Loading",
+                    AnchorLeft = 1f, AnchorRight = 1f, AnchorTop = 0f, AnchorBottom = 0f,
+                    OffsetLeft = -Padding - side - 8f, OffsetRight = -Padding - 8f,
+                    OffsetTop = Padding + 8f, OffsetBottom = Padding + 8f + side,
+                    CustomMinimumSize = new Vector2(side, side),
+                };
+                AddChild(_loadingSign);
+            }
+            _loadingSign.Begin();
+        }
+        else
+        {
+            _loadingSign?.End();
+        }
+        UpdateDisabled();
+    }
+
+    public bool IsLoading => _loading;
+
+    private void UpdateDisabled()
+    {
+        Disabled = _busy || _loading;
+        _title.AddThemeColorOverride("font_color", Disabled ? VrTheme.TextDisabled : VrTheme.Text);
         UpdateMark();
     }
 

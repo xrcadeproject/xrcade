@@ -26,6 +26,9 @@ public partial class GameStateSource : Node
     /// <summary>Program to follow instead of the one chosen for the cabinet, for use outside a cabinet.</summary>
     [Export] public string GameProgramOverride { get; set; } = "";
 
+    /// <summary>Set while a cabinet is warmed before it is placed: the game is watched, but the state is not listed yet.</summary>
+    internal bool DeferRegistration { get; set; }
+
     /// <summary>Emitted after <see cref="Phase"/> changed. Values are <see cref="GamePhase"/>.</summary>
     [Signal] public delegate void phase_changedEventHandler(GamePhase old, GamePhase @new);
 
@@ -156,10 +159,22 @@ public partial class GameStateSource : Node
         _phaseSinceUsec = Time.GetTicksUsec();
         if (CabinetId.Length == 0)
             CabinetId = CabinetContext.IdOf(this); // added to a cabinet by hand
-        if (CabinetId.Length > 0 || GameProgramOverride.Length == 0)
+        if (!DeferRegistration && (CabinetId.Length > 0 || GameProgramOverride.Length == 0))
             GameStates.Instance?.Register(this);
         Config.Changed += OnConfigChanged;
         Watch();
+    }
+
+    /// <summary>Lists a warmed source with <see cref="GameStates"/> when its cabinet is placed.</summary>
+    internal void RegisterDeferred()
+    {
+        if (!DeferRegistration)
+            return;
+        DeferRegistration = false;
+        if (!IsInsideTree())
+            return;
+        if (CabinetId.Length > 0 || GameProgramOverride.Length == 0)
+            GameStates.Instance?.Register(this);
     }
 
     public override void _ExitTree()

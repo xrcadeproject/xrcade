@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security;
+using System.Threading.Tasks;
 
 namespace Xrcade.Cabinets;
 
@@ -155,7 +156,7 @@ public static class StartFileBrowser
             {
                 try
                 {
-                    if (!drive.IsReady)
+                    if (!Ready(drive))
                         continue;
                     string path = drive.RootDirectory.FullName;
                     if (!Path.EndsInDirectorySeparator(path))
@@ -171,6 +172,22 @@ public static class StartFileBrowser
         {
         }
         return new Listing("", null, entries, 0, "");
+    }
+
+    /// <summary>A disconnected network drive can take seconds to report that it is not ready.</summary>
+    private static bool Ready(DriveInfo drive)
+    {
+        if (drive.DriveType != DriveType.Network)
+            return drive.IsReady;
+        try
+        {
+            Task<bool> check = Task.Run(() => drive.IsReady);
+            return check.Wait(250) && check.Result;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static void AddPlace(List<Entry> entries, string name, string path)
