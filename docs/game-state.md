@@ -242,6 +242,8 @@ It is added for this run only and also works for a game without a profile file. 
 
 A **GameLeds** node gives a cabinet the colours of the profile's [`leds`](#led-colours): the signal `frame(colors: PackedColorArray)`, `GetColors()`, `Count` and `IsActive`. `ShowColors(colors)` shows test colours without a game. It also has `GameProgramOverride`.
 
+`LedDefinition` lets a cabinet bring its own LED description, in the format of the profile's `leds` object. It works without a profile file on the PC. When the player's profile has `leds`, the profile's counts. When several `GameLeds` nodes bring a description, the first one counts; a node that leaves the tree removes its description. A description that cannot be parsed gives one warning and is ignored.
+
 ### A watch without a game
 
 A cabinet's `GameStateSource` takes made-up calls: `GameStates.GetSource(id).ReportCall("lamp", {"id": 1, "colours": PackedByteArray([255, 0, 0])})`.
@@ -250,7 +252,7 @@ A cabinet's `GameStateSource` takes made-up calls: `GameStates.GetSource(id).Rep
 
 XRCade loads `xrcade_state_hook.dll` into the running game, with the injector of the serial hook. The DLL watches the Windows functions that open files and notes each path in shared memory; XRCade reads it every 30 ms. Most games keep each screen and song in its own file, so the paths tell which screen is loading. The DLL passes every call through unchanged and, apart from LED colours and the arguments of watched functions, does not read the game's data. It writes none, so scores and behaviour stay as they are.
 
-- The hook is only loaded when the program has a profile, a cabinet brings a watch, or a recording was asked for.
+- The hook is only loaded when the program has a profile, a cabinet brings a watch or an LED description, or a recording was asked for.
 - XRCade may start or restart while the game runs: the last 4096 opened files stay readable.
 - With an LED function in the profile the DLL also copies the colours the game sends to its LED board, see [LED colours](#led-colours).
 - 64-bit games only. A game that keeps everything in one archive, or that loads all screens at start, gives no usable signal and stays `Unknown`.

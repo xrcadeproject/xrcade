@@ -29,6 +29,7 @@ func _run() -> void:
 	var door := _node("FunctionWatch")
 	door.WatchName = "door"
 	var leds := _node("GameLeds")
+	leds.LedDefinition = '{ "module": "led_driver.dll", "function": "SetLeds", "argument": 2, "offset": 4, "count": 480, "format": "rgbx" }'
 	lamp.called.connect(func(arguments): _calls.append(arguments))
 	second.called.connect(func(arguments): _other.append(arguments))
 	leds.frame.connect(func(colors): _frames.append(colors))
@@ -81,6 +82,11 @@ func _run() -> void:
 	cabinet.add_child(broken)
 	await process_frame
 	_check(not broken.IsActive, "a broken definition only warns")
+	var broken_leds := _node("GameLeds")
+	broken_leds.LedDefinition = '{ "module": "led_driver.dll"'
+	cabinet.add_child(broken_leds)
+	await process_frame
+	_check(not broken_leds.IsActive, "a broken LED definition only warns")
 
 	var by_hand := _node("GameStateSource")
 	var custom := Node3D.new()

@@ -352,7 +352,8 @@ Tells a script when the game calls a function of one of its DLLs, with the argum
 | `IsActive: bool` | The function is hooked in the running game |
 | signal `called(arguments: Dictionary)` | The game called it |
 | `GameLeds`: signal `frame(colors: PackedColorArray)`, `GetColors()` | LED colours |
-| `GameLeds`: `IsActive`, signal `active_changed(active: bool)` | The LED function is hooked in the running game. Sent again when the game or its profile changes |
+| `GameLeds`: `LedDefinition: String` | LED description that the cabinet brings along, as JSON in the format of `leds` in a profile. `leds` in the player's profile wins |
+| `GameLeds`: `IsActive`, signal `active_changed(active: bool)` | The LED function is hooked in the running game. Sent again when the game, its profile or its LED description changes |
 
 Format and an example: [game-state.md](game-state.md#watch-a-function).
 

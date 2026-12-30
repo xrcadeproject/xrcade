@@ -68,6 +68,9 @@ public sealed class GameStateWatcher : IDisposable
     /// <summary>Watches that are followed besides the profile's; the profile's win where names are the same.</summary>
     public void SetExtraWatches(WatchSpec[] watches) => _extraWatches = watches;
 
+    /// <summary>The LED description a cabinet brings along; null: none. The profile's wins.</summary>
+    public void SetExtraLeds(LedLayout layout) => _extraLeds = layout;
+
     /// <summary>Moves at most <paramref name="perName"/> waiting calls of every watch to <paramref name="into"/>.</summary>
     public void TakeCalls(List<Call> into, int perName)
     {
@@ -111,9 +114,11 @@ public sealed class GameStateWatcher : IDisposable
     private SignalRing _ring;
     private LedHook _ledHook;
     private LedHook.State _ledState;
+    private LedLayout _ledWanted;
     private LedLayout _ledLayout;
     private bool _ledStandin;
     private volatile LedFeed _ledFeed;
+    private volatile LedLayout _extraLeds;
     private volatile NoteReader _notes;
     private bool _ledsFailed, _notesFailed;
     private NoteSpec _noteSpec;
@@ -225,7 +230,7 @@ public sealed class GameStateWatcher : IDisposable
 
     private void LoadHook()
     {
-        if (_ring != null || _hookFailed || _profile == null && !_setup.RecordSignals && _extraWatches.Length == 0)
+        if (_ring != null || _hookFailed || _profile == null && !_setup.RecordSignals && _extraWatches.Length == 0 && _extraLeds == null)
             return;
         if (!File.Exists(_setup.DllPath))
         {
@@ -252,7 +257,24 @@ public sealed class GameStateWatcher : IDisposable
 
     private void FollowLeds()
     {
-        if (_ring == null || _profile?.Leds == null || _ledsFailed)
+        if (_ring == null)
+            return;
+        var wanted = _profile?.Leds ?? _extraLeds;
+        if (wanted == null)
+        {
+            if (_ledWanted != null)
+            {
+                DropLeds();
+                _ledWanted = null;
+            }
+            return;
+        }
+        if (wanted != _ledWanted)
+        {
+            DropLeds();
+            _ledWanted = wanted;
+        }
+        if (_ledsFailed)
             return;
         if (_ledHook == null)
         {
@@ -264,7 +286,7 @@ public sealed class GameStateWatcher : IDisposable
                 FailLeds("the hook in the game is from an older XRCade; restart the game");
                 return;
             }
-            var layout = _profile.Leds;
+            var layout = _ledWanted;
             if (layout.Open != null && !_ledHook.SupportsOpen)
             {
                 layout = layout with { Open = null };
