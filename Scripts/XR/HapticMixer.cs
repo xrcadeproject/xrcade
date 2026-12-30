@@ -33,7 +33,20 @@ public sealed class HapticMixer
 
     // Starts after Delay with Amplitude and fades to nothing over Seconds. Curve 0: does not fade.
     private readonly record struct Part(double Delay, double Seconds, double Frequency, double Amplitude, double Curve, bool ByForce);
-    private readonly record struct Voice(double Start, double End, double Frequency, double Amplitude, double Curve);
+    private sealed class Voice
+    {
+        public readonly double Start, End, Frequency, Amplitude, Curve;
+        public bool Played;
+
+        public Voice(double start, double end, double frequency, double amplitude, double curve)
+        {
+            Start = start;
+            End = end;
+            Frequency = frequency;
+            Amplitude = amplitude;
+            Curve = curve;
+        }
+    }
 
     private static readonly Dictionary<Effect, Part[]> Effects = new()
     {
@@ -103,33 +116,55 @@ public sealed class HapticMixer
     /// <summary>What to play from now until the next call, <paramref name="frame"/> seconds later. Null: nothing.</summary>
     public Output? Next(double now, double frame)
     {
-        _voices.RemoveAll(v => v.End <= now);
-        double loudest = 0, frequency = 0, power = 0, until = 0;
-        void Mix(double level, double hertz, double end)
+        double windowEnd = now + frame;
+        // Parts only fall after they start, so the peak of this frame is at now or at a part's start.
+        // A part not yet played is felt at its start even after a long frame skipped it.
+        var times = new List<double> { now };
+        foreach (var voice in _voices)
         {
-            power += level * level;
-            until = Math.Max(until, end);
-            if (level > loudest)
-                (loudest, frequency) = (level, hertz);
+            if (!voice.Played && voice.Start < windowEnd && !times.Contains(voice.Start))
+                times.Add(voice.Start);
+        }
+        double power = 0, frequency = 0, until = 0;
+        foreach (double at in times)
+        {
+            double loudest = 0, hertz = 0, sum = 0;
+            void Mix(double level, double hz)
+            {
+                sum += level * level;
+                if (level > loudest)
+                    (loudest, hertz) = (level, hz);
+            }
+            foreach (var voice in _voices)
+            {
+                if (at < voice.Start || at >= voice.End)
+                    continue;
+                double left = 1 - (at - voice.Start) / (voice.End - voice.Start);
+                Mix(voice.Amplitude * Math.Pow(left, voice.Curve), voice.Frequency);
+            }
+            if (Holding > 0 || Pull > 0)
+            {
+                // A slow swell keeps a long hold alive, the skin stops feeling an even hum.
+                double hum = Holding * (0.13 + 0.04 * Math.Sin(at * 2 * Math.PI * 5));
+                double pull = Math.Clamp(Pull, 0, 1);
+                Mix(hum + 0.5 * pull * pull * PullStrength, 90 + 90 * pull);
+            }
+            if (Tracing > 0)
+                Mix(Tracing * (0.11 + 0.05 * Math.Sin(at * 2 * Math.PI * 12)), 200);
+            if (sum > power)
+                (power, frequency) = (sum, hertz);
         }
         foreach (var voice in _voices)
         {
-            // An impact shorter than a frame still has to be felt.
-            if (voice.Start >= now + frame)
-                continue;
-            double at = Math.Max(now, voice.Start);
-            double left = 1 - (at - voice.Start) / (voice.End - voice.Start);
-            Mix(voice.Amplitude * Math.Pow(left, voice.Curve), voice.Frequency, voice.End);
+            if (voice.Start < windowEnd && (voice.End > now || !voice.Played))
+            {
+                until = Math.Max(until, voice.End);
+                voice.Played = true;
+            }
         }
-        if (Holding > 0 || Pull > 0)
-        {
-            // A slow swell keeps a long hold alive, the skin stops feeling an even hum.
-            double hum = Holding * (0.13 + 0.04 * Math.Sin(now * 2 * Math.PI * 5));
-            double pull = Math.Clamp(Pull, 0, 1);
-            Mix(hum + 0.5 * pull * pull * PullStrength, 90 + 90 * pull, double.PositiveInfinity);
-        }
-        if (Tracing > 0)
-            Mix(Tracing * (0.11 + 0.05 * Math.Sin(now * 2 * Math.PI * 12)), 200, double.PositiveInfinity);
+        if (Holding > 0 || Pull > 0 || Tracing > 0)
+            until = double.PositiveInfinity;
+        _voices.RemoveAll(v => v.Played && v.End <= now);
         double amplitude = Math.Min(1, Math.Sqrt(power));
         // A little longer than the frame, so that a late one leaves no gap.
         return amplitude < Silence ? null : new Output(frequency, amplitude, Math.Clamp(until - now, 0.005, Math.Max(0.005, frame * 1.5)));

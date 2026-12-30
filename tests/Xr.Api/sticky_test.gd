@@ -279,7 +279,10 @@ func _strengths() -> void:
 	await create_timer(0.3).timeout
 	_check(traced > 0.0 and _haptic.LevelOf(_hand) > 0.0 and _solid.StuckTo == null, "a chain hums while the hand is on it and does not stick, %.3f" % traced)
 	_api.SetNote(_cell, "")
-	await _settle()
+	for frame in 10:
+		if _haptic.LevelOf(_hand) == 0.0:
+			break
+		await process_frame
 	_check(_haptic.LevelOf(_hand) == 0.0, "the hum ends with the chain")
 	page.queue_free()
 	await process_frame
@@ -293,6 +296,9 @@ func _peak(kind: String, type: String) -> float:
 	var watch := func() -> void: peak[0] = maxf(peak[0], _haptic.LevelOf(_hand))
 	process_frame.connect(watch)
 	await _press(CONTACT_X)
+	# A long frame can run the press between two process frames; the pulse reaches Level on the next one.
+	await process_frame
+	await process_frame
 	process_frame.disconnect(watch)
 	return peak[0]
 

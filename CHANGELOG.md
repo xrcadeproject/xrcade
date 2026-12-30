@@ -45,6 +45,7 @@ What players and makers of cabinets notice. The form is [Keep a Changelog](https
 - The spectator camera shows in the main window while a headset is on, without a second window.
 - The checksum file of a release works with `sha256sum -c`.
 - XRCade could crash while it closed after it was in a room over the internet.
+- Vibrations have the strength they are meant to have. Some hits came too strong, and a long frame could swallow one.
 
 ## [0.2.0] - 2026-12-25
 

@@ -80,5 +80,13 @@ cleared.Play(HapticMixer.Effect.SnapOff, 1, 0);
 cleared.Clear();
 Check(cleared.Next(0, 0.016) == null, "Clear silences the mixer");
 
+var hit = new HapticMixer();
+hit.Play(HapticMixer.Effect.NoteHit, 1, 0);
+Check(hit.Next(0, 0.016) is { } first && Math.Abs(first.Amplitude - 0.85) < 0.001, "parts that follow each other in one frame do not add up");
+var late = new HapticMixer();
+late.Play(HapticMixer.Effect.NoteHit, 1, 0);
+Check(late.Next(0.5, 0.016) is { } skipped && Math.Abs(skipped.Amplitude - 0.85) < 0.001, "an impact that a long frame skipped is still felt");
+Check(late.Next(0.516, 0.016) == null, "and only once");
+
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks FAILED");
 return failures;
