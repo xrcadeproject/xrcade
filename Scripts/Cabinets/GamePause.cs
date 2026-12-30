@@ -237,6 +237,9 @@ public static class GamePause
                     $"{Environment.ProcessId} {wish.ProcessId} {creation}"),
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
             };
             guard = Process.Start(info);
             if (guard == null)

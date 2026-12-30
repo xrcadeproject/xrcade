@@ -15,6 +15,8 @@ internal static class GameChild
     public static int RunGame(string name)
     {
         using SharedBlock shared = SharedBlock.Open(name);
+        ProcessTools.TryCreationTime(Environment.ProcessId, out ulong creation);
+        shared.WriteGameCreation((long)creation);
         shared.WritePid(Environment.ProcessId);
         shared.WriteCounter(0);
         shared.WriteAudioFrames(0);
@@ -50,47 +52,72 @@ internal static class GameChild
         });
         if (game == null)
             return 1;
-        var deadline = Stopwatch.StartNew();
-        while (deadline.ElapsedMilliseconds < 10000)
+        bool leaveRunning = false;
+        try
         {
-            int state = shared.AudioState;
-            if (state < 0)
+            var deadline = Stopwatch.StartNew();
+            while (deadline.ElapsedMilliseconds < 10000)
             {
-                Console.Error.WriteLine($"WASAPI silence failed: 0x{state:X8}");
-                return 2;
+                int state = shared.AudioState;
+                if (state < 0)
+                {
+                    Console.Error.WriteLine($"WASAPI silence failed: 0x{state:X8}");
+                    return 2;
+                }
+                if (shared.Pid == game.Id && state == 1 && shared.AudioFrames > 0)
+                    break;
+                Thread.Sleep(5);
             }
-            if (shared.Pid == game.Id && state == 1 && shared.AudioFrames > 0)
-                break;
-            Thread.Sleep(5);
+            if (shared.Pid != game.Id || shared.AudioState != 1)
+            {
+                Console.Error.WriteLine("test game did not become ready");
+                return 3;
+            }
+            string result = GamePause.Pause(game.Id);
+            if (result.Length > 0)
+            {
+                Console.Error.WriteLine(result);
+                return 4;
+            }
+            deadline.Restart();
+            while (deadline.ElapsedMilliseconds < 5000 && !GamePause.IsPaused(game.Id))
+                Thread.Sleep(2);
+            if (!GamePause.IsPaused(game.Id))
+            {
+                Console.Error.WriteLine("test game was not paused");
+                return 5;
+            }
+            while (true)
+            {
+                shared.WriteHostPaused(GamePause.IsPaused(game.Id) ? 1 : 0);
+                int control = shared.HostControl;
+                if (control == 1)
+                {
+                    leaveRunning = true;
+                    Environment.Exit(0);
+                }
+                if (control == 2)
+                {
+                    leaveRunning = true;
+                    throw new InvalidOperationException("test unhandled exception");
+                }
+                Thread.Sleep(5);
+            }
         }
-        if (shared.Pid != game.Id || shared.AudioState != 1)
+        finally
         {
-            Console.Error.WriteLine("test game did not become ready");
-            return 3;
-        }
-        string result = GamePause.Pause(game.Id);
-        if (result.Length > 0)
-        {
-            Console.Error.WriteLine(result);
-            return 4;
-        }
-        deadline.Restart();
-        while (deadline.ElapsedMilliseconds < 5000 && !GamePause.IsPaused(game.Id))
-            Thread.Sleep(2);
-        if (!GamePause.IsPaused(game.Id))
-        {
-            Console.Error.WriteLine("test game was not paused");
-            return 5;
-        }
-        while (true)
-        {
-            shared.WriteHostPaused(GamePause.IsPaused(game.Id) ? 1 : 0);
-            int control = shared.HostControl;
-            if (control == 1)
-                Environment.Exit(0);
-            if (control == 2)
-                throw new InvalidOperationException("test unhandled exception");
-            Thread.Sleep(5);
+            if (!leaveRunning)
+            {
+                try { GamePause.Continue(game.Id); }
+                catch (Exception) { }
+                try
+                {
+                    if (!game.HasExited)
+                        game.Kill();
+                    game.WaitForExit(2000);
+                }
+                catch (Exception) { }
+            }
         }
     }
 
@@ -100,9 +127,8 @@ internal static class GameChild
         while (true)
         {
             count++;
-            if ((count & 255) == 0)
-                shared.WriteCounter(count);
-            Thread.SpinWait(250);
+            shared.WriteCounter(count);
+            Thread.Sleep(10);
         }
     }
 
@@ -124,6 +150,16 @@ internal static class GameChild
                 Thread.Sleep(10);
             }
         }
+        catch (NoPlaybackDeviceException)
+        {
+            // GitHub's runners have no sound device. The game still has to stand still and go on.
+            shared.WriteAudioState(1);
+            for (long frames = 480; ; frames += 480)
+            {
+                shared.WriteAudioFrames(frames);
+                Thread.Sleep(10);
+            }
+        }
         catch (Exception e)
         {
             int hr = Marshal.GetHRForException(e);
@@ -131,6 +167,8 @@ internal static class GameChild
         }
     }
 }
+
+internal sealed class NoPlaybackDeviceException : Exception;
 
 internal sealed unsafe class SharedBlock : IDisposable
 {
@@ -141,10 +179,12 @@ internal sealed unsafe class SharedBlock : IDisposable
     private const int PidOffset = 20;
     private const int HostPausedOffset = 24;
     private const int HostControlOffset = 28;
+    private const int GameCreationOffset = 32;
 
     private readonly MemoryMappedFile _file;
     private readonly MemoryMappedViewAccessor _view;
     private readonly byte* _pointer;
+    private readonly object _lifetime = new();
     private bool _released;
 
     private SharedBlock(MemoryMappedFile file, MemoryMappedViewAccessor view, byte* pointer)
@@ -160,6 +200,7 @@ internal sealed unsafe class SharedBlock : IDisposable
     public int Pid => Volatile.Read(ref *(int*)(_pointer + PidOffset));
     public int HostPaused => Volatile.Read(ref *(int*)(_pointer + HostPausedOffset));
     public int HostControl => Volatile.Read(ref *(int*)(_pointer + HostControlOffset));
+    public long GameCreation => Volatile.Read(ref *(long*)(_pointer + GameCreationOffset));
 
     public static SharedBlock Create(string name)
     {
@@ -188,15 +229,36 @@ internal sealed unsafe class SharedBlock : IDisposable
     public void WritePid(int value) => Volatile.Write(ref *(int*)(_pointer + PidOffset), value);
     public void WriteHostPaused(int value) => Volatile.Write(ref *(int*)(_pointer + HostPausedOffset), value);
     public void WriteHostControl(int value) => Volatile.Write(ref *(int*)(_pointer + HostControlOffset), value);
+    public void WriteGameCreation(long value) => Volatile.Write(ref *(long*)(_pointer + GameCreationOffset), value);
+
+    public bool TryReadGameIdentity(out int pid, out ulong creation)
+    {
+        lock (_lifetime)
+        {
+            if (_released)
+            {
+                pid = 0;
+                creation = 0;
+                return false;
+            }
+            long value = GameCreation;
+            pid = Pid;
+            creation = value > 0 ? (ulong)value : 0;
+            return pid > 0 && creation != 0;
+        }
+    }
 
     public void Dispose()
     {
-        if (_released)
-            return;
-        _released = true;
-        _view.SafeMemoryMappedViewHandle.ReleasePointer();
-        _view.Dispose();
-        _file.Dispose();
+        lock (_lifetime)
+        {
+            if (_released)
+                return;
+            _released = true;
+            _view.SafeMemoryMappedViewHandle.ReleasePointer();
+            _view.Dispose();
+            _file.Dispose();
+        }
     }
 }
 
@@ -224,7 +286,8 @@ internal sealed unsafe class SilencePlayer : IDisposable
         _comInitialized = true;
         Type type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"));
         var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(type);
-        Check(enumerator.GetDefaultAudioEndpoint(eRender, eConsole, out IMMDevice device));
+        if (enumerator.GetDefaultAudioEndpoint(eRender, eConsole, out IMMDevice device) < 0)
+            throw new NoPlaybackDeviceException();
         Guid clientId = IidAudioClient;
         Check(device.Activate(ref clientId, clsctxAll, IntPtr.Zero, out _client));
         Check(_client.GetMixFormat(out IntPtr format));

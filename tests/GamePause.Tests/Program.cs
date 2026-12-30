@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -16,6 +17,72 @@ if (args.Length >= 1 && args[0] == "--exit")
 var total = Stopwatch.StartNew();
 var checkGate = new object();
 int failed = 0;
+const int WatchdogMs = 90000;
+const int CasesTimeoutMs = 60000;
+var caseGate = new object();
+var runningCases = new List<string>();
+var trackedGate = new object();
+var tracked = new List<(int Pid, ulong Creation)>();
+var sharedBlocks = new List<SharedBlock>();
+var done = new ManualResetEventSlim(false);
+
+void EnterCase(string name)
+{
+    lock (caseGate)
+        runningCases.Add(name);
+}
+
+void LeaveCase(string name)
+{
+    lock (caseGate)
+    {
+        int index = runningCases.LastIndexOf(name);
+        if (index >= 0)
+            runningCases.RemoveAt(index);
+    }
+}
+
+string RunningCaseNames()
+{
+    lock (caseGate)
+    {
+        IEnumerable<string> names = runningCases.Distinct();
+        string joined = string.Join(", ", names);
+        return joined.Length == 0 ? "finishing" : joined;
+    }
+}
+
+void TrackPid(int pid)
+{
+    if (pid <= 0 || !ProcessTools.TryCreationTime(pid, out ulong creation))
+        return;
+    lock (trackedGate)
+        tracked.Add((pid, creation));
+}
+
+void TrackShared(SharedBlock shared)
+{
+    lock (trackedGate)
+        sharedBlocks.Add(shared);
+}
+
+void KillTracked()
+{
+    var processes = new List<(int Pid, ulong Creation)>();
+    var blocks = new List<SharedBlock>();
+    lock (trackedGate)
+    {
+        processes.AddRange(tracked);
+        blocks.AddRange(sharedBlocks);
+    }
+    foreach (SharedBlock block in blocks)
+    {
+        if (block.TryReadGameIdentity(out int pid, out ulong creation))
+            processes.Add((pid, creation));
+    }
+    foreach ((int pid, ulong creation) in processes)
+        ProcessTools.KillIfCreation(pid, creation);
+}
 
 void Check(bool ok, string what)
 {
@@ -66,6 +133,7 @@ bool WaitFrozen(SharedBlock shared, int stableMs, int timeoutMs = 1500)
 {
     string name = "xrcade-gamepause-" + Guid.NewGuid().ToString("N");
     SharedBlock shared = SharedBlock.Create(name);
+    TrackShared(shared);
     Process game = Process.Start(new ProcessStartInfo
     {
         FileName = Environment.ProcessPath,
@@ -75,6 +143,7 @@ bool WaitFrozen(SharedBlock shared, int stableMs, int timeoutMs = 1500)
     });
     if (game == null)
         throw new InvalidOperationException("test game did not start");
+    TrackPid(game.Id);
     return (game, shared, name);
 }
 
@@ -97,6 +166,7 @@ void WaitGameReady(SharedBlock shared, int pid)
 {
     string name = "xrcade-gamepause-" + Guid.NewGuid().ToString("N");
     SharedBlock shared = SharedBlock.Create(name);
+    TrackShared(shared);
     Process host = Process.Start(new ProcessStartInfo
     {
         FileName = Environment.ProcessPath,
@@ -106,6 +176,7 @@ void WaitGameReady(SharedBlock shared, int pid)
     });
     if (host == null)
         throw new InvalidOperationException("pause host did not start");
+    TrackPid(host.Id);
     return (host, shared, name);
 }
 
@@ -150,7 +221,13 @@ void CleanupHost(Process host, SharedBlock shared, int gamePid, ulong gameCreati
         host.WaitForExit(2000);
     }
     catch (Exception) { }
-    if (gamePid > 0)
+    if ((gamePid <= 0 || gameCreation == 0)
+        && shared.TryReadGameIdentity(out int trackedPid, out ulong trackedCreation))
+    {
+        gamePid = trackedPid;
+        gameCreation = trackedCreation;
+    }
+    if (gamePid > 0 && gameCreation != 0)
         ProcessTools.KillIfCreation(gamePid, gameCreation);
     shared.Dispose();
     host.Dispose();
@@ -368,6 +445,7 @@ void CaseGonePid()
             UseShellExecute = false,
             CreateNoWindow = true,
         });
+        TrackPid(exited.Id);
         exited.WaitForExit(2000);
         int candidate = exited.Id;
         Thread.Sleep(20);
@@ -476,6 +554,7 @@ void CaseDebuggedProcessRefused()
         Check(true, "debugged process setup unavailable on this host");
         return;
     }
+    TrackPid(pid);
     try
     {
         string result = GamePause.Pause(pid);
@@ -502,8 +581,26 @@ var cases = new (string Name, Action Run)[]
     ("debugged process", CaseDebuggedProcessRefused),
 };
 
+var watchdog = new Thread(() =>
+{
+    int remaining = WatchdogMs - (int)total.ElapsedMilliseconds;
+    if (done.Wait(Math.Max(1, remaining)))
+        return;
+    Check(false, $"watchdog after {WatchdogMs / 1000} s: {RunningCaseNames()}");
+    Console.Out.Flush();
+    GamePause.ContinueAll();
+    KillTracked();
+    Environment.Exit(1);
+})
+{
+    IsBackground = true,
+    Name = "watchdog",
+};
+watchdog.Start();
+
 Task[] running = cases.Select(item => Task.Factory.StartNew(() =>
 {
+    EnterCase(item.Name);
     try
     {
         item.Run();
@@ -512,11 +609,24 @@ Task[] running = cases.Select(item => Task.Factory.StartNew(() =>
     {
         Check(false, $"{item.Name}: {e}");
     }
+    finally
+    {
+        LeaveCase(item.Name);
+    }
 }, TaskCreationOptions.LongRunning)).ToArray();
 
 try
 {
-    Task.WaitAll(running);
+    bool casesDone = Task.WaitAll(running, CasesTimeoutMs);
+    if (!casesDone)
+    {
+        Check(false, $"cases did not finish within {CasesTimeoutMs / 1000} s: {RunningCaseNames()}");
+        Console.Out.Flush();
+        GamePause.ContinueAll();
+        KillTracked();
+        Environment.Exit(1);
+    }
+    EnterCase("ContinueAll");
     try
     {
         CaseContinueAll();
@@ -525,10 +635,16 @@ try
     {
         Check(false, $"ContinueAll: {e}");
     }
+    finally
+    {
+        LeaveCase("ContinueAll");
+    }
 }
 finally
 {
     GamePause.ContinueAll();
+    KillTracked();
+    done.Set();
 }
 
 total.Stop();

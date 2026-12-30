@@ -18,6 +18,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) "xrcade-tests-$PID"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $results = [Collections.Generic.List[object]]::new()
+$env:MSBUILDDISABLENODEREUSE = '1'
+$env:UseSharedCompilation = 'false'
 
 function Test-Step([string]$Name, [scriptblock]$Run) {
     $log = Join-Path $work ("$Name.log" -replace '[^\w.]', '-')
@@ -69,7 +71,6 @@ try {
         $Godot = (Resolve-Path -LiteralPath $Godot).Path
         $sh = Join-Path ((git --exec-path)) '../../../bin/sh.exe'
         $env:GODOT = $Godot -replace '\\', '/'
-        $env:MSBUILDDISABLENODEREUSE = '1'
 
         function Test-Script([string]$Name, [string]$Script, [string[]]$Arguments) {
             $env:APPDATA = Join-Path $work ($Name -replace '\W', '-')
