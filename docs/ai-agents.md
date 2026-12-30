@@ -153,6 +153,7 @@ What no test covers: comfort and reach in a headset, real games, how something l
 | Something players see | [using-xrcade.md](using-xrcade.md), **Unreleased** in [CHANGELOG.md](../CHANGELOG.md) |
 | Something creators use | [api.md](api.md), [creating-cabinets.md](creating-cabinets.md) or [creating-rooms.md](creating-rooms.md), the templates in `addons/xrcade_kit/templates/` |
 | A folder, a build or test command, a rule | [CLAUDE.md](../CLAUDE.md), `tools/test.ps1`, the workflows in `.github/` |
+| A release is out | The website, see step 6 in [releasing.md](releasing.md#xrcade) |
 | A decision, a limit, something open, or you lost an hour to a trap | [memory-bank.md](memory-bank.md) |
 
 Write short, plain sentences. Describe how it is, not how it came to be; that belongs into the commit and the memory bank. Run `tests/Docs.Api/docs_test.gd` afterwards.

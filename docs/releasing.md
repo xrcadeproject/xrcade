@@ -18,6 +18,7 @@ A preview counts towards the next version: the one in the project, or the last r
 3. Merge `dev` into `main`, without squashing. The cabinets' `dev` into their `main` goes first when XRCade's tests need it.
 4. Open [Release](https://github.com/xrcadeproject/xrcade/actions/workflows/release.yml), press **Run workflow**, keep the branch `main`, choose **release** and type the version, for example `0.2.0`. **Keep a release as a draft** makes it public only when you press **Publish release**.
 5. Merge `main` back into `dev`, so that `dev` has the commit with the version.
+6. Bring the [website](https://github.com/xrcadeproject/xrcadeproject.github.io) up to date. An AI agent does this as part of every release: it goes through what changed since the pictures of the website were made, renders them again when something looks different, and corrects what the page says. The steps are in the `AGENTS.md` of that repository. Not for previews.
 
 The workflow builds XRCade, sets `config/version` in `project.godot`, moves **Unreleased** in the changelog to the version, commits both to `main` and tags the commit. The release has the zip, `SHA256SUMS.txt`, `xrcade-app.json` for the check for updates, and the changelog's part. It also signs where the zip was built: `gh attestation verify <zip> --repo xrcadeproject/xrcade`.
 
